@@ -94,7 +94,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (max <= choice.min) return false;
     const has = counter ? t` (есть ${counter.cur})` : '';
     const options = Array.from({ length: max - choice.min + 1 }, (_, i) => choice.min + i);
-    choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? t('ПЭ')}${has}`, options };
+    choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? counterTitle(choice.counter, [])}${has}`, options };
     emit();
     return true;
   }

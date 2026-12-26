@@ -10,7 +10,7 @@ const size = (bytes: number) => sizeText(bytes).replace('МБ', 'MB').replace('�
 export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
   'wk.file': {
     title: 'Character file',
-    what: 'The workshop works on one character file, an archive .jjk.zip: it holds the sheet, the abilities, the portrait, the model and a guide for an AI. An old .jjk.json opens too.',
+    what: 'The workshop works on one character file, an archive .character.zip: it holds the sheet, the abilities, the portrait, the model and a guide for an AI. An old character file .json opens too.',
     affects: 'Every change is saved in this browser at once (“Saved in this browser”), but nothing changes for the GM until you give him the file.',
     where: 'The names of the character and the file are above the buttons.',
     change: '“Open a file” loads another file instead of this one. “Download the character” saves an archive with all your changes: give that to the GM. There is no need to unpack it.',
@@ -84,7 +84,7 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
   },
   'wk.abilities': {
     title: 'Abilities',
-    what: 'The techniques of the character: a card with the rules and an animation.',
+    what: 'The abilities of the character: a card with the rules and an animation.',
     where: '“Try it in the arena” uses the ability on a target and shows the animation. No damage is done and nothing is spent there.',
     change: 'Choose an ability in the list or add a new one. Your own ability enters the game once the GM has checked it.',
   },
@@ -127,7 +127,7 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
   'wk.rules': {
     title: 'Rolls and rules of use',
     what: 'What the table does by itself on use: rolls to hit and damage, spends a counter, changes something in the scene.',
-    affects: '“Hit formula”: 1d20+5 for example, or ce (the technique or spell attack of the sheet). “Damage formula”: 2d6+3 for example. “Attacks of the sheet”: the ids of attacks to take the hit and the damage from. “Normal range”: beyond it and up to “Range” the roll to hit has disadvantage.',
+    affects: '“Hit formula”: 1d20+5 for example, or ce (the attack of abilities on the sheet). “Damage formula”: 2d6+3 for example. “Attacks of the sheet”: the ids of attacks to take the hit and the damage from. “Normal range”: beyond it and up to “Range” the roll to hit has disadvantage.',
     change: 'The fields may stay empty: an ability without rolls simply plays its animation.',
   },
   'wk.save': {

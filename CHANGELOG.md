@@ -40,6 +40,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The fallen in the order of turns** lie on their side in the strip, and “Next turn” steps over a fallen opponent when the players
   know that it has fallen (“See how wounded an enemy is”, or its hit points are open). It never steps over a player's character,
   which has a death save to roll.
+- **The archive of a character** is called `<id>.character.zip`, no longer `.jjk.zip`; archives and files made before open as they did. The
+  words about cursed energy are gone from the journal, the tips and the loading screen: they stand only where the addition is on.
+- **A recording outlives a fall of the server.** The session goes on by itself in the same record, with the same “Return to the start”,
+  when its last event is not older than two hours, and the game master reads how long the break was. A server stopped in order ends the recording as before.
+- **A single opponent has no number**: the first goblin is “Goblin”, the next “Goblin 2”; several put down at once are numbered from 1.
 - **A turn given by hand to a hidden figure** changes nothing on a player's page. Before, the page went back up the list to the last
   figure the player sees above the hidden one, and could say “Your turn” to one whose turn it was not.
 - **Damage and healing in the menu of one figure**, as in the menu of a group.

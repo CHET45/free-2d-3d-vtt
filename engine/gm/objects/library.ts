@@ -122,7 +122,9 @@ export function mountLibrarySection<C extends TableHost>(host: HTMLElement, tabl
     if (loading) return;
     loading = true;
     view.refresh();
-    const res = await store.objectLib({ kind: 'list' });
+    let res = await store.objectLib({ kind: 'list' });
+    // a busy computer answers late: the list is asked for once more before the GM hears of it
+    if (!res.ok && res.code === 'timeout' && !dead) res = await store.objectLib({ kind: 'list' });
     loading = false;
     if (dead) return;
     if (res.ok) take(res);

@@ -1306,6 +1306,31 @@ describe('the campaign folder', () => {
     await r.done();
   });
 
+  test('a process that ends without closing the table leaves the session to go on; a table closed in order does not', async () => {
+    const r = await room();
+    const play = r.t.table.playSession;
+    assert.equal((await play.control({ role: 'gm' }, { action: 'start', rev: play.status().rev })).ok, true);
+    const file = play.file()!;
+    r.t.table.closeSync();
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('"kind":"end"'));
+    await r.done();
+
+    const clock = fakeClock(Date.now() + 10 * 60_000);
+    const back = await room({ dir: path.dirname(r.campaignDir), clock });
+    const news = async (c: TestClient) => {
+      await c.sync();
+      return c.all('notice').filter(([n]) => /Запись сессии продолжена после перерыва в 10 мин/.test((n as Notice).text)).length;
+    };
+    assert.equal(back.t.table.playSession.status().active, true);
+    clock.advance(20 * 60_000);
+    assert.equal(await news(await back.player('Мио')), 0);
+    assert.equal(await news(await back.gm()), 1, 'the first page of the GM hears it, however late');
+    assert.equal(await news(await back.gm()), 1, 'and one beside it');
+    clock.advance(2 * 60_000);
+    assert.equal(await news(await back.gm()), 0, 'not a page that connects again later');
+    await back.done();
+  });
+
   test('characters made under one name after another run into a pace of all the players; the GM has none', async () => {
     const r = await room({ clock: fakeClock() });
     try {

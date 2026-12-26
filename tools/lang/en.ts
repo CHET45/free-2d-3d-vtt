@@ -228,7 +228,7 @@ export const EN_TOOLS: Readonly<Record<string, string>> = {
   'Пропущен {0}: файла нет или он с ошибками': 'Skipped {0}: there is no such file, or it has errors',
   'Укажите id персонажей или --all': 'Name the ids of the characters, or --all',
   '{0}: владелец {1}, способностей {2}, ресурсов {3}, вещей {4}': '{0}: player {1}, abilities {2}, pictures and models {3}, things {4}',
-  'Укажите файл персонажа: node tools/portable.mjs import <file.jjk.zip>': 'Name the file of the character: node tools/portable.mjs import <file.jjk.zip>',
+  'Укажите файл персонажа: node tools/portable.mjs import <file.character.zip>': 'Name the file of the character: node tools/portable.mjs import <file.character.zip>',
   'Предупреждение {0}: {1}': 'Warning {0}: {1}',
   'Персонаж «{0}» ({1}), владелец {2}': 'The character “{0}” ({1}), player {2}',
   'Это новый персонаж: в кампании такого нет.': 'This is a new character: the campaign has no such one.',

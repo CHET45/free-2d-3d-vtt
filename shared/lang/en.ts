@@ -474,7 +474,6 @@ export const EN: Readonly<Record<string, string>> = {
   'Применяется…': 'Casting…',
   ' (есть {0})': ' (you have {0})',
   'Сколько потратить: {0}{1}': 'How much to spend: {0}{1}',
-  'ПЭ': 'CE',
   'Выберите фигурку': 'Choose a figure',
   'Предмет': 'Object',
   'В пределах дальности никого не видно': 'Nobody in sight is in range',

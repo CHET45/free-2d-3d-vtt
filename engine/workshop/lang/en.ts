@@ -149,7 +149,7 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Неверный порядок счётчиков': 'Wrong order of the counters',
   'Неизвестный счётчик': 'Unknown counter',
   'Превышен размер файла листа': 'The file of the sheet is too large',
-  'Это character.json без картинок и моделей. Откройте весь архив .jjk.zip, а если компьютер сам распаковал его в папку (так делает Safari на Маке), нажмите «Открыть папку» и выберите эту папку целиком.': 'This is character.json without its pictures and models. Open the whole .jjk.zip archive; if the computer unpacked it into a folder by itself (Safari on a Mac does), press “Open a folder” and choose that whole folder.',
+  'Это character.json без картинок и моделей. Откройте весь архив .character.zip, а если компьютер сам распаковал его в папку (так делает Safari на Маке), нажмите «Открыть папку» и выберите эту папку целиком.': 'This is character.json without its pictures and models. Open the whole .character.zip archive; if the computer unpacked it into a folder by itself (Safari on a Mac does), press “Open a folder” and choose that whole folder.',
   'Вещей для Созидания в одном файле не больше {0}': 'A file holds at most {0} things for Construction',
   'В мастерской вещь библиотеки — только модель GLB: она становится вещью персонажа.': 'In the workshop only a GLB model can be a thing of the library: it becomes a thing of the character.',
   'В листе нет ресурса {0}': 'The sheet has no file {0}',

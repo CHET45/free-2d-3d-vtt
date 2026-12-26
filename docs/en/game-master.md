@@ -154,7 +154,8 @@ stays until somebody removes it. What the figure has already stands on top; pres
 all…** does the same for several chosen figures, and **Take off all** there removes one from everybody.
 
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back.
-When the disk does not take the recording, the button on top says “Session: not recorded” and the section says why.
+If the server falls, the recording goes on by itself when it is back. When the disk does not take the recording, the button
+on top says “Session: not recorded” and the section says why.
 
 ## Scenes and the map
 

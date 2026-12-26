@@ -24,7 +24,7 @@ test('a new ability whose id a broken file of the campaign holds is refused, and
   const broken = '{ "id": "spark", "name": 5 }';
   fs.mkdirSync(path.join(campaign, 'abilities'), { recursive: true });
   fs.writeFileSync(path.join(campaign, 'abilities', 'spark.json'), broken);
-  const file = path.join(root, 'rin.jjk.zip');
+  const file = path.join(root, 'rin.character.zip');
   fs.writeFileSync(file, packPortable(makePortable({ ...rin, abilities: ['spark'] }, [makeAbility('spark')], [])));
   const r = importing(file, campaign);
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -38,7 +38,7 @@ test('without such a file the new ability and the sheet are written, the old she
   const campaign = path.join(root, 'campaign');
   const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' });
   writeCampaign(campaign, { settings: defaultSettings(), chars: [rin] });
-  const file = path.join(root, 'rin.jjk.zip');
+  const file = path.join(root, 'rin.character.zip');
   fs.writeFileSync(file, packPortable(makePortable({ ...rin, abilities: ['spark'] }, [makeAbility('spark')], [])));
   const r = importing(file, campaign);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -71,7 +71,7 @@ test('in English the report of an import and of a thing has no Russian of its ow
   const campaign = path.join(root, 'campaign');
   const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Ann', name: 'Rin' });
   writeCampaign(campaign, { settings: { ...defaultSettings(), lang: 'en' }, chars: [rin] });
-  const file = path.join(root, 'rin.jjk.zip');
+  const file = path.join(root, 'rin.character.zip');
   fs.writeFileSync(file, packPortable(makePortable({ ...rin, name: 'Reen', level: 4, abilities: ['spark'] }, [makeAbility('spark', { name: 'Spark' })], [])));
   // the language of the campaign is above that of the computer
   const run = (...args) => {

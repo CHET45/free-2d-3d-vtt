@@ -4,7 +4,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { readChronicle } from './chronicle.ts';
-import type { ChronicleLine } from './chronicle.ts';
+import type { ChronicleCarry, ChronicleLine } from './chronicle.ts';
 
 /** The name of a session: its first file without the extension, «2026-11-20-1». Nothing else is ever read. */
 export const SESSION_RE = /^\d{4}-\d{2}-\d{2}-\d{1,4}$/;
@@ -45,6 +45,8 @@ interface Part {
   casts: number;
   rounds: number;
   ended: boolean;
+  /** The number of its last line. */
+  n: number;
 }
 
 /** By path: the size and the time the file had when it was read; `part` null: it is no recording. */
@@ -59,7 +61,7 @@ function partOf(file: string, text: string): Part | null {
     file, session: first.session, part: Number(first.part) || 1, scene: first.scene, title: first.title ?? first.scene, started: first.started,
     from: first.at ?? 0, to: last.at ?? 0, lines: lines.length,
     casts: lines.filter((l) => l.kind === 'cast').length, rounds: lines.filter((l) => l.kind === 'turn:round').length,
-    ended: last.kind === 'end',
+    ended: last.kind === 'end', n: Number(last.n) || lines.length,
   };
 }
 
@@ -109,6 +111,17 @@ export async function listSessions(dir: string): Promise<SessionInfo[]> {
     });
   }
   return out.sort((a, b) => (a.started < b.started ? 1 : a.started > b.started ? -1 : b.session.localeCompare(a.session)));
+}
+
+/** Where the newest session of the folder stands when nobody closed it and it was on `scene`, with the time of its last line, server clock; else null. */
+export async function cutSession(dir: string, scene: string): Promise<{ carry: ChronicleCarry; to: number } | null> {
+  let last: Part | null = null;
+  for (const list of (await parts(dir)).values()) {
+    const part = list[list.length - 1];
+    if (last === null || part.to > last.to) last = part;
+  }
+  if (last === null || last.ended || last.scene !== scene) return null;
+  return { carry: { session: last.session, file: path.join(dir, last.file), part: last.part, n: last.n, scene }, to: last.to };
 }
 
 /** One session's lines, its parts in order; `torn`: some part ended with a line cut by a crash. Null: no such session. */

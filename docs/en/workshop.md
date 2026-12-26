@@ -1,11 +1,11 @@
 # The character workshop
 
-A page of its own that needs no server. A player opens the archive of a character (`<id>.jjk.zip`), changes the sheet,
+A page of its own that needs no server. A player opens the archive of a character (`<id>.character.zip`), changes the sheet,
 the appearance, the abilities with their animations and the character's own things for Construction, and tries all of it
 in the arena, a sandbox. The changes are saved in the browser by themselves and outlast a reload. **Download the
 character** gives the archive, which the player sends to you.
 
-An old file `.jjk.json` opens too. If a computer has unpacked the archive into a folder, as Safari on a Mac does, press
+An old character file `.json` opens too. If a computer has unpacked the archive into a folder, as Safari on a Mac does, press
 **Open a folder**. The character's file stays with the player: the page reads it in the browser and sends it nowhere.
 
 The workshop opens in Russian or English, by the language of the browser. The first card changes it, and the browser
@@ -79,7 +79,7 @@ goes when the draft is taken.
 
 Run these in the program's folder. Add `--campaign <folder>` to try something on a copy of the campaign.
 
-**Files for the players.** `node tools/portable.mjs export --all` (or `export <id>`) puts the `<id>.jjk.zip` of every
+**Files for the players.** `node tools/portable.mjs export --all` (or `export <id>`) puts the `<id>.character.zip` of every
 player's character into `../character-workshop-exports-<date>/`; `--out <folder>` names another place. In an archive are
 the sheet without your notes, the abilities given to the character, the portrait, the model and the things for
 Construction:

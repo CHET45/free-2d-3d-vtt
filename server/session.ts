@@ -540,6 +540,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   });
 
   // before anybody comes, and before a recording that goes on notes who stands where
+  /** What became of the recording a fallen server left; `until`: set by the first GM's page that hears it, which may come much later. */
+  let recordNews: { notice: Notice; rev: number; until: number | null } | null = null;
   let partyNews: Notice | null = null;
   const partyUntil = clock() + PARTY_NEWS_MS;
   if (o.map !== undefined && party.waiting({ role: 'gm' }).length > 0) {
@@ -598,6 +600,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       socket.emit('fog:crossed', crossings.list());
       socket.emit('undo', undo.greet());
       if (partyNews !== null && clock() < partyUntil) socket.emit('notice', partyNews);
+      // once the GM starts or stops the recording it is no news
+      if (recordNews !== null && recordNews.rev === play!.status().rev && (recordNews.until === null || clock() < recordNews.until)) {
+        recordNews.until ??= clock() + PARTY_NEWS_MS;
+        socket.emit('notice', recordNews.notice);
+      }
     }
     announceRoster();
     door.settle();
@@ -606,6 +613,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   void assets.scanInbox().catch((e: unknown) => o.log(`Папка inbox не просмотрена: ${textOf(e)}`));
 
   if (o.carry) await play.resume(o.carry);
+  else {
+    const text = await play.goOn();
+    if (text !== null) recordNews = { notice: text, rev: play.status().rev, until: null };
+  }
 
   /** The last word of a process that is exiting. */
   const closeSync = () => {
@@ -621,7 +632,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     kept.flushSync();
     encounters.flushSync();
     relay.flushSync();
-    play?.close();
+    // nobody closed the table before: the process ends on an error
+    play?.close(closing === null);
     assets.close();
     unlock();
   };

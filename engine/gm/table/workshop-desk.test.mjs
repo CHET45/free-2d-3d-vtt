@@ -33,7 +33,7 @@ test('an archive is shown, accepted with what was seen, and the things it brough
   assert.deepEqual(asked, []);
   show();
   await later();
-  const file = { name: 'rin.jjk.zip' };
+  const file = { name: 'rin.character.zip' };
   const input = host.querySelector('input[type="file"]');
   input.files = [file];
   input.dispatchEvent(new FakeEvent('change'));

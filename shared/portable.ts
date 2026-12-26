@@ -1,5 +1,5 @@
 // A self-contained, versioned character file for the standalone workshop.
-// Version 2 is a zip archive <id>.jjk.zip: character.json (no media inside), media/<asset id>, the guide for a player's
+// Version 2 is a zip archive <id>.character.zip: character.json (no media inside), media/<asset id>, the guide for a player's
 // AI. Version 1 is the old .jjk.json with media as base64; it still opens. In memory media stay base64 either way.
 
 import { isPlainObject } from './checkers.ts';
@@ -114,7 +114,7 @@ function wireBody(bundle: PortableCharacter) {
 
 /** The old file .jjk.json (version 1, media as base64). It cannot carry things of «Созидание». */
 export function printPortable(bundle: PortableCharacter): string {
-  if (bundle.things.length > 0) throw new Error('Вещи для Созидания сохраняются только в архиве .jjk.zip');
+  if (bundle.things.length > 0) throw new Error('Вещи для Созидания сохраняются только в архиве .character.zip');
   const { made, character, abilities } = wireBody(bundle);
   const text = JSON.stringify({
     format: FORMAT, version: 1, character, abilities, assets: made.assets, statLabels: made.statLabels,
@@ -125,7 +125,7 @@ export function printPortable(bundle: PortableCharacter): string {
   return text;
 }
 
-/** The archive <id>.jjk.zip; `extra` adds files beside character.json, such as the guide. */
+/** The archive <id>.character.zip; `extra` adds files beside character.json, such as the guide. */
 export function packPortable(bundle: PortableCharacter, extra: ZipEntry[] = []): Uint8Array<ArrayBuffer> {
   const { made, character, abilities } = wireBody(bundle);
   const json = JSON.stringify({
@@ -266,8 +266,8 @@ export function readPortable(text: string): Result<PortableCharacter> {
   const out: Issue[] = [];
   const legacy = !Object.hasOwn(raw, 'format') && !Object.hasOwn(raw, 'character');
   if (!legacy && raw.format !== FORMAT) fail(out, '/format', 'format', 'неизвестный формат файла персонажа');
-  else if (!legacy && raw.version === VERSION) fail(out, '/version', 'version', 'это character.json из архива: откройте весь архив .jjk.zip');
-  else if (!legacy && raw.version !== 1) fail(out, '/version', 'version', 'эта мастерская читает формат jjk-character версий 1 и 2');
+  else if (!legacy && raw.version === VERSION) fail(out, '/version', 'version', 'это character.json из архива: откройте весь архив .character.zip');
+  else if (!legacy && raw.version !== 1) fail(out, '/version', 'version', 'эта мастерская читает файлы персонажа версий 1 и 2');
   if (out.length > 0) return { ok: false, issues: out };
   const assets = legacy ? [] : readPortableAssets(raw.assets, out);
   return readBody(raw, legacy, assets, [], legacy ? null : ENVELOPE_V1, '/assets', out);
@@ -335,7 +335,7 @@ function findHome(files: Map<string, Uint8Array>): Home {
   return { error: `в архиве нет персонажа (файла ${ARCHIVE_JSON}); ${contents(files)}` };
 }
 
-/** The archive <id>.jjk.zip. */
+/** The archive <id>.character.zip. */
 export async function unpackPortable(bytes: Uint8Array, depth = 0): Promise<Result<PortableCharacter>> {
   const zip = await readZip(bytes, { entries: ARCHIVE_ENTRIES, bytes: PORTABLE_LIMITS.file });
   if (!zip.ok) return zip;
@@ -353,7 +353,7 @@ export async function unpackPortable(bytes: Uint8Array, depth = 0): Promise<Resu
   const raw = decoded.value;
   const out: Issue[] = [];
   if (raw.format !== FORMAT) fail(out, '/format', 'format', 'неизвестный формат файла персонажа');
-  else if (raw.version !== VERSION) fail(out, '/version', 'version', 'в архиве ожидается jjk-character версии 2');
+  else if (raw.version !== VERSION) fail(out, '/version', 'version', 'в архиве ожидается файл персонажа версии 2');
   if (Object.hasOwn(raw, 'assets')) fail(out, '/assets', 'format', 'в архиве картинки и модели лежат файлами в папке media, а не в поле assets');
   if (out.length > 0) return { ok: false, issues: out };
 

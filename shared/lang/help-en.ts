@@ -90,7 +90,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
   'sheet.defense': {
     title: 'Defense',
     what: 'How hard it is to hit the character. An attack hits when the attacker’s roll is not lower than the Defense.',
-    affects: 'Worked out as 10 + the Dexterity modifier + bonuses of features and worn items. Technique effects on the figure add their own while they last.',
+    affects: 'Worked out as 10 + the Dexterity modifier + bonuses of features and worn items. Ability effects on the figure add their own while they last.',
     where: 'The number at the top of the sheet. Press it to see what it is made of.',
     change: 'You can set it by hand in “Edit”, under “Combat”, the tile “Defense”. An empty field brings the calculation back.',
   },

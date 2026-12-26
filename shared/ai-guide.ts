@@ -1,5 +1,5 @@
 // The guide for a player's AI (ChatGPT, Claude and the like) that edits `character.json` of a character archive
-// `.jjk.zip` of the workshop: the rules of the file written by hand, then the reference of the animation blocks written
+// `.character.zip` of the workshop: the rules of the file written by hand, then the reference of the animation blocks written
 // from the registry, the same source as docs/fx-reference.md, so that it cannot drift from the checker.
 // tools/build-workshop.mjs writes it next to the workshop, tools/portable.mjs export into and next to the archives, and
 // the workshop's button «Инструкция для ИИ» copies it. Public: the players' AI reads all of it. The rules in English are in
@@ -22,10 +22,10 @@ export { WORKSHOP_URL };
 
 
 function rules(): string {
-  return `# Инструкция для ИИ: как править персонажа из архива .jjk.zip
+  return `# Инструкция для ИИ: как править персонажа из архива .character.zip
 
 Этот текст для ИИ (ChatGPT, Claude и других), которого игрок просит поправить своего персонажа для настольной игры
-для этого стола. Персонаж хранится в архиве \`<id>.jjk.zip\`. Игрок даст тебе из него файл \`character.json\` (или весь архив)
+для этого стола. Персонаж хранится в архиве \`<id>.character.zip\`. Игрок даст тебе из него файл \`character.json\` (или весь архив)
 и скажет, что поменять. Твоя задача — вернуть \`character.json\` целиком, с этой правкой и без лишних изменений.
 
 ## Главные правила

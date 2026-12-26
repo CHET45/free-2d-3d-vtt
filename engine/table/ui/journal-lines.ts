@@ -24,6 +24,8 @@ export const PASSED = '; пропущены невидимые игрокам: '
 
 /** A service line in the page's language: the server writes who did it, then a phrase, or several with marks between them. */
 export function serviceText(line: string, say: (text: string) => string = heard, unit = t('м')): string {
+  // lines kept from before call every ability a technique
+  line = line.replace(/ \(техникой\)$/, ' (способностью)'); // lang: as is
   // «Двор, 3,1 м»: the distance to a place stands beside a name, no phrase holds it
   const text = /[а-я]/.test(unit) ? line : line.replace(/(\d+)(?:,(\d+))? м(?![а-яё])/gi, (_, n: string, part?: string) => `${n}${part ? `.${part}` : ''} ${unit}`);
   const [, who, rest] = /^([^:«]{1,60}: )?(.*)$/s.exec(text)!;

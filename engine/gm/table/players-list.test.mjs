@@ -116,6 +116,14 @@ test('a second player added leaves the choice of the first open; a character giv
     dom.flush();
   }
   assert.deepEqual(lists(), ['Аня', 'Боря']);
+  // a player removed and added under the same name by another page of the GM starts with the list closed
+  b.socket.fire('players', roster.filter((k) => k.name !== 'Боря'));
+  b.socket.fire('players', [...roster]);
+  dom.flush();
+  assert.deepEqual(lists(), ['Аня']);
+  click(byText(b.rowOf('Боря'), 'button', '+ персонаж'));
+  dom.flush();
+  assert.deepEqual(lists(), ['Аня', 'Боря']);
   click(b.rowOf('Аня').querySelector('.gm-player-give-list [data-char="free"]'));
   dom.flush();
   assert.deepEqual(lists(), ['Боря']);

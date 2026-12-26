@@ -211,7 +211,7 @@ export function serviceOf(body: ChronicleBody, by: Actor | null): { what: Journa
     case 'mark':
       return { what: 'mark', text: w + `метка — ${where(body.p, body.place)}` };
     case 'token:move':
-      return { what: 'move', text: w + (body.cause === 'cast' ? `${body.name} → ${where(body.to, body.place)} (техникой)` : `${body.name} → ${where(body.to, body.place)}`) };
+      return { what: 'move', text: w + (body.cause === 'cast' ? `${body.name} → ${where(body.to, body.place)} (способностью)` : `${body.name} → ${where(body.to, body.place)}`) };
     case 'vitals':
       return { what: 'vitals', text: w + `${body.name} — ${body.changes.map(vitalsText).join('; ')}` };
     case 'token:add':

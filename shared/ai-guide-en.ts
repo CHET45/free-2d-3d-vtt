@@ -14,10 +14,10 @@ const KIND_NAMES = ['weapons', 'protection and cover', 'tools', 'containers', 'r
 const TIERS = ['1 (I) simple', '2 (II) compound', '3 (III) complex', '4 (IV) advanced', '5 (V) military'];
 
 export function rulesEn(): string {
-  return `# A guide for an AI: how to edit a character from a .jjk.zip archive
+  return `# A guide for an AI: how to edit a character from a .character.zip archive
 
 This text is for an AI (ChatGPT, Claude and others) that a player asks to change their character for a tabletop game at
-this table. A character is kept in an archive \`<id>.jjk.zip\`. The player gives you the file \`character.json\` out of it (or
+this table. A character is kept in an archive \`<id>.character.zip\`. The player gives you the file \`character.json\` out of it (or
 the whole archive) and says what to change. Your job is to give back the whole \`character.json\` with that change and no other.
 
 ## The main rules

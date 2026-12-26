@@ -161,6 +161,8 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     view.refresh();
   });
   wire.on('players', (list: PlayerKey[]) => {
+    // a name taken off the roster and put back later starts closed
+    open = open.filter((n) => !keys.some((k) => sameName(k.name, n)) || list.some((k) => sameName(k.name, n)));
     keys = list;
     if (list.length > 0) first = null;
     if (added !== null && list.some((k) => sameName(k.name, added))) {

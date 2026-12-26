@@ -70,6 +70,16 @@ test('the question how much to spend goes too, and its answer starts nothing', (
   assert.deepEqual(b.log, []);
 });
 
+test('a figure whose counters this page does not see: the question names the counter of the ability, not cursed energy', () => {
+  const hint = (counter) => {
+    const b = bench({ card: { choice: { counter, min: 1, max: 3 } } });
+    b.controller.start('t1', 'zap');
+    return b.controller.state().hint;
+  };
+  assert.equal(hint('fokus'), 'Сколько потратить: fokus');
+  assert.equal(hint('ce'), 'Сколько потратить: Проклятая энергия');
+});
+
 test('an ability that asks something first does not aim on a page that became a phone meanwhile', async () => {
   let answer;
   const b = bench({ slots: { castPrelude: () => new Promise((r) => (answer = r)) } });

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { HOOKS } from '../shared/schema.ts';
 import { parseCharacterFile } from '../shared/validate.ts';
-import { openPlaySessions } from './play-session.ts';
+import { GO_ON_MS, openPlaySessions } from './play-session.ts';
 import { memoryWorld } from './world.ts';
 import { fakeClock, makeChar, makeToken, removeScratch, scratch } from './testkit.ts';
 import { record } from './objects-testkit.ts';
@@ -21,11 +21,12 @@ function setup() {
   const char = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', class: 'Разведчик', level: 2, ceAbility: 5, stats: [10,10,10,10,10,16], vitals: { hp: 12, hpMax: 15, hpTemp: 2, counters: [{id:'ce',name:'ПЭ',cur:4,max:5,reset:'long',pinned:true}] } });
   const w = memoryWorld({ chars: [char], tokens: [makeToken('t-rin','rin',{p:[1,0,2]})] });
   let relay = { reveals: [], props: [], settings: w.settings };
+  const logs: string[] = [];
   let resets = 0;
-  const options = { dir: root, scene: 'example', world: w, hooks: HOOKS, clock: clock.now, log: () => {}, frames: () => null, relay: { checkpoint: () => structuredClone(relay), restore: (r: typeof relay) => { relay = r; } }, clearRuntime: () => {resets++;}, resync: () => {} };
+  const options = { dir: root, scene: 'example', world: w, hooks: HOOKS, clock: clock.now, log: (l: string) => {logs.push(l);}, frames: () => null, relay: { checkpoint: () => structuredClone(relay), restore: (r: typeof relay) => { relay = r; } }, clearRuntime: () => {resets++;}, resync: () => {} };
   const play = openPlaySessions(options);
   const act = (action: 'start'|'stop'|'reset', rev = play.status().rev) => play.control({role:'gm'}, {action,rev});
-  return {root,w,char,clock,play,act,options,resets:()=>resets};
+  return {root,w,char,clock,play,act,options,logs,resets:()=>resets};
 }
 
 /** A recovery copy of the scene example made `minutes` minutes after the epoch, as a reset writes its head. */
@@ -269,6 +270,84 @@ test('a scene switch while recording hands the session over and the next scene r
   assert.deepEqual(before.slice(-3).map((l)=>l.kind),['scene:switch','disconnect','end']);
   assert.equal(before.at(-3).to,'harbour');
   assert.equal(lines[0].n,before.at(-1).n+1,'the next scene numbers on after the end line, no number twice');
+});
+
+const linesOf=(file: string)=>fs.readFileSync(file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
+
+test('a server that fell while recording: the next one goes on with the same session, and the start of the evening stays', async () => {
+  const s=setup(); await s.act('start');
+  const was=s.play.status();
+  const first=s.play.file()!;
+  s.w.putToken({...s.w.token('t-rin')!,p:[9,0,9]});
+  s.play.close(true);
+  const before=linesOf(first);
+  assert.notEqual(before.at(-1).kind,'end');
+  // the power went in the middle of a line
+  fs.appendFileSync(first,'{"n":3,"at":');
+  s.clock.advance(20*60_000);
+  const next=openPlaySessions(s.options);
+  assert.equal(next.status().active,false);
+  const told=await next.goOn();
+  assert.equal(told?.level,'info');
+  assert.match(told!.text,/после перерыва в 20 мин/);
+  assert.ok(s.logs.includes(told!.text),'the window of the server says it too');
+  const now=next.status();
+  assert.deepEqual([now.active,now.id,now.startedAt,now.stoppedAt],[true,was.id,was.startedAt,null]);
+  const file=next.file()!;
+  assert.notEqual(file,first);
+  const [head,snap]=linesOf(file);
+  assert.deepEqual([head.kind,head.session,head.part,head.n],['session',path.basename(first,'.jsonl'),2,before.at(-1).n+1]);
+  assert.deepEqual([snap.kind,snap.tokens[0].p],['snapshot',[9,0,9]]);
+  assert.equal((await next.control({role:'gm'},{action:'reset',rev:now.rev})).ok,true);
+  assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2],'back to the start of the evening, not to the fall');
+  next.close();
+});
+
+test('the recording does not go on by itself after a stop, a close in order, a long time, or another record made since', async () => {
+  const again=async (o: {stop?:boolean;fell?:boolean;after?:number;other?:boolean})=>{
+    const s=setup(); await s.act('start');
+    if(o.stop) await s.act('stop');
+    s.play.close(o.fell);
+    if(o.other) {
+      s.clock.advance(1000);
+      fs.writeFileSync(path.join(s.root,'chronicle','2099-01-01-1.jsonl'),JSON.stringify({n:1,at:s.clock.now(),kind:'session',session:'2099-01-01-1',scene:'other',part:1,started:'2099-01-01T00:00:00Z'})+'\n');
+    }
+    s.clock.advance(o.after??1000);
+    const next=openPlaySessions(s.options);
+    const on=await next.goOn()!==null;
+    assert.equal(next.status().active,on);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(s.root,'.runtime','play-sessions','example.json'),'utf8')).status.active,on);
+    next.close();
+    return on;
+  };
+  assert.equal(await again({fell:true}),true);
+  assert.equal(await again({fell:true,after:GO_ON_MS+1}),false,'the next evening is another session');
+  assert.equal(await again({fell:true,after:-60_000}),true,'a clock put right by a minute');
+  assert.equal(await again({fell:true,after:-86_400_000}),false,'a clock set back: nobody knows how old the record is');
+  assert.equal(await again({fell:false}),false,'closed in order');
+  assert.equal(await again({fell:true,stop:true}),false,'stopped by the GM');
+  assert.equal(await again({fell:true,other:true}),false,'the evening went on in another record');
+});
+
+test('a server that falls again before the recording went on leaves it to the next one', async () => {
+  const s=setup(); await s.act('start');
+  s.play.close(true);
+  // this one read the file and got no further
+  openPlaySessions(s.options);
+  const next=openPlaySessions(s.options);
+  assert.equal((await next.goOn())?.level,'info');
+  next.close();
+});
+
+test('a recording that cannot go on after a fall says so to the GM', async () => {
+  const s=setup(); await s.act('start');
+  s.play.close(true);
+  const next=openPlaySessions({...s.options,chronicle:{maxFiles:1}});
+  const told=await next.goOn();
+  assert.equal(told?.level,'error');
+  assert.match(told!.text,/Начните её снова/);
+  assert.equal(next.status().active,false);
+  next.close();
 });
 
 test('the session line carries the campaign session number the GM set', async () => {

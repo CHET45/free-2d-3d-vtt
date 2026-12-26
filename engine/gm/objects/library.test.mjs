@@ -122,6 +122,24 @@ test('«Обновить» lists the folder again', async () => {
   assert.equal(b.socket.requests('object:lib').length, 2);
 });
 
+test('a server too busy to answer in time is asked once more before the GM hears of it', async () => {
+  const b = bench();
+  await settle();
+  const toasts = [];
+  b.table.toast = (x) => toasts.push(x);
+  let late = 1;
+  b.socket.answer('object:lib', () => (late-- > 0 ? { ok: false, code: 'timeout' } : { ok: true, items: [CRATE], issues: [] }));
+  click(button(b.host, 'Обновить'));
+  await settle();
+  assert.deepEqual(b.host.querySelectorAll('.objlib-place').map(text), ['Ящик']);
+  assert.deepEqual(toasts, []);
+  late = 5;
+  click(button(b.host, 'Обновить'));
+  await settle();
+  assert.equal(b.socket.requests('object:lib').length, 5, 'two tries, no more');
+  assert.equal(toasts.length, 1);
+});
+
 test('opening the section again lists the folder again', async () => {
   const b = bench();
   await settle();

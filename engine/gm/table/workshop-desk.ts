@@ -139,7 +139,7 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
     const chosen = chars.find((c) => c.id === give) ?? chars[0];
     const waits = things.length ? plural(things.length, [t`${things.length} вещь ждёт проверки`, t`${things.length} вещи ждут проверки`, t`${things.length} вещей ждут проверки`]) : '';
     return html`<details class="gm-item gm-desk"><summary><b>${t('Архивы мастерской')}</b>${waits ? html` <span class="sh-chip">${waits}</span>` : nothing}</summary>
-      <p class="gm-note">${t('Игрок правит персонажа в мастерской без сервера и присылает вам файл .jjk.zip. Сначала вы увидите, что поменяется.')}</p>
+      <p class="gm-note">${t('Игрок правит персонажа в мастерской без сервера и присылает вам файл .character.zip. Сначала вы увидите, что поменяется.')}</p>
       ${look ? lookCard(look) : html`<div class="gm-scenes-line">${fileButton(t('Принять архив…'), busy !== '', '.zip,.json,application/zip,application/json', (f) => void read(f))}</div>`}
       ${busy ? html`<p class="gm-note" role="status">${busy}</p>` : nothing}
       ${error ? html`<p class="gm-play-error gm-desk-error" role="alert">${error}</p>` : nothing}
@@ -147,7 +147,7 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
       ${chosen ? html`<div class="gm-scenes-line"><label class="gm-field"><span>${t('Выдать архив игроку')}</span>
         <select class="inp" @change=${(e: Event) => { give = (e.target as HTMLSelectElement).value; view.refresh(); }}>
           ${chars.map((c) => html`<option value=${c.id} ?selected=${c.id === chosen.id}>${c.name}</option>`)}</select></label>
-        <a class="btn" href=${`/gm/api/workshop/file/${chosen.id}`} download=${`${chosen.id}.jjk.zip`}>${t('Скачать')}</a></div>` : nothing}
+        <a class="btn" href=${`/gm/api/workshop/file/${chosen.id}`} download=${`${chosen.id}.character.zip`}>${t('Скачать')}</a></div>` : nothing}
       ${things.length ? html`<b>${t('Вещи игроков для Созидания')}</b><ul class="gm-desk-things">${things.map(thingCard)}</ul>` : nothing}
     </details>`;
   });

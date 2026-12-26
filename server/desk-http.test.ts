@@ -78,7 +78,7 @@ test('an archive given out reads back without the GM\'s notes', async () => {
   const d = desk('desk-pack');
   const a = await d.http.handle('GET', 'file/rin', none, null);
   assert.ok(a && 'file' in a);
-  assert.equal(a.file.name, 'rin.jjk.zip');
+  assert.equal(a.file.name, 'rin.character.zip');
   const back = await unpackPortable(a.file.bytes);
   assert.ok(back.ok);
   assert.equal(back.value.character.name, 'Рин');

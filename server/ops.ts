@@ -523,15 +523,19 @@ export function renameOwner(w: World, fromKey: string, to: string): OpResult<{ c
 
 // ── Figurines ────────────────────────────────────────────────────────────────
 
-/** A template's figurines are numbered after the highest number among its labels in the scene. */
-function labelsFor(w: World, c: Character, count: number, label: string | null | undefined): Array<string | null> {
+/**
+ * A template's figurines are numbered after the highest number among its labels in the scene. The only one goes by the
+ * name alone and keeps it when more come: they begin with 2, so nobody is renamed in the middle of a fight.
+ */
+function labelsFor(w: World, c: Character, count: number, label: string | null | undefined, together: number): Array<string | null> {
   if (label !== undefined) return Array.from({ length: count }, () => label);
   if (c.unique) return Array.from({ length: count }, () => null);
   let top = 0;
   for (const t of w.tokensOf(c.id)) {
-    const m = /(\d+)$/.exec(t.label ?? '');
+    const m = t.label === null ? ['', '1'] : /(\d+)$/.exec(t.label);
     if (m) top = Math.max(top, Number(m[1]));
   }
+  if (top === 0 && together === 1) return [null];
   return Array.from({ length: count }, (_, i) => numbered(c.name, top + i + 1));
 }
 
@@ -570,8 +574,11 @@ function surfaceRefused(a: Actor, up: Vec3 | undefined, path: PathReq | undefine
 /** What a token keeps of a requested normal: nothing on a floor, a slope included, so that no figurine leans on one; a wall or a ceiling as it is. */
 const keptUp = (up: Vec3 | undefined): Vec3 | undefined => (onFloor(up) ? undefined : storedUp(up));
 
-/** @param open false: there is no spot on the map for a player's new figurine */
-export function tokenAdd(w: World, a: Actor, req: TokenAddReq, env: OpEnv, open = true): OpResult<{ ids: Id[] }> {
+/**
+ * @param open false: there is no spot on the map for a player's new figurine
+ * @param together how many figurines of this character come at once, when each is a call of its own: a group is numbered from 1
+ */
+export function tokenAdd(w: World, a: Actor, req: TokenAddReq, env: OpEnv, open = true, together = req.at.length): OpResult<{ ids: Id[] }> {
   const c = w.char(req.char);
   if (!c || !seesChar(w, a, c)) return fail('not-found');
   if (a.role === 'player' && c.unique && owns(a, c)) {
@@ -587,7 +594,7 @@ export function tokenAdd(w: World, a: Actor, req: TokenAddReq, env: OpEnv, open 
   const up = keptUp(req.up);
   const total = [...w.tokens()].length + req.at.length;
   if (total > LIMITS.tokens || (a.role === 'player' && total > LIMITS.playerTokens)) return fail('limit');
-  const labels = labelsFor(w, c, req.at.length, req.label);
+  const labels = labelsFor(w, c, req.at.length, req.label, together);
   const ids: Id[] = [];
   req.at.forEach((p, i) => {
     let id = env.newId();

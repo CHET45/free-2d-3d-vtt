@@ -501,10 +501,22 @@ describe('token:add', () => {
     assert.equal(w.token(named.ids[0])!.label, 'Вожак');
   });
 
+  test('the only figurine of a template goes by its name; those after it are numbered from 2 and the first keeps its name', () => {
+    const w = table({ extraChars: [makeChar('goblin', { name: 'Гоблин' })] });
+    const add = (n = 1) => ok(tokenAdd(w, GM, { char: 'goblin', at: Array.from({ length: n }, (): [number, number, number] => [0, 0, 0]) }, opEnv())).ids.map((id) => w.token(id)!);
+    const [first] = add();
+    assert.equal(first.label, null);
+    assert.deepEqual(add().map((t) => t.label), ['Гоблин 2']);
+    assert.equal(w.token(first.id)!.label, null);
+    assert.deepEqual(add(2).map((t) => t.label), ['Гоблин 3', 'Гоблин 4']);
+    for (const t of [...w.tokensOf('goblin')]) w.dropToken(t.id);
+    assert.deepEqual(add(2).map((t) => t.label), ['Гоблин 1', 'Гоблин 2'], 'two at once are told apart from the start');
+  });
+
   test('a long name is cut so that the label keeps its number', () => {
     const name = 'Очень длинное имя проклятия, которое не помещается';
     const w = table({ extraChars: [makeChar('long', { name })] });
-    const { ids } = ok(tokenAdd(w, GM, { char: 'long', at: [[0, 0, 0]] }, opEnv()));
+    const { ids } = ok(tokenAdd(w, GM, { char: 'long', at: [[0, 0, 0], [1, 0, 0]] }, opEnv()));
     const label = w.token(ids[0])!.label!;
     assert.ok(label.length <= LIMITS.label);
     assert.ok(label.endsWith(' 1'));

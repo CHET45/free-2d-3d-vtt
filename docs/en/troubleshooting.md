@@ -85,7 +85,9 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 
 - **“Connection lost, reconnecting…”.** The page comes back by itself. If it does not in a minute, reload it.
 - **It breaks for everybody at once.** Look at the window of the server. If the server fell, it starts again up to three
-  times in ten minutes; look afterwards whether the last actions are in place.
+  times in ten minutes; look afterwards whether the last actions are in place. The recording of the session goes on by itself
+  when its last event is not older than two hours, and a message tells you how long the break was. If it is another evening
+  already, stop it and start a new one. After an ordinary stop of the server you start it anew.
 - **“There is a new version of the effects, reload the page”.** The scene was built anew while the page was open. Reload
   it.
 

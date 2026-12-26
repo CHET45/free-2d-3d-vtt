@@ -20,7 +20,7 @@ test('the guide has a file name and starts with its title', () => {
 });
 
 test('it names the parts of the archive, the members of character.json and the limits', () => {
-  for (const s of ['character.json', 'media/', '.jjk.zip', '"format": "jjk-character"', '"version": 2', '"character"', '"abilities"',
+  for (const s of ['character.json', 'media/', '.character.zip', '"format": "jjk-character"', '"version": 2', '"character"', '"abilities"',
     '"media"', '"things"', '"statLabels"', '96 МиБ', '64 МиБ', '8 МиБ', '"at": "shot.hit"']) {
     assert.ok(text.includes(s), `no «${s}»`);
   }
@@ -66,7 +66,7 @@ test('the guide sends to the address of the workshop, and names none when it is 
 test('the English guide names the same members, limits, kinds, blocks and effects, and has no Russian of its own', () => {
   const { name, text: en } = guideFile('en');
   assert.match(name, /^[A-Z-]+\.md$/);
-  for (const s of ['character.json', 'media/', '.jjk.zip', '"format": "jjk-character"', '"version": 2', '"statLabels"', '"at": "shot.hit"', '"tier"', '`dc`', '`defects`', '`collide`']) assert.ok(en.includes(s), `no “${s}”`);
+  for (const s of ['character.json', 'media/', '.character.zip', '"format": "jjk-character"', '"version": 2', '"statLabels"', '"at": "shot.hit"', '"tier"', '`dc`', '`defects`', '`collide`']) assert.ok(en.includes(s), `no “${s}”`);
   for (const mib of ['96 MiB', '64 MiB', '8 MiB']) assert.ok(en.includes(mib), mib);
   for (const kind of KINDS) assert.ok(en.includes(kind), kind);
   for (const [type, desc] of Object.entries(BLOCKS)) for (const s of [type, ...Object.keys(desc.params)]) assert.ok(en.includes(`\`${s}\``), s);

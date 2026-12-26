@@ -203,11 +203,12 @@ test('finished lines are kept by id: a paint with the same authors computes noth
 
 test('a service line is translated by its phrases: who, the whole of the rest, or the parts between the marks', () => {
   const say = createHeard(() => ({
-    'Ведущий': 'GM', '{0} появился: {1}': '{0} appeared: {1}', 'убран {0}': '{0} removed', 'в бою: {0}': 'in the fight: {0}', 'ПЗ {0} → {1}': 'HP {0} → {1}', '{0} → {1} (техникой)': '{0} → {1} (by an ability)',
+    'Ведущий': 'GM', '{0} появился: {1}': '{0} appeared: {1}', 'убран {0}': '{0} removed', 'в бою: {0}': 'in the fight: {0}', 'ПЗ {0} → {1}': 'HP {0} → {1}', '{0} → {1} (способностью)': '{0} → {1} (by an ability)',
   }));
   assert.equal(serviceText('Ведущий: убран Волк', say), 'GM: Волк removed');
   assert.equal(serviceText('Аня: Рин — ПЗ 12 → 7; «Ки» 3 → 2', say), 'Аня: Рин — HP 12 → 7; «Ки» 3 → 2');
-  assert.equal(serviceText('Ведущий: Волк → мост (техникой)', say), 'GM: Волк → мост (by an ability)');
+  assert.equal(serviceText('Ведущий: Волк → мост (способностью)', say), 'GM: Волк → мост (by an ability)');
+  assert.equal(serviceText('Ведущий: Волк → мост (техникой)', say), 'GM: Волк → мост (by an ability)', 'a line kept from before');
   assert.equal(serviceText('в бою: Рин', say), 'in the fight: Рин');
   assert.equal(serviceText('Ведущий: в бою: Рин', say), 'GM: in the fight: Рин');
   assert.equal(serviceText('Рин → 1,0; 2,0; 3,0', say), 'Рин → 1,0; 2,0; 3,0');

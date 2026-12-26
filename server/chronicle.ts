@@ -86,7 +86,7 @@ export interface ChronicleOptions {
   title?: string;
   /** The GM's campaign-wide session number, written into every session line. */
   campaign?: number;
-  /** Goes on with a session another scene's server recorded, from its next part and line number. */
+  /** Goes on with a session the server before recorded, from its next part and line number. */
   carry?: ChronicleCarry;
   clock(): number;
   log(line: string): void;
@@ -116,7 +116,7 @@ export interface ChronicleHold { vitalsMs: number; moveMs: number; awayMs: numbe
 
 export const HOLD: ChronicleHold = { vitalsMs: 5000, moveMs: 10_000, awayMs: 60_000, moveMinM: 0.3 };
 
-/** Where a session stood when its server closed for another scene: enough for the next server to go on with it. */
+/** Where a session stood when its server closed for another scene, or fell: enough for the next server to go on with it. */
 export interface ChronicleCarry { session: string; file: string; part: number; n: number; scene: string }
 
 /** Lines do not reach the disk, `why` in Russian. `stopped`: none is written any more; else each next line is tried. */
@@ -139,8 +139,8 @@ export interface Chronicle {
   carry(): ChronicleCarry | null;
   /** Writes every line still waiting to be joined (see `ChronicleHold`). */
   flush(): void;
-  /** Writes what waits, then `end`, and closes the file; later appends are dropped. */
-  close(): void;
+  /** Writes what waits, then `end`, and closes the file; later appends are dropped. `fell`: no `end`, the session was cut. */
+  close(fell?: boolean): void;
 }
 
 const DEFAULTS = { maxFileBytes: 8 * 1024 * 1024, maxFiles: 64, maxLineBytes: 64 * 1024 };
@@ -469,7 +469,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       chronicle.flush();
       return file === null || session === '' ? null : { session, file, part, n: n + 1, scene: o.scene };
     },
-    close() {
+    close(fell = false) {
       if (stopped) return;
       if (timer !== null) clearTimeout(timer);
       timer = null;
@@ -481,7 +481,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
           lost(e);
         }
         try {
-          put({ kind: 'end', session }, null);
+          if (!fell) put({ kind: 'end', session }, null);
         } catch {
           // the file keeps what it has
         }

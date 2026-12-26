@@ -149,7 +149,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
       const bytes = packPortable(bundle, [{ name: guide.name, bytes: new TextEncoder().encode(guide.text) }]);
       const check = await unpackPortable(bytes);
       if (!check.ok) return fail(`${id}: архив не читается обратно\n${list(check.issues)}`);
-      return { name: `${id}.jjk.zip`, bytes, char, abilities: check.value.abilities.length, assets: assets.length, things: things.length };
+      return { name: `${id}.character.zip`, bytes, char, abilities: check.value.abilities.length, assets: assets.length, things: things.length };
     },
 
     async read(bytes, opt = {}) {

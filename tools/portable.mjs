@@ -2,7 +2,7 @@
 //
 //   node tools/portable.mjs export <id> [<id> …] [--out <folder>]
 //   node tools/portable.mjs export --all [--out <folder>]        every player character
-//   node tools/portable.mjs import <file.jjk.zip | file.jjk.json> [--hp] [--apply]
+//   node tools/portable.mjs import <file.character.zip | old file.json> [--hp] [--apply]
 //   node tools/portable.mjs things                                 the players' things waiting for the GM
 //   node tools/portable.mjs accept-thing <id> [--dc N] [--defects <table>] [--apply]
 // The GM's console does the same without a command: «Фигурки» → «Архивы мастерской». Both go through server/portable-desk.ts.
@@ -73,7 +73,7 @@ const change = (l) => {
 
 async function importCmd(args) {
   const path = args.find((a) => !a.startsWith('--'));
-  if (!path) fail('Укажите файл персонажа: node tools/portable.mjs import <file.jjk.zip>');
+  if (!path) fail('Укажите файл персонажа: node tools/portable.mjs import <file.character.zip>');
   const vitals = args.includes('--hp');
   const inc = await desk.read(readFileSync(path), { vitals });
   warnSkipped();
@@ -149,7 +149,7 @@ async function acceptCmd(args) {
 const [cmd, ...rest] = argv;
 const COMMANDS = { export: exportCmd, import: importCmd, things: thingsCmd, 'accept-thing': acceptCmd };
 if (!Object.hasOwn(COMMANDS, cmd ?? '')) {
-  fail(['export <id>… | --all [--out <folder>]', 'import <file.jjk.zip | file.jjk.json> [--hp] [--apply]', 'things', 'accept-thing <id> [--dc N] [--defects <table>] [--apply]']
+  fail(['export <id>… | --all [--out <folder>]', 'import <file.character.zip | old file.json> [--hp] [--apply]', 'things', 'accept-thing <id> [--dc N] [--defects <table>] [--apply]']
     .map((c) => `node tools/portable.mjs ${c}`).join('\n'));
 }
 try {

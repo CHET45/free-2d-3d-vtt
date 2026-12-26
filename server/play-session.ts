@@ -20,6 +20,7 @@ import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
 import { givenUp } from './store/atomic.ts';
 import type { Settings } from '../shared/model.ts';
+import { cutSession } from './chronicle-files.ts';
 
 /** The switches of the start, with the pause as it is now: it is about the people at the table, not about the world. */
 function withPause(kept:Settings,now:Settings):Settings {
@@ -45,13 +46,30 @@ export interface PlaySessions {
   fit(fit:Fit):void;
   /** Starts recording at once as the session of `carry`, the GM's start without a request; false when it could not. */
   resume(carry:ChronicleCarry):Promise<boolean>;
+  /**
+   * After a server that fell while recording here: the same session goes on in its next file, its start as it was kept,
+   * unless its last line is older than GO_ON_MS. What the GM is told of it, also when it could not go on; null: nothing
+   * was cut, or it was another evening.
+   */
+  goOn():Promise<Notice|null>;
   /** The kept start that could not be read at the open, for the GM's list of files, until a new start is kept; empty otherwise. */
   problems():FileProblem[];
-  close():void;
+  /** `fell`: the process ends without having closed the table; the session stays open for `goOn` of the next server. */
+  close(fell?:boolean):void;
 }
 
 /** Where the start of the session being recorded on a scene is kept. */
 export const startOfSession=(campaignDir:string,scene:string):string=>path.join(campaignDir,'.runtime','play-sessions',`${scene}.json`);
+
+/**
+ * How long after its last line a session cut by a fall still goes on by itself. A line comes with every move and roll, so
+ * the gap is the quiet before the fall and the way back: seconds when tools/run.mjs starts the server again, half an hour
+ * for a computer that restarts, an hour of supper before it. A computer switched off at the end of an evening looks the
+ * same as a fall, and the next evening must not go into that record: it is never this near.
+ */
+export const GO_ON_MS=2*3_600_000;
+/** A last line this far ahead of the clock: the clock was set back, and nobody knows how old the line is. */
+const AHEAD_MS=5*60_000;
 
 const MAX_BYTES=32*1024*1024;
 const hash=(raw:Buffer)=>createHash('sha256').update(raw).digest('hex');
@@ -159,6 +177,8 @@ export function openPlaySessions(o:{
   const persist=()=>{tag=atomic(file,{v:1,scene:o.scene,status:state,baseline},tag);};
   /** The kept start that did not read: its bytes lie beside under their own name, and the GM's list of files names it. */
   let unread:FileProblem|null=null;
+  /** The session the server before was recording when it fell. */
+  let cut:PlaySessionStatus|null=null;
   let raw:Buffer|null=null;
   try {
     raw=patiently(()=>bytes(file));
@@ -168,8 +188,10 @@ export function openPlaySessions(o:{
       if(stored.v!==1||stored.scene!==o.scene||!stored.status||!Number.isSafeInteger(stored.status.rev)) throw new Error('неверное состояние сессии');
       baseline=stored.baseline===null?null:checkedCheckpoint(stored.baseline,o.scene,o.hooks);
       state={...state,...stored.status,rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
-      // the snapshot is good whether or not this write gets through: the file keeps the one it has
-      try {persist();} catch(e) {o.log(`Сессия: состояние при запуске не записано, точка начала на месте: ${e instanceof Error?e.message:String(e)}`);}
+      if(stored.status.active===true&&baseline!==null) cut=stored.status;
+      // a cut session stays marked as recording until goOn settles it: this server may fall before that too.
+      // The snapshot is good whether or not this write gets through: the file keeps the one it has
+      if(cut===null) try {persist();} catch(e) {o.log(`Сессия: состояние при запуске не записано, точка начала на месте: ${e instanceof Error?e.message:String(e)}`);}
     }
   } catch(e) {
     baseline=null;
@@ -190,6 +212,12 @@ export function openPlaySessions(o:{
   }
   pruneResetCopies(path.dirname(file),o.scene,o.log);
 
+  const recordDir=path.join(o.dir,'chronicle');
+  /** The first lines of a file of the record: the table as `snapshot` froze it, where the replay starts from. */
+  function writeStart(snapshot:SessionCheckpoint):void {
+    chronicle?.append(snapshotLine(snapshot,o.world),null);
+    for(const line of maskLines(o.world.mask())) chronicle?.append(line,null);
+  }
   function pause():void {
     // the lines that come between leave and close (the pages that drop) are still this file's: the number is taken last
     if(leaving&&chronicle) carriedOut=chronicle.carry();
@@ -202,7 +230,7 @@ export function openPlaySessions(o:{
       :`События сессии не записываются: ${t.why}. Сервер пробует снова с каждым новым событием`});
     o.changed?.();
   };
-  const openRecord=(carry?:ChronicleCarry)=>openChronicle({onTrouble,dir:path.join(o.dir,'chronicle'),scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
+  const openRecord=(carry?:ChronicleCarry)=>openChronicle({onTrouble,dir:recordDir,scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
   let carrying:ChronicleCarry|undefined;
   let leaving=false;
   let carriedOut:ChronicleCarry|null=null;
@@ -231,9 +259,7 @@ export function openPlaySessions(o:{
           chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
           if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
           chronicle?.setPlaces(places);
-          // where the replay starts from: the table as the checkpoint just froze it
-          chronicle?.append(snapshotLine(snapshot,o.world),null);
-          for(const line of maskLines(o.world.mask())) chronicle?.append(line,null);
+          writeStart(snapshot);
           const recording={...state,active:true};
           try { tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording; }
           catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;try{persist();}catch{}throw e;}
@@ -289,8 +315,43 @@ export function openPlaySessions(o:{
       if(!r.ok) o.log(`Запись сессии ${carry.session} не продолжена на этой сцене: ${r.msg??r.code}`);
       return r.ok;
     },
+    async goOn(){
+      const was=cut;
+      cut=null;
+      if(was===null||state.active) return null;
+      const over=()=>{try {persist();} catch(e) {o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}};
+      const failed=():Notice=>{
+        over();
+        const text='Сервер падал, и запись сессии не продолжена. Начните её снова: «Сцена», «Начать сессию».';
+        o.log(text);
+        return {level:'error',code:'internal',text};
+      };
+      try {
+        const last=o.chronicle===false?null:await cutSession(recordDir,o.scene);
+        const quiet=last===null?Infinity:o.clock()-last.to;
+        if(last===null||quiet>GO_ON_MS||quiet< -AHEAD_MS) {over();return null;}
+        const snapshot=checkedCheckpoint(capture(),o.scene,o.hooks);
+        chronicle=openRecord(last.carry);
+        if(chronicle.file()===null) {chronicle=null;return failed();}
+        writeStart(snapshot);
+        const recording={...state,active:true,id:was.id,startedAt:was.startedAt,stoppedAt:null,rev:state.rev+1};
+        tag=atomic(file,{v:1,scene:o.scene,status:recording,baseline},tag);state=recording;
+        o.changed?.();
+        const text=`Запись сессии продолжена после перерыва в ${Math.max(1,Math.round(quiet/60_000))} мин. Если это другой вечер, остановите её и начните новую: «Сцена», «Остановить сессию».`;
+        o.log(text);
+        return {level:'info',code:'internal',text};
+      } catch(e) {
+        chronicle?.close();chronicle=null;
+        o.log(`Запись сессии после падения сервера не продолжена: ${e instanceof Error?e.message:String(e)}`);
+        return failed();
+      }
+    },
     problems:()=>unread?[unread]:[],
-    close(){if(state.active){pause();try{persist();}catch(e){o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}}},
+    close(fell=false){
+      // the file still says that the session is being recorded: that is how the next server knows of the fall
+      if(fell&&state.active){chronicle?.close(true);chronicle=null;state={...state,active:false};return;}
+      if(state.active){pause();try{persist();}catch(e){o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}}
+    },
   };
   return api;
 }

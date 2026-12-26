@@ -96,7 +96,7 @@ export function editCharacter(doc: PortableCharacter, raw: CharSet): PortableCha
   return { ...doc, character: checked(parseCharacterFile(next, c.id, HOOKS)) };
 }
 
-/** The archive <id>.jjk.zip, read back once so that a file the workshop gives always opens again. */
+/** The archive <id>.character.zip, read back once so that a file the workshop gives always opens again. */
 export async function exportDocument(doc: PortableCharacter, extra: ZipEntry[] = []): Promise<Uint8Array<ArrayBuffer>> {
   const zip = packPortable(doc, extra);
   checked(await unpackPortable(zip));
@@ -119,7 +119,7 @@ export async function openFile(bytes: Uint8Array, current?: PortableCharacter): 
   if (raw === null) return readPortableFile(bytes);
   if (!current) {
     return { ok: false, issues: [{ path: '', code: 'missing', level: 'error',
-      msg: t('Это character.json без картинок и моделей. Откройте весь архив .jjk.zip, а если компьютер сам распаковал его в папку (так делает Safari на Маке), нажмите «Открыть папку» и выберите эту папку целиком.') }] };
+      msg: t('Это character.json без картинок и моделей. Откройте весь архив .character.zip, а если компьютер сам распаковал его в папку (так делает Safari на Маке), нажмите «Открыть папку» и выберите эту папку целиком.') }] };
   }
   const listed = new Set(Array.isArray(raw.media) ? raw.media.map((m: { id?: unknown } | null) => m?.id) : []);
   const media = current.assets.filter(a => listed.has(a.id)).map(a => ({ name: 'media/' + a.id, bytes: portableAssetBytes(a) }));

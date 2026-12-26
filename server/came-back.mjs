@@ -8,6 +8,6 @@ export const opened = (kept, privateLeft) => (privateLeft > 0 ? `Открыта 
   : `Открыта кампания из архива. Прежняя лежит в папке ${kept}.`);
 /** No server started on the campaign of the archive. */
 export const OPENED_BACK = 'Кампания из архива не запустилась, стол вернул прежнюю. Причина — в окне сервера.';
-export const FELL = 'Сервер упал и поднялся снова. Проверьте последние действия за столом. Если шла запись сессии, начните её ещё раз.';
+export const FELL = 'Сервер упал и поднялся снова. Проверьте последние действия за столом.';
 /** FELL with what the server said as it fell (`survive` of server/server.mjs), when it said anything. */
-export const fell = (why) => (why ? `Сервер упал из-за ошибки «${why}» и поднялся снова. Проверьте последние действия за столом. Если шла запись сессии, начните её ещё раз.` : FELL);
+export const fell = (why) => (why ? `Сервер упал из-за ошибки «${why}» и поднялся снова. Проверьте последние действия за столом.` : FELL);

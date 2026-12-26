@@ -66,11 +66,11 @@ export function mountWorkshop(ctx: AppContext) {
   const inflight = new Set<Promise<UploadResult>>();
   const picker = document.createElement('input');
   picker.type = 'file';
-  picker.accept = '.zip,.jjk.zip,.json,.jjk.json,application/zip,application/json';
+  picker.accept = '.zip,.json,application/zip,application/json';
   picker.setAttribute('aria-label',t('Открыть файл персонажа'));
   picker.hidden = true;
   document.body.append(picker);
-  // Safari on a Mac unpacks a downloaded .jjk.zip into a folder: that folder opens whole
+  // Safari on a Mac unpacks a downloaded .character.zip into a folder: that folder opens whole
   const folderPicker = document.createElement('input');
   folderPicker.type = 'file';
   folderPicker.webkitdirectory = true;
@@ -299,7 +299,7 @@ export function mountWorkshop(ctx: AppContext) {
     const doc=session.document()!;
     const g=await guide();
     const zip=await exportDocument(doc,[{name:g.name,bytes:new TextEncoder().encode(g.text)}]);
-    giveFile(doc.character.id+'.jjk.zip',zip,'application/zip');
+    giveFile(doc.character.id+'.character.zip',zip,'application/zip');
     state=t('Архив подготовлен для скачивания');
   }
   picker.onchange=()=>{
