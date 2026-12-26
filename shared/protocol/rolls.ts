@@ -34,9 +34,13 @@ export interface RollRequest {
   from?: RollFrom;
   /** The character the roll is for (a sheet's row or cell): a player's own, any for the GM. Left out for a free roll. */
   char?: Id;
+  /** The figurine of `char` the roll is for, when the page knows which of them. */
+  token?: Id;
   /** The answer to a request of the GM (`AskedRoll.id`): one per player; its visibility narrows this roll's. */
   ask?: Id;
 }
+
+export interface RollFigure { token: Id; name: string }
 
 /** A roll as the server made it: the faces are drawn on the server, the total follows from them. */
 export interface RollEvent {
@@ -56,6 +60,11 @@ export interface RollEvent {
   from: RollFrom | null;
   /** The character the roll is for, with its name at the time of the roll; null for a free roll. */
   char: { id: Id; name: string } | null;
+  /**
+   * The figurine the roll is for, with its name at the time of the roll, when that is not the character's («Гоблин 2»):
+   * only for a viewer who reads this name on the scene. Absent: the roll goes by the character.
+   */
+  figure?: RollFigure;
   /** Term by term, with every face in the order the dice were thrown. */
   parts: RollPart[];
   total: number;

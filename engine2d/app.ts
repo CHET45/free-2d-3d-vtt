@@ -7,8 +7,9 @@ import '../engine/shell/shell.css';
 import '../engine/shell/contrast.css';
 import './app.css';
 import { bindHome } from '../engine/home-key.ts';
+import { forgetAside, onAsideLost, watchCanvasLoss } from '../engine/shell/canvas-loss.ts';
 import { uiScale } from '../engine/shell/ui-scale.ts';
-import { bindStageKeys, BOTTOM_PANEL_PX, openStage, reachByTab, TOP_ROW_PX } from '../engine/stage-keys.ts';
+import { barBottom, bindStageKeys, BOTTOM_PANEL_PX, BRING_ROOM_PX, bringShift, openStage, reachByTab, TOP_ROW_PX } from '../engine/stage-keys.ts';
 import { watchDpr } from '../engine/dpr.ts';
 import type { InputMode } from '../engine/input-core.ts';
 import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
@@ -231,6 +232,24 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     layers.set(name, layer);
   }
   const top = layers.get('tools')!.canvas;
+  watchCanvasLoss([...layers.values()].map((l) => l.canvas), {
+    lost: () => { stack.style.visibility = 'hidden'; },
+    back() {
+      stack.style.visibility = '';
+      markDirty();
+    },
+    // everything the table shows is on the server
+    stuck: () => location.reload(),
+    after(fn, ms) {
+      const id = setTimeout(fn, ms);
+      return () => clearTimeout(id);
+    },
+    visible: () => document.visibilityState === 'visible',
+  });
+  onAsideLost(() => markDirty());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') forgetAside();
+  });
   const fxLabels = document.createElement('div');
   fxLabels.className = 'map2d-fx-labels';
   fxLabels.style.zIndex = '45';
@@ -959,6 +978,15 @@ export function stage2d(ctx: App2d): TableStage {
       if (ctx.locked() && !free) return;
       ctx.floors.show(ctx.floors.of(p[1]));
       ctx.lookAt(p[0], p[2]);
+    },
+    bring(p: Vec3, free: boolean) {
+      if (ctx.locked() && !free) return;
+      ctx.floors.show(ctx.floors.of(p[1]));
+      const [sx, sy] = ctx.toScreen(p[0], p[2]);
+      // close to, the disc itself is wider than the room for a name
+      const disc = ctx.map.grid.step * 0.6 * ctx.view().scale;
+      const [dx, dy] = bringShift(sx, sy, ctx.room(), barBottom(ctx.ui.shell.strip), Math.max(BRING_ROOM_PX, disc));
+      if (dx !== 0 || dy !== 0) ctx.setView(panBy(ctx.view(), -dx, -dy), true);
     },
     spawn: (): Vec3 => [ctx.size.w / 2, ctx.floors.now().y, ctx.size.h / 2],
     ground: (p: Vec3): Vec3 => [Math.min(ctx.size.w, Math.max(0, p[0])), ctx.floors.now().y, Math.min(ctx.size.h, Math.max(0, p[2]))],

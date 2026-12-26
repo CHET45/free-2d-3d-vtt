@@ -42,7 +42,7 @@ test('a request stands over the bottom panel with what is asked and the GM\'s wo
   assert.equal(b.card().querySelector('select'), null, 'one character: nothing to choose');
   click(byText(b.card(), 'button', 'Бросить d20 +3'));
   await settle();
-  assert.deepEqual(b.rolls(), [{ formula: '1d20+3', label: 'Восприятие', vis: 'all', from: { kind: 'skill', ref: 'perception' }, char: 'yuli', ask: 'q1' }]);
+  assert.deepEqual(b.rolls(), [{ formula: '1d20+3', label: 'Восприятие', vis: 'all', from: { kind: 'skill', ref: 'perception' }, char: 'yuli', token: 't-yuli', ask: 'q1' }]);
   b.ask();
   assert.equal(b.card(), null, 'answered: the server says it is gone');
 });

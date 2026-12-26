@@ -8,7 +8,7 @@ import type { Id, Vec3, Vitals } from '../../../shared/model.ts';
 import type { CastEvent, Delta, JournalEntry, RollEvent, Snapshot, TokenMove } from '../../../shared/protocol.ts';
 import type { CharView, TokenView } from '../../../shared/view.ts';
 import { replayCast } from './cast.ts';
-import { applyLine, copyState, shownTo, viewOf } from './model.ts';
+import { applyLine, copyState, hiddenFor, shownTo, viewOf } from './model.ts';
 import type { Replay, ReplayEvent, ReplayHp, ReplayState, ReplayToken, Viewer } from './model.ts';
 
 /** The longest glide of a joined move, ms of the replay: the chronicle knows only where it began and ended. */
@@ -130,21 +130,24 @@ export function createPlayer(d: PlayerDeps): Player {
           id: playId(l.id, epoch), by: l.who === 'player' ? l.player ?? '' : '', ability: l.title,
           icon: { glyph: ab?.icon.glyph ?? '✦', color: ab?.icon.color ?? '#9aa4b8' },
           caster: { token: l.caster.token, name: l.caster.name }, targets: [...l.targets.filter(seen), ...kept],
-          ...(viewer === null ? { gm: { audience: l.audience, unseen: l.unseen.filter((f) => !known(f)), ...(l.missed ? { missed: true as const } : {}), over: l.over } } : {}),
+          ...(viewer === null ? { gm: { audience: l.audience, unseen: l.unseen.filter((f) => !known(f)), ...(l.also ? { also: l.also } : {}), ...(l.missed ? { missed: true as const } : {}), over: l.over } } : {}),
         },
       };
     }
-    if (l.kind === 'roll') return { id, at: time, kind: 'roll', roll: rollOf(e) };
+    if (l.kind === 'roll') return { id, at: time, kind: 'roll', roll: rollOf(e, before) };
     return null;
   }
 
-  function rollOf(e: ReplayEvent): RollEvent {
+  function rollOf(e: ReplayEvent, before: ReplayState): RollEvent {
     const l = e.line;
     if (l.kind !== 'roll') throw new Error('not a roll');
     const time = d.now();
+    // a viewer reads the name of a figurine he sees; else the roll goes by the character
+    const t = l.figure === undefined ? undefined : before.tokens.get(l.figure.token);
+    const figure = viewer === null || (t !== undefined && !hiddenFor(before, t, viewer)) ? l.figure : undefined;
     return {
       id: playId(l.id, epoch), t0: time, until: time, by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm',
-      formula: l.formula, label: l.label, ...(l.said ? { said: l.said } : {}), vis: l.vis, from: l.from, char: l.char, parts: l.parts, total: l.total,
+      formula: l.formula, label: l.label, ...(l.said ? { said: l.said } : {}), vis: l.vis, from: l.from, char: l.char, ...(figure ? { figure } : {}), parts: l.parts, total: l.total,
     };
   }
 
@@ -231,7 +234,7 @@ export function createPlayer(d: PlayerDeps): Player {
         d.emit('cast', { ...cast, committed: false });
       }
     }
-    if (l.kind === 'roll' && visible) d.emit('roll', rollOf(e));
+    if (l.kind === 'roll' && visible) d.emit('roll', rollOf(e, before));
     if (visible) {
       const j = journalOf(e, before);
       if (j && j.kind !== 'roll') d.emit('journal', j);

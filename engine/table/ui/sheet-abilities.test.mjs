@@ -125,3 +125,13 @@ test('a technique with a drawn emblem shows its picture before the name', () => 
   assert.ok(blue.querySelector('.t b img.ab-icon'));
   assert.equal(blue.querySelector('.ability-glyph-t'), null);
 });
+
+test('on a phone the list says where abilities are cast from: there are neither cells nor an aim', (t) => {
+  const said = (b) => { b.table.openSheet({ char: 'yuli', token: null }); dom.flush(); return text(section(b)).includes('Способности применяют с компьютера или планшета'); };
+  assert.equal(said(owner()), false);
+  dom.reset();
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: /max-width: 760px/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
+  t.after(() => { globalThis.matchMedia = was; });
+  assert.equal(said(owner()), true);
+});

@@ -101,7 +101,7 @@ test('a spectator gets the guest line and the rename only', () => {
   open([free('panfil', 'Панфил')], { you: { role: 'spectator', name: '' } });
   const l = lobby();
   assert.match(text(l), /Вы зашли как гость: имя пустое или служебное\. Смените имя, чтобы играть\./);
-  assert.deepEqual(l.querySelectorAll('button').map(text), ['Сменить имя']);
+  assert.deepEqual(l.querySelectorAll('button').map(text), ['Сменить имя', 'English']);
 });
 
 test('«Играть» makes the character the one played, closes the lobby and brings it onto the scene', async () => {

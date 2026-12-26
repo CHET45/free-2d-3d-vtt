@@ -84,6 +84,14 @@ export function conditionHolder(table: Table, target: Target): ConditionHolder |
   return char && char.view !== 'card' ? holderOf(table, target, char) : null;
 }
 
+/** Whether a death save is what a player's character has to roll now: at 0 hit points, and three marks have not ended it. */
+export function dying(table: Table, target: Target): boolean {
+  const char = table.store.char(target.char);
+  if (!char || char.view === 'card' || char.kind !== 'pc' || !(char.vitals.hpMax > 0)) return false;
+  const h = holderOf(table, target, char);
+  return h !== null && deathSavesShown(h.hp()) && deathEnd(h.deathSaves()) === '';
+}
+
 /** A whole number of rounds as typed, within the limits; null for an empty field, undefined for anything else. */
 export function readRounds(text: string): number | null | undefined {
   const t = text.trim();
@@ -247,7 +255,7 @@ export function deathSavesRow(table: Table, target: Target, char: CharSheet | Ch
   return html`<div class="sheet-death-row" role="group" aria-label=${t('Спасброски от смерти: успехи и провалы')}>
     <div class="death-top"><span><b>${t('Спасброски от смерти')}</b>${end ? html` · <b class="death-end">${end}</b>`
       : live ? html`<small>${t('Бросьте d20: 10 и больше — успех, меньше — провал. Отметьте сами.')}</small>` : nothing}</span>
-      ${live && !end ? html`<button class="sh-btn pri" type="button" @click=${() => void table.rolls.roll(deathSaveRoll(char.id))}>${t`Бросить ${'d20'}`}</button>` : nothing}</div>
+      ${live && !end ? html`<button class="sh-btn pri" type="button" @click=${() => void table.rolls.roll(deathSaveRoll(char.id, target.token ?? undefined))}>${t`Бросить ${'d20'}`}</button>` : nothing}</div>
     <div class="death-lines"><span>${t('Успехи')}<span class="death-marks">${deathMarks(h, d, live, 'ok', t('Успех'))}</span></span>
       <span>${t('Провалы')}<span class="death-marks">${deathMarks(h, d, live, 'fail', t('Провал'))}</span></span></div>
   </div>`;

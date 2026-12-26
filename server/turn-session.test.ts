@@ -269,6 +269,30 @@ describe('the order of turns over real sockets', () => {
     }
   });
 
+  test('of two figurines of one sheet the initiative goes to the one that rolled', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const added = await gm.request('token:add', { char: 'gob', at: [[4, 0, 0]], label: 'Гоблин 2' });
+      assert.ok(added.ok);
+      const second = added.ids[0];
+      await op(r, gm, { kind: 'queue', on: true });
+      const roll = async () => {
+        r.clock.advance(2_000);
+        const ack = await gm.request('roll', { formula: '1d20', label: '', vis: 'all', from: { kind: 'init', ref: '' }, char: 'gob', token: second });
+        assert.ok(ack.ok && (await gm.request('roll:landed', { id: ack.id })).ok);
+        await gm.sync();
+        return (gm.all('roll:throw').at(-1)![0] as { total: number }).total;
+      };
+      const init = (id: string) => held(gm)?.queue?.list.find((s) => s.token === id)?.init;
+      const total = await roll();
+      await roll();
+      assert.deepEqual([init(second), init('t-gob')], [total, undefined], 'the second roll of the same one goes to nobody');
+    } finally {
+      await r.done();
+    }
+  });
+
   test('initiative rolled from the sheet comes into the order when the dice are shown; the GM rolls for the rest', async () => {
     const r = await fight();
     try {

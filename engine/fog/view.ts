@@ -8,6 +8,7 @@
 import { insidePolygon } from '../../shared/mask.ts';
 import type { DoorView, WallsView } from '../../shared/protocol.ts';
 import { bitOf } from '../../shared/walls.ts';
+import { aside, canvasTurn, isWhole } from '../shell/canvas-loss.ts';
 import type { Table } from '../table/table.ts';
 import { FOG_COLOR } from './color.ts';
 import { cacheScale } from './paint.ts';
@@ -83,11 +84,12 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
   /** What is known of each floor; one missing here is dark all over. */
   let asked = new Map<string | null, Asked>();
   let live = true;
+  let turn = canvasTurn();
   const listeners = new Set<() => void>();
 
   /** What was seen, a pixel per cell. */
   function paintSeen(v: Pick<WallsView, 'seen'>, bits: Uint8Array): HTMLCanvasElement | null {
-    const seen = document.createElement('canvas');
+    const seen = aside(document.createElement('canvas'));
     seen.width = v.seen.cols;
     seen.height = v.seen.rows;
     const g = seen.getContext('2d');
@@ -102,7 +104,7 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
   function paintSoft({ areas, fade }: Pick<WallsView, 'areas' | 'fade'>): Soft | null {
     if (!fade || areas.length === 0) return null;
     const { cols, rows, px, clear } = softness(areas, fade, w, h);
-    const of = document.createElement('canvas');
+    const of = aside(document.createElement('canvas'));
     of.width = cols;
     of.height = rows;
     const g = of.getContext('2d');
@@ -113,14 +115,26 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     return { of, px, hard: areas.flatMap((a, i) => hardEdges(a, fade[i] ?? [])) };
   }
 
-  function take(next: WallsView | null | undefined): void {
-    if (!live) return;
-    if (view === null && !next) return;
-    view = next ?? null;
+  function know(): void {
+    turn = canvasTurn();
     asked = new Map((view === null ? [] : [{ ...view, id: null }, ...view.floors ?? []]).map((f) => {
       const on = sightOf(f, w, h);
       return [f.id, { ...on, areas: f.areas, saw: paintSeen(f, on.bits), soft: paintSoft(f) }];
     }));
+  }
+  /** The pictures kept, made anew when the browser took them. */
+  function whole(): void {
+    if (turn === canvasTurn()) return;
+    know();
+    sheets.clear();
+    picture = null;
+  }
+
+  function take(next: WallsView | null | undefined): void {
+    if (!live) return;
+    if (view === null && !next) return;
+    view = next ?? null;
+    know();
     for (const fn of [...listeners]) fn();
   }
   wire.on('snapshot', (s: { walls?: WallsView }) => take(s?.walls));
@@ -187,8 +201,8 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
   /** An empty canvas for the whole map at `k` pixels to a metre, one of a name kept for the next view. */
   function sheet(name: string, k: number): CanvasRenderingContext2D | null {
     let g = sheets.get(name) ?? null;
-    if (g === null) {
-      const c = document.createElement('canvas');
+    if (!isWhole(g)) {
+      const c = aside(document.createElement('canvas'));
       c.width = Math.ceil(w * k) + 2 * BLEED;
       c.height = Math.ceil(h * k) + 2 * BLEED;
       g = c.getContext('2d');
@@ -204,7 +218,9 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
   let picture: { of: Asked; px: number; dark: HTMLCanvasElement; clear: HTMLCanvasElement } | null = null;
 
   function pictureOf(on: Asked): typeof picture {
-    if (picture?.of === on) return picture;
+    const sheetsWhole = (): boolean => [...sheets.values()].every(isWhole);
+    if (picture?.of === on && sheetsWhole()) return picture;
+    picture = null;
     const [clear, dark, out, edge] = [sheet('clear', px), sheet('dark', px), sheet('out', edgePx), sheet('edge', edgePx)];
     if (!clear || !dark || !out || !edge) return null;
     // all that is out of sight, blurred and doubled: whole up to the end of the areas, and falling away inside them
@@ -243,6 +259,8 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     dark.setTransform(1, 0, 0, 1, 0, 0);
     dark.globalCompositeOperation = 'destination-out';
     dark.drawImage(clear.canvas, 0, 0);
+    // not surely there: nothing of the map is clear
+    if (!sheetsWhole()) return null;
     return (picture = { of: on, px, dark: dark.canvas, clear: clear.canvas });
   }
 
@@ -255,6 +273,7 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     enter: () => view?.enter === true,
     paint(g, k, under, floor = null) {
       if (view === null) return;
+      whole();
       const on = asked.get(floor);
       g.save();
       paintUnseen(g, k, on?.saw ?? null);
@@ -269,6 +288,7 @@ export function createMapSight(table: Pick<Table, 'store'>, w: number, h: number
     },
     flat(g, k, under, floor = null) {
       if (view === null) return;
+      whole();
       const on = asked.get(floor);
       const p = on && pictureOf(on);
       const lay = (c: HTMLCanvasElement): void => {

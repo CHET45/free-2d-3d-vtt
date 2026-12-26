@@ -675,9 +675,12 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     </div>`;
   }
 
-  /** A phone keyboard covers the lower half of the screen: the field typed into is brought into view. */
+  /**
+   * A phone keyboard covers the lower half of the screen: the field typed into is brought into view. Only a field: a row
+   * that rolls takes the focus while the finger is still on it, and moved away then it never got its click.
+   */
   const reveal = (e: Event) => {
-    if (isPhone() && e.target instanceof HTMLElement) e.target.scrollIntoView({ block: 'center' });
+    if (isPhone() && e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.target.scrollIntoView({ block: 'center' });
   };
 
   function subject(target: Target, char: CharView): Tpl {

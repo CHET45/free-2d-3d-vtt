@@ -10,6 +10,7 @@ import type { Ability, Vec3 } from '../shared/model.ts';
 import type { CastEvent, CastRequest, TokenMove } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import { createLiveCasts } from './casts.ts';
+import { castEntries } from './journal.ts';
 import type { LiveCast } from './casts.ts';
 import { createFanout } from './fanout.ts';
 import { castResolve } from './ops.ts';
@@ -283,6 +284,35 @@ describe('audience and commit', () => {
     assert.equal(JSON.stringify(players).includes('t-shade'), false);
     assert.equal(cast.until, cast.gm.at + cast.gm.dur * 1000 + 1000);
     assert.equal(cast.gm.at, NOW + LIMITS.castLeadMs);
+  });
+});
+
+describe('who stands in the area of a player\'s cast out of his sight', () => {
+  /** A ball of 20 ft (6.1 m): it covers the curse, Kei and the hidden shade. */
+  function ball(): World {
+    const w = table();
+    w.putAbility(makeAbility('strike', { range: 100, target: { kind: 'point', area: { shape: 'circle', radius: 20 } } }));
+    return w;
+  }
+  const aim = (targets: string[]) => aimAt(null, { point: [0, 0, 1], targets });
+  const nameOf = (id: string) => ({ 't-shade': 'Тень', 't-kei': 'Кэй', 't-rin': 'Рин' })[id] ?? id;
+
+  test('the GM alone is told, in his line of the journal; the cast itself, the players and the effects learn nothing', async () => {
+    const { HOOKS } = await import('../shared/schema.ts');
+    const { cast } = ok(castResolve(ball(), MIO, { ability: 'strike', caster: 't-rin', aim: aim(['t-kei']) }, opEnv(HOOKS), 0));
+    assert.deepEqual(cast.also, ['t-shade'], 'the curse, which the player sees and did not name, is no news');
+    assert.deepEqual(cast.gm.gm?.hidden, []);
+    const lines = castEntries(cast, nameOf);
+    assert.deepEqual(lines.gm.gm?.also, [{ token: 't-shade', name: 'Тень' }]);
+    assert.equal(JSON.stringify([cast.gm, cast.players, cast.own ?? null, lines.players]).includes('shade'), false);
+  });
+
+  test('out of the area nobody is named; the GM aims for himself', async () => {
+    const { HOOKS } = await import('../shared/schema.ts');
+    const w = ball();
+    w.putToken({ ...w.token('t-shade')!, p: [30, 0, 0] });
+    assert.equal(ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aim([]) }, opEnv(HOOKS), 0)).cast.also, undefined);
+    assert.equal(ok(castResolve(ball(), GM, { ability: 'strike', caster: 't-rin', aim: aim([]) }, opEnv(HOOKS), 0)).cast.also, undefined);
   });
 });
 

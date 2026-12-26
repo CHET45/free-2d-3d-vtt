@@ -129,6 +129,7 @@ function castLine(id: string, cast: JournalCast, c: LineCtx): LineView {
       targets = names(gm.unseen);
       if (gm.audience !== 'gm') notes.push(t('игроки этих целей не видят'));
     } else if (gm.unseen.length > 0) notes.push(t`ещё цели, их игроки не видят: ${names(gm.unseen)}`);
+    if (gm.also) notes.push(t`в области и невидимые игроку: ${names(gm.also)}`);
     if (gm.over !== null) notes.push(t`вне дальности на ${formatFeet(gm.over)}`);
   }
   return {
@@ -194,7 +195,7 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         mine: own(c, r.by, r.role),
         // a roll for a character is signed by it (the server names it only to whom it may: a hidden NPC comes as null
         // and reads «Ведущий»); the guess from the player's one character is for a free roll
-        ...(r.char ? { who: r.char.name, color: authorColor(r.char.name, c.colorOfChar(r.char.id)) } : author(c, r.by, r.role)),
+        ...(r.char ? { who: r.figure?.name ?? r.char.name, color: authorColor(r.char.name, c.colorOfChar(r.char.id)) } : author(c, r.by, r.role)),
         body: { type: 'roll', total: r.total, label: rollName(r) || r.formula, how: note ? `${how} · ${note}` : how,
           ...(isCriticalHit(r) ? { critical: true as const } : {}) },
         ...(r.char ? { named: true as const } : {}),

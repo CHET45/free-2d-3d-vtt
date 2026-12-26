@@ -23,6 +23,7 @@ import { freeSpot } from './state/geometry.ts';
 import type { Fail } from './state/outbox.ts';
 import { createStore } from './state/store.ts';
 import type { StoreDeps, TableStore, Target, Wire } from './state/store.ts';
+import { readCutLines } from './ui/cut-names.ts';
 import { errorText, PAUSED, uploadErrorText } from './ui/errors.ts';
 import { mountHotbar } from './ui/hotbar.ts';
 import { mountHudButtons, type HudButtons } from './ui/hud-buttons.ts';
@@ -161,6 +162,8 @@ export interface Table<C extends TableHost = TableHost> {
   toast(text: string, about?: string): void;
   /** Camera to a figurine from the side it already looks from, showing its level. */
   focusToken(tokenId: Id): void;
+  /** The figurine is seen: the view stays when it is already, and else moves just enough (TableStage.bring). */
+  bringToken(tokenId: Id): void;
   openSheet(t: Target, o?: { tab?: SheetTabId; fresh?: boolean }): void;
   closeSheet(): void;
   openLobby(): void;
@@ -295,6 +298,8 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     },
   };
 
+  readCutLines(ctx.root, o.toast);
+
   const shell = ctx.ui.shell;
   const host = (cls: string, parent: HTMLElement): HTMLElement => {
     const el = document.createElement('div');
@@ -325,6 +330,11 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     if (!t) return;
     // a player's camera stays where the GM locked it
     o.stage.focus(t.p, o.role === 'gm');
+  }
+
+  function bringToken(tokenId: Id): void {
+    const t = store.token(tokenId);
+    if (t) o.stage.bring(t.p, o.role === 'gm');
   }
 
   /** Characters whose enter request is out: a double click would send a second one and toast its refusal. */
@@ -387,6 +397,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     now: () => o.clock.now(),
     toast: (text, about) => o.toast(text, about),
     focusToken,
+    bringToken,
     openSheet: (t, opt) => sheet?.open(t, opt),
     closeSheet: () => sheet?.close(),
     openLobby: () => lobby?.open(),

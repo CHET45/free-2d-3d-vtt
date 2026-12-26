@@ -17,7 +17,7 @@ game master takes the party along, your figure already stands at the entrance.
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
 “3D view”, and “Flat view” there brings you back. Everybody chooses for themselves.
 On a flat map a name stands over its figure, or under it where it is crowded. With no room on either side there is no name until
-you point at the figure, click it or zoom in.
+you point at the figure, click it or zoom in. A long name cut with “…” in a panel is shown whole under the mouse, or when you hold a finger on it.
 
 **A fight.** Act whenever the table agrees. When the game master keeps an order of turns, the portraits stand under the round:
 “You are next” comes one turn before yours, and in your turn **End my turn** passes it on.

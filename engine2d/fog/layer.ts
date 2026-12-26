@@ -15,6 +15,7 @@ import { looksThrough } from '../../engine/table/state/can.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import type { TokenLayer2d } from '../tokens/layer.ts';
+import { aside, canvasTurn, isWhole } from '../../engine/shell/canvas-loss.ts';
 import { FOG_COLOR } from '../../engine/fog/color.ts';
 import { keepMask } from '../../engine/fog/mask.ts';
 import type { MaskMirror } from '../../engine/fog/mirror.ts';
@@ -101,19 +102,32 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
   // double its darkness) and laid on the layer at GM_OPACITY. Not by the layer's CSS opacity: a browser drawing without
   // the video card was seen to drop such a canvas whole. The players' fog too, where there is something on the layer
   // already: what an opening stroke or the light wipes out of the fog must not wipe out what the walls hide.
-  const scratch = document.createElement('canvas');
-  const sg = scratch.getContext('2d');
+  let scratch = aside(document.createElement('canvas'));
+  let sg = scratch.getContext('2d');
+  let scratchTurn = canvasTurn();
   const opacity = (): number => (gm && (!eyes || ctx.editing()) && sg ? GM_OPACITY : 1);
 
   // ── The cached picture, metres of the map at `px` pixels each ──
   const px = cacheScale(w, h);
-  const cache = document.createElement('canvas');
-  cache.width = Math.ceil(w * px) + 2 * BLEED_PX;
-  cache.height = Math.ceil(h * px) + 2 * BLEED_PX;
-  const cg = cache.getContext('2d');
+  const emptyCache = (): HTMLCanvasElement => {
+    const c = aside(document.createElement('canvas'));
+    c.width = Math.ceil(w * px) + 2 * BLEED_PX;
+    c.height = Math.ceil(h * px) + 2 * BLEED_PX;
+    return c;
+  };
+  let cache = emptyCache();
+  let cg = cache.getContext('2d');
   let paintedVersion = -1;
+  let turn = canvasTurn();
+  /** False: the picture cannot be kept, and the fog is drawn as shapes. */
   const ensureCache = (): boolean => {
-    if (!cg) return false;
+    if (turn !== canvasTurn() || !isWhole(cg)) {
+      turn = canvasTurn();
+      cache = emptyCache();
+      cg = cache.getContext('2d');
+      paintedVersion = -1;
+    }
+    if (!isWhole(cg)) return false;
     const plan = paintedVersion < 0 ? 'full' : repaintPlan(mirror.opsSince(paintedVersion));
     if (plan !== 'none') {
       const m = mirror.mask();
@@ -151,19 +165,26 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
     g.globalCompositeOperation = 'source-over';
   };
 
+  /** The whole map dark: nothing is known of it, or there is no canvas to put the fog together on. */
+  const solid = (layer: CanvasRenderingContext2D, f: DrawFrame): void => {
+    const [x, y] = f.toScreen(0, 0);
+    layer.fillStyle = FOG_COLOR;
+    layer.fillRect(x - 1, y - 1, w * f.view.scale + 2, h * f.view.scale + 2);
+  };
   const offDraw = ctx.addDraw('fog', (layer, f) => {
-    if (!known) {
-      const [x, y] = f.toScreen(0, 0);
-      layer.fillStyle = FOG_COLOR;
-      layer.fillRect(x - 1, y - 1, w * f.view.scale + 2, h * f.view.scale + 2);
-      return;
-    }
+    if (!known) return solid(layer, f);
     const m = mirror.mask();
     const lights = own();
     lit = litKey(lights);
     if (!covers() || (!maskActive(m) && drafts.size === 0)) return;
     const alpha = opacity();
     let g = layer;
+    if (scratchTurn !== canvasTurn() || !isWhole(sg)) {
+      scratchTurn = canvasTurn();
+      scratch = aside(document.createElement('canvas'));
+      sg = scratch.getContext('2d');
+    }
+    if (!gm && o.sight.walled() && !isWhole(sg)) return solid(layer, f);
     if ((alpha < 1 || o.sight.walled()) && sg) {
       if (scratch.width !== layer.canvas.width || scratch.height !== layer.canvas.height) {
         scratch.width = layer.canvas.width;
@@ -188,20 +209,18 @@ export function attachFog2d(table: Table<App2d>, tokens: TokenLayer2d, o: { sigh
       g.scale(s, s);
     };
     g.save();
-    if (s * f.dpr > px * 1.25 && m.actions.length <= CRISP_ACTIONS) {
+    if ((s * f.dpr > px * 1.25 && m.actions.length <= CRISP_ACTIONS) || !ensureCache()) {
       inMap();
       paintMask(g, m, w, h, FOG_COLOR, 1 / s);
       for (const a of drafts.values()) paintAction(g, a, FOG_COLOR);
     } else {
-      if (ensureCache()) {
-        const k = s / px;
-        g.save();
-        clipMap();
-        g.imageSmoothingEnabled = true;
-        g.imageSmoothingQuality = 'medium';
-        g.drawImage(cache, x0 - BLEED_PX * k, y0 - BLEED_PX * k, cache.width * k, cache.height * k);
-        g.restore();
-      }
+      const k = s / px;
+      g.save();
+      clipMap();
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'medium';
+      g.drawImage(cache, x0 - BLEED_PX * k, y0 - BLEED_PX * k, cache.width * k, cache.height * k);
+      g.restore();
       if (drafts.size) {
         inMap();
         for (const a of drafts.values()) paintAction(g, a, FOG_COLOR);

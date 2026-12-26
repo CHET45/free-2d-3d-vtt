@@ -289,6 +289,15 @@ describe('campaign/journal.json', () => {
     assert.equal(read.warnings.length, 1);
   });
 
+  test('a roll keeps the name of its figurine and who read it; one written before it was kept reads as it was', () => {
+    const roll = { id: 'r1', t0: 1, until: 2, by: '', role: 'gm', formula: '1d20', label: '', vis: 'all', from: null, char: { id: 'goblin', name: 'Гоблин' }, parts: [], total: 9 } as const;
+    const line = (extra: object, who: object): JournalRecord => ({ kind: 'roll', n: 1, roller: { role: 'gm' }, entry: { id: 'r-r1', at: 1, kind: 'roll', roll: { ...roll, ...extra } }, ...who } as unknown as JournalRecord);
+    const f: JournalFile = { lines: [line({}, { knew: ['мио'] }), line({ figure: { token: 't-g1', name: 'Гоблин 1' } }, { knew: ['мио'], saw: ['мио'] })], evening: [], asks: [], made: [] };
+    const back = parseJournalFile(JSON.parse(printJournalFile(f)));
+    assert.ok(back.ok);
+    assert.deepEqual([back.value.lines, back.warnings], [f.lines, []]);
+  });
+
   test('a service line of a crowd is cut to what the file takes back', () => {
     const kept: JournalRecord[][] = [];
     const journal = createJournal({ clock: () => 1, sockets: () => [], kept: { first: () => ({ lines: [], evening: [] }), keep: (k) => void kept.push(k.lines) } });

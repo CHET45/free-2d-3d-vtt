@@ -181,6 +181,7 @@ describe('the label over the bottom panel', () => {
   });
   test('who: the character, else the player, else «Ведущий»; what, the total, the mark of visibility', () => {
     assert.equal(rollToast(ev({ char: { id: 'ilya', name: 'Илья Дружинин' } })), 'Илья Дружинин: Восприятие 17');
+    assert.equal(rollToast(ev({ char: { id: 'goblin', name: 'Гоблин' }, figure: { token: 't-g1', name: 'Гоблин 1' } })), 'Гоблин 1: Восприятие 17');
     assert.equal(rollToast(ev({ vis: 'gm' })), 'Аня: Восприятие 17 · только ведущему');
     assert.equal(rollToast(ev({ by: '', role: 'gm', vis: 'gm', label: '' })), 'Ведущий: 1d20+5 17 · скрыто от игроков');
     assert.equal(rollToast(ev({ vis: 'me', total: -1 })), 'Аня: Восприятие −1 · только себе');

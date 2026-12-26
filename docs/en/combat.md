@@ -58,8 +58,9 @@ own.
 ## The order of turns
 
 There is none by default. You switch it on: **Tools** → **Turn order**. A strip of portraits appears under “Round N” on
-every screen: the higher the initiative, the earlier the turn, and the one who goes now has a ring. The order only
-shows. Moving, rolling and using abilities is possible out of turn as well.
+every screen: the higher the initiative, the earlier the turn, and the one who goes now has a ring. On the map four
+wedges point at that figure, for everybody who sees it. The order only shows. Moving, rolling and using abilities is
+possible out of turn as well.
 
 - **Who is in the list.** At first the figures of the players' characters that are not hidden. Add the others from the
   menu of the figure (right click → **Add to the order of turns**) or with the buttons in **List** on the round bar.
@@ -100,8 +101,9 @@ shows. Moving, rolling and using abilities is possible out of turn as well.
   goes the ring is on the one before it. The same is true of a figure you have hidden, even if they have met it. A
   player sees the numbers of their own figures only. When the turn comes to them, the line “Your turn” appears, in 3D
   with a sound.
-- **The camera.** It goes to whoever has the turn if **Camera follows the turn** is on in the menu **⋯**. For players it
-  is on from the start, for you it is not.
+- **The camera.** It moves just far enough for whoever has the turn to be in the picture, and never closer; when the
+  figure is seen already, it stays. The switch is **Camera follows the turn** in the menu **⋯**. For players it is on
+  from the start, for you it is not.
 
 A figure taken off the scene leaves the list too. The order is kept in the file of the table with the round and outlives
 a restart. Switch it off in the same place in **Tools**: the round stays, the list is cleared.
@@ -139,13 +141,18 @@ and the table counts nothing by them. Each can be switched off on your own scree
   coming back after a lost connection show no numbers.
 - **How wounded an enemy is.** Console → **Players** → **What the players may do** → **See how wounded an enemy is** (off
   at first). Under the name of every NPC in sight, enemy or ally, the players and the television then read a word and
-  a bar: “unhurt”, “wounded”, “barely standing” (a quarter of the hit points or less, zero too). Temporary hit points do not
-  count. A player's page gets no numbers, and it is not told of a blow that leaves the word as it was. From afar, where
+  a bar: “unhurt”, “wounded”, “barely standing” (a quarter of the hit points or less), “down” (zero). Temporary hit points
+  do not count. A player's page gets no numbers, and it is not told of a blow that leaves the word as it was. From afar, where
   the map shows no names, a wounded figure keeps the word alone, or just the bar where words have no room. The menu of a figure, a chief enemy for one, opens its
   numbers: right click → **Show its hit points to the players**. That works without the switch, and the numbers of blows rise over
   such a figure too. On your screen a small eye stands beside its name. A figure put down anew or from a prepared encounter
   begins closed; only the figures of a unique character share one sheet: their numbers open and close together, and a new one
   stands as the others do.
+- **Zero hit points.** A fallen figure is plain to see: on the map its portrait lies on its side and darkens, in a 3D scene
+  the figure lies down; a 3D model of your own keeps its pose. Those see it who see its hit points or the word about its
+  wounds; to the others the look gives nothing away. While a player's character is dying, the bottom panel begins with the
+  button **Death save**, on a phone `d20`: it rolls a d20, and you put the mark of success or failure in the sheet. After
+  three marks of one kind the button goes.
 - **Cover while aiming.** In a 3D scene, while you aim an ability, every figure the aim touches says whether walls cover
   it: “half cover · +2 Defense”, “three-quarters cover · +5 Defense” or “full cover”; a target in the open says nothing.
   The lines go from the eyes and the shoulders of the caster (the best one counts, like the corner of a square in the

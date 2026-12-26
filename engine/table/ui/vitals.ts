@@ -17,6 +17,8 @@ import type { Target } from '../state/store.ts';
 import type { Table } from '../table.ts';
 import { COUNTER_LIST_POP, counterBar, counterList } from './counter-list.ts';
 import { openDefensePop } from './def-pop.ts';
+import { deathSaveRoll } from '../state/rolls.ts';
+import { dying } from './conditions.ts';
 import { openHpPop } from './hp-pop.ts';
 import { avatar, enterBlock, hpStep } from './parts.ts';
 import { PARTY_LIST_POP, partyPop } from './party-list.ts';
@@ -149,6 +151,10 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
       @click=${open}><span class="vch-t">${t('Защита')} <b>${d.value}</b></span></button>`;
   }
 
+  /** The first thing a player's character at 0 hit points does on its turn, until three marks end it. */
+  const deathChip = (target: Target): Tpl => html`<button class="sh-chip vch-death" type="button" title=${t('Спасбросок от смерти: d20, 10 и больше — успех. Отметку ставите в листе')}
+    ?disabled=${store.phase() !== 'ready'} @click=${() => void table.rolls.roll(deathSaveRoll(target.char, target.token ?? undefined))}><span class="vch-t">${t('Спасбросок от смерти')}</span></button>`;
+
   /** The chip beside the name: «Не на сцене» for a character without a figurine, else what the GM layer puts there. */
   const chip = (target: Target, char: CharView): Tpl => (target.token === null
     ? html`<span class="sh-chip">${t('Не на сцене')}</span>`
@@ -170,8 +176,8 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
         <div class="vit-grid">${grid.columns.map((col) => html`<div class="vit-col">${col.map((c) => cell(target, hp, c))}</div>`)}</div>
       </div>
       ${sheet
-        ? html`<div class="vch sh-chips">${defenseChip(target, sheet)}<span class="sh-chip"
-            title=${t`Скорость ${formatFeetChip(sheet.speed)}`}><span class="vch-t">${formatFeetChip(sheet.speed)}</span></span></div>`
+        ? html`<div class="vch sh-chips">${dying(table, target) ? html`${deathChip(target)}${defenseChip(target, sheet)}` : html`${defenseChip(target, sheet)}<span class="sh-chip"
+            title=${t`Скорость ${formatFeetChip(sheet.speed)}`}><span class="vch-t">${formatFeetChip(sheet.speed)}</span></span>`}</div>`
         : nothing}
     </div>`;
   }
@@ -179,7 +185,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
   /** Somebody else's character: who it is, and its hit points when the view carries them; nothing to press. */
   function readOnly(target: Target, char: CharView, hp: Hp | null): Tpl {
     const name = nameOf(target, char);
-    const wounds = target.token === null ? undefined : store.token(target.token)?.wounds;
+    const { wounds, down } = (target.token === null ? undefined : store.token(target.token)) ?? {};
     report(1, 1);
     return html`<div class="vit vit-ro vit-c1" style="--vit-cols:1" role="group" aria-label=${name}>
       ${avatar(char, 40, table.assetUrl)}
@@ -191,7 +197,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
                 ? html`<span class="tm">${t`+${hp.hpTemp} врем.`}</span>`
                 : nothing}</span>
             </div></div></div>`
-          : wounds === undefined ? nothing : html`<div class="vit-wounds">${woundsText(wounds)}</div>`}
+          : wounds === undefined ? nothing : html`<div class="vit-wounds">${woundsText(wounds, down)}</div>`}
       </div>
     </div>`;
   }
@@ -231,6 +237,10 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
       <button class="pill-avatar" type="button" aria-label=${t('Открыть лист персонажа')} @click=${() => table.openSheet(target)}>${avatar(char, 36, table.assetUrl)}</button>
       <button class="icon-btn step" type="button" aria-label=${t('К фигурке')} title=${t('К фигурке')} @click=${() => { store.select(token); table.focusToken(token); }}>⌖</button>
       ${read}
+      ${dying(table, target)
+        ? html`<button class="sh-btn pill-death" type="button" aria-label=${t('Спасбросок от смерти')} title=${t('Спасбросок от смерти: d20, 10 и больше — успех. Отметку ставите в листе')}
+            ?disabled=${store.phase() !== 'ready'} @click=${() => void table.rolls.roll(deathSaveRoll(target.char, target.token ?? undefined))}>d20</button>`
+        : nothing}
       ${mayHp
         ? html`<button class="icon-btn step" type="button" aria-label=${t('Убавить')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button><button
             class="icon-btn step" type="button" aria-label=${t('Прибавить')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>`

@@ -148,6 +148,8 @@ export interface TokenView {
   openHp?: true;
   /** Below its owner: how wounded it is, while the GM lets the players see it (`Policy.showWounds`). Never with `hp`. */
   wounds?: Wounds;
+  /** With `wounds`: it has fallen, no hit point is left. A mark of its own, the step stays 'low' for a page of a version before. */
+  down?: true;
   /** Below its owner: its hit points, once the GM opened them for this figurine (`Token.openHp`). */
   hp?: Hp;
 }
@@ -155,7 +157,7 @@ export interface TokenView {
 /** How wounded a figurine looks: every hit point there; some gone; a quarter of them or less. */
 export type Wounds = 'whole' | 'hurt' | 'low';
 /** What a viewer who has no sheet of a figurine is told of its hit points. */
-export type ToldHp = Pick<TokenView, 'wounds' | 'hp'>;
+export type ToldHp = Pick<TokenView, 'wounds' | 'down' | 'hp'>;
 
 /**
  * A lasting effect as one viewer gets it: `name` null when the viewer may not know the ability it came from (Защита then
@@ -680,7 +682,7 @@ export function toldHp(w: Pick<WorldRead, 'campaign' | 'char' | 'tokensOf'>, t: 
   const v = t.vitals ?? c.vitals;
   if (v.hpMax <= 0) return {};
   if (hpOpened(t, () => w.tokensOf(t.char))) return { hp: { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp } };
-  return w.campaign.policy.showWounds ? { wounds: woundsOf(v) } : {};
+  return w.campaign.policy.showWounds ? { wounds: woundsOf(v), ...(v.hp <= 0 ? { down: true } : {}) } : {};
 }
 
 /** Whether a sheet names the ability anywhere `viewChar` leaves one of the GM's out. */

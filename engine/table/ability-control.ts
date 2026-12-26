@@ -131,7 +131,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     const specs = castRolls(c, card, level, distance);
     for (const [i, spec] of specs.entries()) {
       if (disposed || at !== epoch) return;
-      const r = await table.rolls.roll(spec);
+      const r = await table.rolls.roll({ ...spec, token });
       if (!r.ok || disposed || at !== epoch) return;
       // the damage after the hit has landed, so the journal reads them in their order
       if (i < specs.length - 1) await new Promise((done) => setTimeout(done, Math.min(ROLL_GAP_MAX, Math.max(0, r.until - table.clock.now()))));

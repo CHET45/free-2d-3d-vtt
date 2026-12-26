@@ -118,8 +118,9 @@ one before it, and a player who has just ended a turn may guess why: leave an am
 
 **Damage the targets** stands under an ability in your log. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
-down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances and saves: that is up to you. Somebody the
-ability did not name can be added in the same window. Players have no such button.
+down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances and saves: that is up to you. Whom the
+player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
+you say otherwise; the player learns nothing of it. Somebody the ability did not name can be added in the same window. Players have no such button.
 
 **Break for the players**, a switch in the tools of the bottom panel, holds their game: no moves, abilities, doors or things, and
 no end of a turn, until you go on. Dice, sheets, the log and looking around stay free, and a figure in somebody's hand goes

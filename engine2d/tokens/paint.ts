@@ -3,7 +3,10 @@
 /** The rim of a disc of radius `r`. */
 export const rimOf = (r: number): number => Math.max(2, r * 0.13);
 
-interface DiscFace { img: HTMLImageElement | null; letter: string; color: string; hidden: boolean; turn: number }
+interface DiscFace { img: HTMLImageElement | null; letter: string; color: string; hidden: boolean; turn: number;
+  /** No hit point is left: the face lies on its side, without its colours, and the rim is dull. */
+  down?: boolean;
+}
 
 /** A soft shadow of a disc of radius `r` round (x, y): dark under the disc, gone at `r * out`. */
 export function paintShadow(g: CanvasRenderingContext2D, x: number, y: number, r: number, out: number, dark: number): void {
@@ -25,7 +28,7 @@ export function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace
   g.arc(0, 0, r, 0, Math.PI * 2);
   g.clip();
   // the normal portrait stands upright; a turn of an effect rotates its actual pixels as well as the notch
-  g.rotate(-face.turn);
+  g.rotate(-face.turn + (face.down ? Math.PI / 2 : 0));
   const { img } = face;
   if (img) {
     const side = Math.min(img.naturalWidth, img.naturalHeight);
@@ -42,6 +45,14 @@ export function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace
     g.textBaseline = 'middle';
     g.fillText(face.letter, 0, r * 0.04);
   }
+  if (face.down) {
+    g.globalCompositeOperation = 'saturation';
+    g.fillStyle = '#808080';
+    g.fillRect(-r, -r, r * 2, r * 2);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = 'rgba(14,16,17,0.5)';
+    g.fillRect(-r, -r, r * 2, r * 2);
+  }
   g.restore();
   const rim = rimOf(r);
   g.lineWidth = rim;
@@ -57,6 +68,10 @@ export function paintDisc(g: CanvasRenderingContext2D, r: number, face: DiscFace
   sheen.addColorStop(1, 'rgba(0,0,0,0.3)');
   g.strokeStyle = sheen;
   g.stroke();
+  if (face.down) {
+    g.strokeStyle = 'rgba(14,16,17,0.55)';
+    g.stroke();
+  }
   g.setLineDash([]);
   if (r < 9) return;
   // its edges: dark on both sides, or a rim of the colour of the map or of the portrait melts into it
@@ -80,6 +95,37 @@ export function paintRing(g: CanvasRenderingContext2D, x: number, y: number, r: 
   g.lineWidth = wide;
   g.strokeStyle = color;
   g.stroke();
+}
+
+/** Of the figurine whose turn it is, on both views of a map: the accent of the page in a white edge. */
+export const TURN_COLOR = '#e0654f';
+
+/**
+ * Whose turn it is: four wedges round a disc of radius `r`, their points to it. They stand where the corners of its cell are,
+ * clear of the names over and under it, and no ring of a choice or an aim has this shape. It does not move.
+ */
+export function paintTurn(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const long = Math.min(16, Math.max(8, r * 0.42));
+  const tip = r + rimOf(r) + 5;
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (const [dx, dy] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
+    const ux = dx * Math.SQRT1_2;
+    const uy = dy * Math.SQRT1_2;
+    const out = tip + long;
+    const half = long * 0.62;
+    g.moveTo(x + ux * tip, y + uy * tip);
+    g.lineTo(x + ux * out - uy * half, y + uy * out + ux * half);
+    g.lineTo(x + ux * out + uy * half, y + uy * out - ux * half);
+    g.closePath();
+  }
+  for (const [wide, color] of [[5, 'rgba(8,10,11,0.6)'], [3, '#fff6f0']] as const) {
+    g.lineWidth = wide;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  g.fillStyle = TURN_COLOR;
+  g.fill();
 }
 
 /** The mark of a figurine that stands high, «↑30» (feet), a small plate centred on (x, y) at the rim of its disc. */

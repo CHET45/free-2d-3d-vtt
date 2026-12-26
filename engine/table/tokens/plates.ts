@@ -27,6 +27,8 @@ export interface PlateData {
   high?: number;
   /** In place of `hp`: the step alone, a word and a bar. */
   wounds?: Wounds;
+  /** It has fallen: the word says it in place of the step's. */
+  down?: true;
   /** The numbers of `hp` stand on the plate without a hover, as the word of `wounds` does. */
   openHp?: true;
   /** A small eye beside the name: the players see these numbers. Only ever true on the GM's screen. */
@@ -37,8 +39,8 @@ export interface PlateData {
 const STEP_BAR: Record<Wounds, { fill: number; state: HpBar['state'] }> = {
   whole: { fill: 100, state: 'ok' }, hurt: { fill: 60, state: 'low' }, low: { fill: 20, state: 'crit' },
 };
-/** The word players read for a step. */
-export const woundsText = (w: Wounds): string => (w === 'whole' ? t('цел') : w === 'hurt' ? t('ранен') : t('еле стоит'));
+/** The word players read for a step; `down`: no hit point is left. */
+export const woundsText = (w: Wounds, down = false): string => (down ? t('повержен') : w === 'whole' ? t('цел') : w === 'hurt' ? t('ранен') : t('еле стоит'));
 
 /** 'full': everything. 'name': chip or dot, name, a thin bar. 'dot': chip or dot and a sliver of the bar. 'mark': the height alone, which every level has. */
 export type PlateLevel = 'off' | 'mark' | 'dot' | 'name' | 'full';
@@ -272,13 +274,14 @@ export function createPlates(layer: HTMLElement): Plates {
       if (told) plate.node.dataset.told = told;
       else delete plate.node.dataset.told;
       if (data.hp === null) {
-        delete plate.node.dataset.down;
+        if (data.down) plate.node.dataset.down = '';
+        else delete plate.node.dataset.down;
         if (!data.wounds) return;
         const step = STEP_BAR[data.wounds];
-        plate.fill.style.width = `${step.fill}%`;
+        plate.fill.style.width = `${data.down ? 0 : step.fill}%`;
         plate.temp.style.width = '0%';
         plate.hp.dataset.hp = step.state;
-        write(plate.num, woundsText(data.wounds));
+        write(plate.num, woundsText(data.wounds, data.down));
         return;
       }
       hpBar(data.hp, bar);

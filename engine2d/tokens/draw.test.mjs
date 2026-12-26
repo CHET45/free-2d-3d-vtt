@@ -9,6 +9,21 @@ globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext:
 
 const { drawFigures } = await import('./draw.ts');
 const { createState } = await import('./state.ts');
+const { TURN_COLOR } = await import('./paint.ts');
+
+/** Where on the screen the mark of a turn was painted: the middle of its wedges, «x,y». */
+function turnMarks(paint) {
+  const at = [];
+  let points = [];
+  const g = brush();
+  g.beginPath = () => { points = []; };
+  g.moveTo = (x, y) => points.push([x, y]);
+  g.fill = () => {
+    if (g.fillStyle === TURN_COLOR) at.push([0, 1].map((k) => Math.round(points.reduce((s, q) => s + q[k], 0) / points.length)).join(','));
+  };
+  paint(g);
+  return at;
+}
 
 /** Figurines a cell of 60 px apart; every plate with a name is 90 by 22. */
 function page(...spots) {
@@ -18,16 +33,19 @@ function page(...spots) {
     state.entries.set(id, { d: { id, name: id, monogram: id, pc, own: false, hidden: false, look: null, p: [x, 0, z] }, x, z, ox: 0, oz: 0, ry: 0, cells: 1, r: 0.65, plate: null, picture: null, height: 0 });
   }
   let selected = null;
+  let turn = null;
   let last = [];
   const draws = {};
   const table = {
-    role: 'gm', store: { selection: () => selected },
+    role: 'gm', store: { selection: () => selected, turn: () => turn },
     ctx: { state: {}, ui: { shell: { strip: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, onChange() {} } }, markDirty() {}, coverPlaces() {}, addDraw: (layer, fn) => ((draws[layer] = fn), () => {}) },
   };
   drawFigures(table, state, { size: () => ({ w: 90, h: 22 }), measureNames() {}, nameSize: () => ({ w: 90, h: 22 }), wordSize: () => ({ w: 70, h: 12 }), placeScreen: (items) => { last = [...items]; } }, new Set());
   return {
     state, table,
     select: (id) => { selected = id; },
+    turnOf: (id) => { turn = id === null ? null : { round: 1, queue: { at: id, list: [] } }; },
+    turns: () => turnMarks((g) => { for (const layer of ['tokens', 'over']) draws[layer](g, { view: { x: 0, z: 0, scale: 40 }, screen: { w: 800, h: 600 }, pad: 0, dpr: 1, moving: false, toScreen: (x, z) => [100 + x * 40, 100 + z * 40] }); }),
     /** One picture: «a:over b:under c:-», the last for one without its name. */
     draw(over = {}) {
       const scale = over.scale ?? 40;
@@ -106,6 +124,23 @@ test('from afar the words of the wounded part as names do, and what has no room 
   assert.equal(p.draw({ scale: 30 }), 'a:word over b:word under');
   p.state.entries.get('b').d.wounds = 'whole';
   assert.equal(p.draw({ scale: 30 }), 'a:word over b:-');
+});
+
+test('whose turn it is has its mark where it stands or is carried; what is not to be seen here has none', () => {
+  const p = page(['a', 0, 0], ['b', 1.5, 0]);
+  assert.deepEqual(p.turns(), []);
+  p.turnOf('b');
+  assert.deepEqual(p.turns(), ['160,100']);
+  p.state.drag = { id: 'b', from: [1.5, 0], to: [3, 3], hand: [3, 3], ry: 0 };
+  assert.deepEqual(p.turns(), ['220,220']);
+  p.state.drag = null;
+  p.state.plateHidden = (id) => id === 'b';
+  assert.deepEqual(p.turns(), [], 'under the fog');
+  p.state.plateHidden = null;
+  p.state.poses = new Map([['b', { dx: 0, dz: 0, scale: 1, alpha: 0, turn: 0, chrome: false }]]);
+  assert.deepEqual(p.turns(), [], 'made invisible');
+  p.turnOf('unseen');
+  assert.deepEqual(p.turns(), []);
 });
 
 test('the one chosen or in hand moves nobody', () => {

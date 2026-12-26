@@ -320,9 +320,9 @@ export function changeLines(before: WorldCapture, w: World, o: { place: Place; o
 // ── Casts ────────────────────────────────────────────────────────────────────
 
 /** A cast as the chronicle keeps it, from the GM's version of the event; `to`: with whom the players saw of it (casts.ts `castReach`). */
-export function castLine(ev: CastEvent, w: World, o: { place: Place; dry: boolean; to?: Pick<LiveCast, 'gm' | 'players' | 'own'> }): ChronicleBody {
+export function castLine(ev: CastEvent, w: World, o: { place: Place; dry: boolean; to?: Pick<LiveCast, 'gm' | 'players' | 'own' | 'also'> }): ChronicleBody {
   const reach = o.to === undefined ? null : castReach(o.to);
-  const figure = (f: CastFigure): ChronicleFigure => {
+  const figure = (f: Pick<CastFigure, 'token'>): ChronicleFigure => {
     const t = w.token(f.token);
     return { token: f.token, name: t ? tokenName(t, (id) => w.char(id)) : f.token };
   };
@@ -338,6 +338,7 @@ export function castLine(ev: CastEvent, w: World, o: { place: Place; dry: boolea
     targets: ev.targets.map(figure),
     unseen: (ev.gm?.hidden ?? []).map(figure),
     ...(reach !== null ? { seen: (ev.gm?.hidden ?? []).filter((f) => reach.shown.has(f.token)).map((f) => f.token) } : {}),
+    ...(o.to?.also ? { also: o.to.also.map((token) => figure({ token })) } : {}),
     ...(reach?.missed ? { missed: true as const } : {}),
     point: aimed,
     audience: ev.gm?.audience ?? 'all',

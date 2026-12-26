@@ -54,6 +54,7 @@ import { applyDoes, planSpend } from './does.ts';
 import { handOpenHp } from './open-hp.ts';
 import { applyBlockOp } from '../shared/fx/blocks.ts';
 import { checkAim, scaledTarget } from '../shared/fx/cast.ts';
+import { along, inArea, resolveArea } from '../shared/fx/geometry.ts';
 import type { AimData } from '../shared/protocol.ts';
 import { FT } from '../shared/units.ts';
 import type { World } from './world.ts';
@@ -1072,12 +1073,12 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   }
   // the figurines as the players a version of the cast goes to see them: hidden by the GM (`hidden`, for every version),
   // or by his fog drawn by hand from these players (`fogged`)
-  const tokenFor = (viewer: Actor) => (id: Id): CastToken | null => {
+  const tokenFor = (viewer: Actor, whole = gm) => (id: Id): CastToken | null => {
     const t = w.token(id);
     const c = t ? w.char(t.char) : undefined;
     if (!t || !c) return null;
     // a figurine the asking player does not get does not exist for him: his own under the fog he may pick
-    if (!gm && tokenHidden(w, a, t)) return null;
+    if (!whole && tokenHidden(w, a, t)) return null;
     const hidden = tokenFlagged(w, ANY_PLAYER, t);
     const fogged = !hidden && tokenHidden(w, viewer, t);
     return {
@@ -1143,6 +1144,11 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
     const theirs = callHook(() => env.hooks.cast({ ...input, token: tokenFor(viewer) }, '/aim', []), '/aim', []);
     return theirs === null ? null : playersOf(theirs.event);
   };
+  // a player's page names whom he sees; whom else his area covers the GM alone is told
+  const area = gm ? null : resolveArea(scaledTarget(ab.target, ab.choice, req.spend ?? ab.choice?.min ?? 0), caster.p, event.point, caster.ry);
+  const also = area === null ? [] : [...w.tokens()].filter((t) => tokenHidden(w, a, t))
+    .flatMap((t) => tokenFor(a, true)(t.id) ?? []).filter((t) => t.id !== caster.id && inArea(area, t.p, t.r))
+    .sort((x, y) => along(area, x.p) - along(area, y.p)).slice(0, LIMITS.castTargets).map((t) => t.id);
   const own = audience === 'all' ? fogVersions(w, event, caster, version) : null;
   const players = playersOf(event);
   const length = Math.min(Math.max(Number.isFinite(event.dur) ? event.dur : 0, 0), LIMITS.castMaxMs / 1000);
@@ -1154,6 +1160,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   // it aims at nobody, throws nothing, and what it does is a thing of its own (a dash, a summons, the end of an effect);
   // any other may hurt or heal somebody by its words, its caster too
   if (ab.target.kind !== 'token' && !ab.target.area && !ab.roll && !ab.leaves && (ab.target.relocate || ab.does)) cast.alone = true;
+  if (also.length > 0) cast.also = also;
   if (own !== null) {
     cast.own = own;
     // what one of the players sees of it the screen for a television shows, with the figurines it has
@@ -1304,12 +1311,12 @@ export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}
 /**
  * A roll of initiative from the sheet of `char`, once everyone has seen it: the number goes to its figurine in the order of
  * turns, which it joins when it stands on the scene in sight of the players. A number that is there already stays: the GM
- * changes it. null: nothing to do.
+ * changes it. null: nothing to do. `figure`: which of its figurines rolled, when the roll says so.
  */
-export function initiativeRolled(w: World, char: Id, total: number): Touched | null {
+export function initiativeRolled(w: World, char: Id, total: number, figure?: Id): Touched | null {
   const q = w.turn?.queue;
   if (!q) return null;
-  const mine = [...w.tokensOf(char)];
+  const mine = [...w.tokensOf(char)].filter((t) => figure === undefined || t.id === figure);
   const inList = mine.filter((t) => q.list.some((s) => s.token === t.id));
   const token = inList.length > 0
     ? inList.find((t) => q.list.some((s) => s.token === t.id && s.init === null))

@@ -8,6 +8,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **The fog on a flat map no longer goes with the picture.** When the browser started its video process anew (a phone woke up, the
+  memory ran short), the map came back without its fog and its figures until something was drawn anew, and a player saw what the
+  fog hides. All versions before have this. Now the map stays dark until the whole picture is back.
 - **A kit for D&D**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
   roads. A new table offers it in the card of first steps instead of the starter set; later it can be added under “Abilities” →
   “Kits”. A campaign that is there already changes only when you press the button.
@@ -27,6 +30,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   at the end of a passage goes into the wall between its corners, where the table used to answer “Too narrow”.
 - **The circle of speed** in 3D ends at closed doors and at the edge of what your party has explored. Before, it was drawn through
   a closed door and showed the shape of the room behind it. On the 3D view of a flat map it ends at the walls too.
+- A roll from the sheet of “Goblin 2” is signed “Goblin 2” in the journal and over the bottom panel, not “Goblin” as for all of
+  them, and its initiative goes to that figure. Players read the name only of a figure they see.
+- **A figure at zero hit points lies down**: on the map its portrait lies on its side and darkens, in 3D the figure lies. Only those
+  see it who see the hit points or the word about wounds, which now has a fourth step, “down”. While a player's character is dying,
+  the bottom panel begins with the button “Death save”.
+- When a player's area covers somebody that player does not see, an ogre in the dark or an ambush, the game master reads it in the line of
+  the log and in “Damage the targets”; the player learns nothing.
 - On a flat map a figure that stands at a door no longer covers it: a click or a tap on the door opens it.
 - **On a phone** a lost link is told in words, not by a red dot alone, and the lines about the link, the pause and the camera
   stand under the round and the order of turns, not over them. The card about a browser without the graphics card covers them no longer.

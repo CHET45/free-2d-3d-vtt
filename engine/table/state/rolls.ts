@@ -18,15 +18,17 @@ export interface RollMods { shift: boolean; ctrl: boolean; alt: boolean }
 
 /**
  * What to roll: a d20 with a modifier (advantage and disadvantage apply), or a formula as it stands. `char`: the
- * character it is for; null for a free roll.
+ * character it is for; null for a free roll. `token`: which of its figurines, when the place that rolls knows.
  */
 export type RollSpec =
-  | { kind: 'd20'; mod: number; label: string; said?: RollSaid; from: RollFrom; char: Id | null }
-  | { kind: 'formula'; formula: string; label: string; said?: RollSaid; from: RollFrom; char: Id | null };
+  | { kind: 'd20'; mod: number; label: string; said?: RollSaid; from: RollFrom; char: Id | null; token?: Id }
+  | { kind: 'formula'; formula: string; label: string; said?: RollSaid; from: RollFrom; char: Id | null; token?: Id };
 
 /** What a roll reads of a sheet view (CharSheet or CharGm). */
 export interface RollChar {
   id: Id;
+  /** The figurine the sheet is open for. */
+  token?: Id;
   calc: Pick<SheetCalc, 'mods' | 'saves' | 'skills' | 'custom' | 'initiative' | 'ceAttack' | 'hits'> & Partial<Pick<SheetCalc, 'prof'>>;
   customSkills: ReadonlyArray<Pick<CustomSkill, 'id' | 'name'>>;
   attacks: ReadonlyArray<Pick<Attack, 'id' | 'name' | 'damage'>>;
@@ -66,7 +68,9 @@ export function modsRule(m: RollMods): { adv: Adv; vis: RollVis | null } {
   return { adv, vis };
 }
 
-const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollSpec => ({ kind: 'd20', mod, label, from, char: c.id });
+/** For whom a roll of a sheet is. */
+const whose = (c: RollChar): { char: Id; token?: Id } => ({ char: c.id, ...(c.token === undefined ? {} : { token: c.token }) });
+const d20Spec = (c: RollChar, mod: number, label: string, from: RollFrom): RollSpec => ({ kind: 'd20', mod, label, from, ...whose(c) });
 
 /** What a row of the sheet that needs no character is called: `stat.N`, `save.N`, `skill.<id>`, `init`; '' for another one. */
 export function rowLabel(ref: string): string {
@@ -108,7 +112,7 @@ export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec
 
 /** `RollFrom.ref` of a free d20 that is a death save: the table counts nothing, the word alone travels by it. */
 export const DEATH_REF = 'death';
-export const deathSaveRoll = (char: Id): RollSpec => ({ kind: 'd20', mod: 0, label: t('Спасбросок от смерти'), from: { kind: 'free', ref: DEATH_REF }, char });
+export const deathSaveRoll = (char: Id, token?: Id): RollSpec => ({ kind: 'd20', mod: 0, label: t('Спасбросок от смерти'), from: { kind: 'free', ref: DEATH_REF }, char, ...(token === undefined ? {} : { token }) });
 
 const PARTS = { hit: t('попадание'), far: t('попадание, дальняя дистанция'), damage: t('урон') } as const;
 /** An ability and a thing that came with the table have their names in the reader's language too. */
@@ -156,7 +160,7 @@ export function attackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpe
     return hit ? d20Spec(c, hit.value, a.name, { kind: 'attack', ref: id }) : null;
   }
   const formula = damageFormula(a.damage);
-  return formula ? { kind: 'formula', formula, label: t`${a.name}, урон`, said: { kind: 'damage', of: a.name }, from: { kind: 'damage', ref: id }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${a.name}, урон`, said: { kind: 'damage', of: a.name }, from: { kind: 'damage', ref: id }, ...whose(c) } : null;
 }
 
 /**
@@ -173,7 +177,7 @@ function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec |
     return d20Spec(c, mod, item.name, { kind: 'attack', ref });
   }
   const formula = damageFormula(at.damage);
-  return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, said: { kind: 'damage', of: item.name }, from: { kind: 'damage', ref }, char: c.id } : null;
+  return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, said: { kind: 'damage', of: item.name }, from: { kind: 'damage', ref }, ...whose(c) } : null;
 }
 
 /**
@@ -185,7 +189,7 @@ export function cellRoll(c: RollChar, cell: BarCell, magic: MagicWords): RollSpe
     case 'roll':
       return sheetRoll(c, cell.roll, magic);
     case 'formula':
-      return { kind: 'formula', formula: cell.formula, label: cell.label || cell.formula, from: { kind: 'free', ref: '' }, char: c.id };
+      return { kind: 'formula', formula: cell.formula, label: cell.label || cell.formula, from: { kind: 'free', ref: '' }, ...whose(c) };
     case 'attack':
       return attackRoll(c, cell.id, 'hit');
     default:
@@ -254,7 +258,10 @@ export function requestOf(spec: RollSpec, mods: RollMods | null, trayVis: RollVi
   const rule = mods ? modsRule(mods) : { adv: null, vis: null };
   const formula = spec.kind === 'd20' ? d20(spec.mod, rule.adv) : spec.formula;
   const req: RollRequest = { formula, label: spec.label, ...(spec.said ? { said: spec.said } : {}), vis: rule.vis ?? trayVis, from: { ...spec.from } };
-  if (spec.char !== null) req.char = spec.char;
+  if (spec.char !== null) {
+    req.char = spec.char;
+    if (spec.token !== undefined) req.token = spec.token;
+  }
   return req;
 }
 
@@ -284,9 +291,12 @@ export function isCriticalHit(e: RollEvent): boolean {
   return faces.length === 1 && faces[0] === 20;
 }
 
+/** Who a roll is signed by: the figurine, the character, else who rolled. The server leaves out a name the viewer may not read. */
+export const rollerOf = (e: Pick<RollEvent, 'figure' | 'char' | 'role' | 'by'>): string =>
+  e.figure?.name ?? e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);
+
 /** The label over the bottom panel (the mockup's rollOut): «Илья Дружинин: Восприятие 17 · только ведущему». */
 export function rollToast(e: RollEvent): string {
-  const who = e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);
   const mark = visLabel(e.vis, e.role);
-  return `${who}: ${rollName(e) || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? t(' · Критическое попадание') : ''}`;
+  return `${rollerOf(e)}: ${rollName(e) || e.formula} ${total(e.total)}${mark ? ` · ${mark}` : ''}${isCriticalHit(e) ? t(' · Критическое попадание') : ''}`;
 }

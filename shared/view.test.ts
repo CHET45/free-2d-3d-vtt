@@ -456,6 +456,7 @@ test('how wounded an enemy is: a step instead of numbers, while the GM lets the 
     for (const a of viewers) {
       const t = of(telling(), a, { vitals: hpOf(hp, 40, 7) });
       assert.equal(t.wounds, step, `${hp} of 40 for ${a.role}`);
+      assert.equal(t.down, hp === 0 ? true : undefined, 'the last step has one word more: it has fallen');
       assert.equal(t.vitals, null);
       assert.equal('hp' in t, false, 'no numbers with it');
       assert.ok(!/hpMax|hpTemp/.test(JSON.stringify(t)));
@@ -472,6 +473,7 @@ test('how wounded an enemy is: a step instead of numbers, while the GM lets the 
   // switched off, as a table is made: the view of every other build
   assert.equal(defaultSettings().policy.showWounds, false);
   assert.deepEqual(Object.keys(of(defaultSettings(), YUKI, { vitals: hpOf(9) })).filter((k) => k === 'wounds' || k === 'hp'), []);
+  assert.equal('down' in of(defaultSettings(), YUKI, { vitals: hpOf(0) }), false, 'nor that it has fallen');
 });
 
 test('figurines that share one sheet: the numbers opened at one are open at them all', () => {

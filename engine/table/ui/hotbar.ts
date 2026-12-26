@@ -151,7 +151,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       return true;
     }
     if (info.roll) {
-      void table.rolls.roll(info.roll, mods);
+      void table.rolls.roll({ ...info.roll, token }, mods);
       return true;
     }
     return false;

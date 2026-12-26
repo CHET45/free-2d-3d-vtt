@@ -48,6 +48,8 @@ export interface JournalCast {
     audience: 'all' | 'gm';
     /** Targets no player who got the cast sees. */
     unseen: JournalFigure[];
+    /** Who stands in the area of a player's cast out of his sight: not among its targets, he has no way to name them. */
+    also?: JournalFigure[];
     /** A cast for everybody that no player got: none of them sees its caster. */
     missed?: true;
     /** The ability takes nobody, not even its caster: there is no damage and no healing to give out. */

@@ -3,6 +3,8 @@
 // the view moves the one there is gets stretched, and the first still frame paints it anew. The rim of a selection, a
 // target's ring and the notch are the caller's: they change without the disc.
 
+import { aside, canvasTurn } from '../../engine/shell/canvas-loss.ts';
+
 export interface DiscLook {
   /** Everything the disc looks like but its size: a disc of another key is another picture. */
   key: string;
@@ -35,6 +37,7 @@ export function createDiscs(o: { make?(): HTMLCanvasElement; maxPixels?: number 
   // in the order of use: the first is the one unused the longest
   const sprites = new Map<string, Sprite>();
   let held = 0;
+  let turn = canvasTurn();
   const size = (s: Sprite): number => s.canvas.width * s.canvas.height;
   const drop = (key: string, s: Sprite): void => {
     held -= size(s);
@@ -45,13 +48,17 @@ export function createDiscs(o: { make?(): HTMLCanvasElement; maxPixels?: number 
 
   const spriteOf = (look: DiscLook, r: number, dpr: number, loose: boolean): Sprite | null => {
     const want = r * dpr;
+    if (turn !== canvasTurn()) {
+      turn = canvasTurn();
+      for (const [key, old] of [...sprites]) drop(key, old);
+    }
     let s = sprites.get(look.key);
     if (s && (loose ? want < s.r * STRETCH && want > s.r / STRETCH / 2 : Math.abs(want - s.r) < 0.25)) {
       sprites.delete(look.key);
       sprites.set(look.key, s);
       return s;
     }
-    const canvas = s?.canvas ?? make();
+    const canvas = s?.canvas ?? aside(make());
     if (s) held -= size(s);
     sprites.delete(look.key);
     const side = Math.ceil(want * DISC_BOX * 2) + 2;

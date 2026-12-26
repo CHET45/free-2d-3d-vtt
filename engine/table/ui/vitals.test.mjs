@@ -291,6 +291,24 @@ test('an NPC seen by a player shows how wounded it is, or the numbers the GM ope
   assert.doesNotMatch(text(vitOf(b.hud)), /еле стоит/);
 });
 
+test('at 0 hit points the panel of a player\'s character offers the death save first, till three marks end it', async () => {
+  const V2 = { conditions: [], records: { people: [], diary: [], inventory: { vis: {}, items: [] }, pages: [] } };
+  const b = player({ hp: 0 }, { tokens: [token('t1', 'ilya')] }, { ...V2, deathSaves: { ok: 2, fail: 1 } });
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 1, until: 4001 }));
+  b.store.select('t1');
+  dom.flush();
+  const chips = () => vitOf(b.hud).querySelector('.vch').children;
+  assert.match(text(chips()[0]), /^Спасбросок от смерти$/);
+  click(chips()[0]);
+  await settle();
+  assert.deepEqual(b.socket.requests('roll').map((r) => [r.formula, r.char, r.token, r.from.ref]), [['1d20', 'ilya', 't1', 'death']]);
+  for (const over of [{ deathSaves: { ok: 3, fail: 1 } }, { vitals: { hp: 1, hpMax: 31, hpTemp: 0, counters: [] }, deathSaves: { ok: 0, fail: 0 } }]) {
+    b.delta({ chars: [sheet('ilya', 'Илья Дружинин', { rev: 2, vitals: { hp: 0, hpMax: 31, hpTemp: 0, counters: [] }, ...V2, ...over })] });
+    dom.flush();
+    assert.doesNotMatch(text(vitOf(b.hud)), /Спасбросок/);
+  }
+});
+
 test('the selected own figurine shows the same bars without «Не на сцене»', () => {
   const b = player({}, { tokens: [token('t1', 'ilya')] });
   b.store.select('t1');

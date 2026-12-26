@@ -103,7 +103,7 @@ export function onBar(ctx: SectionCtx, cell: BarCell): Tpl | typeof nothing {
   return toPanel(ctx.table, ctx.char, cell);
 }
 
-const asRoll = (c: SheetChar): RollChar => c as unknown as RollChar;
+const asRoll = (c: SheetChar, { token }: SectionCtx['t']): RollChar => ({ ...(c as unknown as RollChar), ...(token === null ? {} : { token }) });
 
 /** The order of the skills under their stats on the mockup's cards (#abil). */
 const SKILL_ORDER: readonly string[] = [
@@ -169,7 +169,7 @@ export function statsBlock(ctx: SectionCtx): Tpl {
   if (ui.folded('stats')) return head;
   const labels = statLabelsOf(table.store);
   const magic = magicWords(table.store);
-  const rc = asRoll(c);
+  const rc = asRoll(c, ctx.t);
   const id = c.id;
   const patch = (edit: Parameters<Table['store']['patchChar']>[1]) => table.store.patchChar(id, edit);
   const ownFull = c.customSkills.length >= LIMITS.customSkills;
@@ -254,7 +254,7 @@ export function combatBlock(ctx: SectionCtx): Tpl {
   const head = foldHead(ui, 'combat', t('Бой'), infoTip('sheet.combat'));
   if (ui.folded('combat')) return head;
   const c = v2(ctx.char);
-  const rc = asRoll(c);
+  const rc = asRoll(c, ctx.t);
   const k = c.calc;
   const magic = magicWords(table.store);
   const id = c.id;

@@ -36,6 +36,8 @@ export interface TableHost {
 export interface TableStage {
   /** The view to a point; `free`: a GM's view, which no lock holds (a player's view stays where the GM locked it). */
   focus(p: Vec3, free: boolean): void;
+  /** The floor of a point and, only when it is not to be seen there, the view just so far that it is (`bringShift`, stage-keys.ts); the zoom stays. `free` as in `focus`. */
+  bring(p: Vec3, free: boolean): void;
   /** Where a figurine enters the scene (before it is moved clear of the others). */
   spawn(): Vec3;
   /** Where a figurine stands at a point: the floor under it, or null to keep the point. */

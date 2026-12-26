@@ -22,11 +22,13 @@ async function room() {
       makeChar('skarna', { name: 'Скарна' }),
       makeChar('boss', { name: 'Тайный Скарна' }),
       makeChar('guard', { name: 'Стражник' }),
+      makeChar('goblin', { name: 'Гоблин' }),
       makeChar('private-npc', { name: 'Скрытые броски', privateRolls: true }),
     ],
     table: {
       scene: 'example',
-      tokens: [makeToken('t-rin', 'rin'), makeToken('t-boss', 'boss', { hidden: true }), makeToken('t-guard', 'guard')],
+      tokens: [makeToken('t-rin', 'rin'), makeToken('t-boss', 'boss', { hidden: true }), makeToken('t-guard', 'guard'),
+        makeToken('t-g1', 'goblin', { label: 'Гоблин 1' }), makeToken('t-g2', 'goblin', { label: 'Гоблин-предатель', hidden: true })],
     },
   });
   const timers = manualTimers();
@@ -145,6 +147,43 @@ describe('a roll for a character over real sockets', () => {
         assert.equal(JSON.stringify(got).includes('Скарна'), false, k);
       }
       assert.deepEqual(historyRolls(late.gm).map((e) => e.char?.name), ['Тайный Скарна', 'Скарна']);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('one of several figurines rolls: its name comes with the roll only to whom reads it on the scene; the journal keeps what each read', async () => {
+    const r = await room();
+    try {
+      const roll = async (c: TestClient, char: string, token: string) => {
+        const ack = await c.request('roll', { formula: '1d20', label: 'Скрытность', vis: 'all', char, token });
+        assert.equal(ack.ok, true);
+        const thrown = c.all('roll:throw').at(-1)![0] as RollEvent;
+        await c.request('roll:landed', { id: ack.ok ? ack.id : '' });
+        return thrown;
+      };
+      await roll(r.gm, 'goblin', 't-g1');
+      await roll(r.gm, 'goblin', 't-g2');
+      await roll(r.gm, 'goblin', 't-guard');
+      await roll(r.gm, 'goblin', 'gone');
+      // his page never got the id; asked all the same, the throw says nothing of the figurine either
+      assert.equal((await roll(r.p1, 'rin', 't-g2')).figure, undefined);
+      await Promise.all([r.gm.sync(), r.p2.sync()]);
+      const names = (list: RollEvent[]) => list.map((e) => e.figure?.name ?? e.char?.name);
+      assert.deepEqual(names(rollsOf(r.gm)), ['Гоблин 1', 'Гоблин-предатель', 'Гоблин', 'Гоблин', 'Рин']);
+      assert.deepEqual(names(rollsOf(r.p2)), ['Гоблин 1', 'Гоблин', 'Гоблин', 'Гоблин', 'Рин']);
+      assert.equal(JSON.stringify(r.p2.events).includes('предатель'), false);
+      assert.equal(JSON.stringify(r.p2.events).includes('t-g2'), false);
+
+      // the first goes out of sight, the second comes in under another name
+      assert.ok((await r.gm.request('token:patch', { id: 't-g1', hidden: true })).ok);
+      assert.ok((await r.gm.request('token:patch', { id: 't-g2', hidden: false, label: 'Гоблин 2' })).ok);
+      const vera = await connectClient(r.t.url, { role: 'player', name: 'Вера', protocol: PROTOCOL });
+      const late = await r.later();
+      assert.deepEqual(names(historyRolls(late.p2)), ['Гоблин 1', 'Гоблин', 'Гоблин', 'Гоблин', 'Рин'], 'read as it was read');
+      assert.deepEqual(names(historyRolls(vera)), ['Гоблин', 'Гоблин', 'Гоблин', 'Гоблин', 'Рин'], 'she saw neither under that name');
+      assert.equal(JSON.stringify(vera.snapshot).includes('предатель'), false);
+      vera.close();
     } finally {
       await r.done();
     }

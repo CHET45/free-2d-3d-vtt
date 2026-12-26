@@ -42,6 +42,8 @@ export interface Rings {
   readonly group: THREE.Group;
   setHover(at: THREE.Vector3 | null, radius: number, up?: THREE.Vector3): void;
   setSelected(at: THREE.Vector3 | null, radius: number, color: string, up?: THREE.Vector3): void;
+  /** The four wedges round the figurine whose turn it is. */
+  setTurn(at: THREE.Vector3 | null, radius: number, up?: THREE.Vector3): void;
   /** Thin rings of one named group, one per item. An empty list hides the group. */
   setMarks(group: string, items: Iterable<RingSpot>, color: number): void;
   dispose(): void;
@@ -200,6 +202,25 @@ export function createBase(): TokenBase {
   };
 }
 
+/** Four flat wedges at the corners of a base of radius 1, their points to it, each in a white edge: the 2D map has the same (engine2d/tokens/paint.ts). */
+function buildTurnGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  for (const [tip, out, half, color] of [[1.42, 2.06, 0.42, new THREE.Color('#fff6f0')], [1.54, 1.99, 0.29, new THREE.Color('#e0654f')]] as const) {
+    for (const at of [1, 3, 5, 7]) {
+      const x = Math.sin(at * Math.PI / 4);
+      const z = Math.cos(at * Math.PI / 4);
+      positions.push(x * tip, 0, z * tip, x * out + z * half, 0, z * out - x * half, x * out - z * half, 0, z * out + x * half);
+      for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function createRings(): Rings {
   const group = new THREE.Group();
   group.name = 'token-rings';
@@ -229,6 +250,10 @@ export function createRings(): Rings {
   const hover = ring(flatRing(1.12, 1.22, 48), hoverMaterial);
   const selectedMaterial = overlay(0xffffff);
   const selected = ring(flatRing(1.28, 1.44, 48), selectedMaterial);
+  const turnMaterial = overlay(0xffffff);
+  turnMaterial.vertexColors = true;
+  const turn = ring(buildTurnGeometry(), turnMaterial);
+  turn.name = 'token-turn';
   let selectedColor = '';
   const white = new THREE.Color(0xffffff);
   const markGeometry = flatRing(1.05, 1.16, 40);
@@ -243,6 +268,7 @@ export function createRings(): Rings {
       selectedColor = color;
       selectedMaterial.color.set(color).lerp(white, 0.25);
     },
+    setTurn: (at, radius, up) => lay(turn, at, radius, up),
     setMarks(name, items, color) {
       let entry = marks.get(name);
       if (!entry) {
@@ -265,6 +291,8 @@ export function createRings(): Rings {
       hover.geometry.dispose();
       selected.geometry.dispose();
       markGeometry.dispose();
+      turn.geometry.dispose();
+      turnMaterial.dispose();
       hoverMaterial.dispose();
       selectedMaterial.dispose();
       for (const entry of marks.values()) entry.material.dispose();

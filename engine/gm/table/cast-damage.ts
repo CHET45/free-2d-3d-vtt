@@ -25,10 +25,10 @@ const WIDTH = 370;
 /** What a target gets of the number: a half is rounded down, as the books do. */
 export const shareOf = (n: number, share: Share): number => (share === 'whole' ? n : share === 'half' ? Math.floor(n / 2) : 0);
 
-/** The figurines a cast took, those the players do not see too, each once. */
+/** The figurines a cast took, those the players do not see too, and who else stands in its area out of the caster's sight, each once. */
 export function castFigures(c: JournalCast): JournalFigure[] {
   const seen = new Set<Id>();
-  return [...c.targets, ...(c.gm?.unseen ?? [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
+  return [...c.targets, ...(c.gm?.unseen ?? []), ...(c.gm?.also ?? [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
 }
 
 /** How long after a cast dice from the tray may be its damage, ms. */
@@ -108,6 +108,8 @@ export function mountCastDamage(table: Table): void {
     }
     return out;
   }
+  /** Till the GM says: a target takes the whole; who only stood in the area out of the caster's sight, often behind a wall, nothing. */
+  const shareNow = (c: JournalCast, d: Draft, token: Id): Share => d.shares.get(token) ?? (c.gm?.also?.some((f) => f.token === token) ? 'none' : 'whole');
   function rollOf(id: string, c: JournalCast): RollEvent | null {
     return damageAfter(journal.entries(), id, store.token(c.caster.token)?.char ?? null);
   }
@@ -119,7 +121,7 @@ export function mountCastDamage(table: Table): void {
     // one press, one step of Ctrl+Z
     store.asStep(() => {
       for (const r of rowsOf(c, d)) {
-        const take = shareOf(n, d.shares.get(r.token) ?? 'whole');
+        const take = shareOf(n, shareNow(c, d, r.token));
         if (r.target && take > 0) changeHp(store, r.target, act, take);
       }
     });
@@ -138,7 +140,7 @@ export function mountCastDamage(table: Table): void {
     const typed = d.typed ?? (roll ? String(roll.total) : '');
     const n = readAmount(typed);
     const here = rows.filter((r) => r.hp !== null);
-    const off = store.phase() !== 'ready' || n === undefined || !here.some((r) => d.shares.get(r.token) !== 'none');
+    const off = store.phase() !== 'ready' || n === undefined || !here.some((r) => shareNow(c, d, r.token) !== 'none');
     const put = (tokens: readonly Id[], share: Share): void => {
       for (const token of tokens) d.shares.set(token, share);
       pop.refresh();
@@ -146,7 +148,7 @@ export function mountCastDamage(table: Table): void {
     const seg = (tokens: readonly Id[], label: string, now: Share | null): Tpl => html`<span class="sh-seg" role="group" aria-label=${label}>${SHARES.map(([share, word]) =>
       html`<button type="button" aria-pressed=${String(now === share)} @click=${() => put(tokens, share)}>${word}</button>`)}</span>`;
     const row = (r: Row): Tpl => html`<div class=${r.hp ? 'gm-hit' : 'gm-hit gone'}><span class="gm-hit-name" title=${r.name}>${r.name}</span>${r.hp
-      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, d.shares.get(r.token) ?? 'whole')}`
+      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r.token))}`
       : html`<span class="gm-hit-hp">${t('уже не на сцене')}</span>`}</div>`;
     const taken = new Set(rows.map((r) => r.token));
     const more = store.tokens().filter((x) => !taken.has(x.id)).map((x) => ({ id: x.id, name: store.nameOf(x.id) })).sort((a, b) => a.name.localeCompare(b.name));
@@ -164,6 +166,7 @@ export function mountCastDamage(table: Table): void {
         ${n === undefined ? t('Впишите число: стол сам ничего не считает.') : t`Половина — ${shareOf(n, 'half')}.`}
         ${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${here.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${here.length}`}</span>${seg(here.map((r) => r.token), t('Всем сразу'), null)}</div>` : nothing}
+      ${c.gm?.also ? html`<div class="hpop-note">${t`Игрок не видел, но в области: ${c.gm.also.map((f) => f.name).join(', ')}. Решите, задело ли их.`}</div>` : nothing}
       ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(rows, (r) => r.token, row)}</div>`
         : html`<div class="hpop-note">${t('Приём никого не назвал. Добавьте, кого он задел.')}</div>`}
       ${more.length > 0 ? html`<select class="inp gm-hit-add" aria-label=${t('Добавить цель')} .value=${live('')} @change=${(e: Event) => {

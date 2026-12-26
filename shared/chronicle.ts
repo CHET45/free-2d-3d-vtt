@@ -3,7 +3,7 @@
 
 import type { MaskOp } from './mask.ts';
 import type { AssetId, Id, Vec3 } from './model.ts';
-import type { RollFrom, RollSaid, RollVis } from './protocol.ts';
+import type { RollFigure, RollFrom, RollSaid, RollVis } from './protocol.ts';
 import type { RollPart } from './dice.ts';
 import type { Actor } from './view.ts';
 
@@ -85,9 +85,10 @@ export type ChronicleBody =
     kind: 'cast'; id: Id; ability: Id; title: string; caster: ChronicleFigure & { p: Vec3; place?: string }; targets: ChronicleFigure[];
     /**
      * Targets a viewer without a character did not see. `seen`: those of them some player saw, on a map with walls or in the
-     * fog drawn by hand; absent in a record of a version before. `missed`: no player got the cast at all.
+     * fog drawn by hand; absent in a record of a version before. `missed`: no player got the cast at all. `also`: who stood in
+     * the area of a player's cast out of his sight.
      */
-    unseen: ChronicleFigure[]; seen?: Id[]; missed?: true; point: Vec3; place?: string; audience: 'all' | 'gm'; dry: boolean; over: number | null;
+    unseen: ChronicleFigure[]; seen?: Id[]; also?: ChronicleFigure[]; missed?: true; point: Vec3; place?: string; audience: 'all' | 'gm'; dry: boolean; over: number | null;
     /** The seed of the animation, the facing the caster took and where it went, so that a replay plays it as it was. */
     seed?: number; face?: number | null; dest?: Vec3;
   }
@@ -116,7 +117,7 @@ export type ChronicleBody =
   | { kind: 'look'; position: Vec3; target: Vec3 }
   | { kind: 'switch'; changes: Array<{ key: string; from: unknown; to: unknown }> }
   /** A roll, written the moment the server draws it: the formula, every term with its faces, the total, who may see it. */
-  | { kind: 'roll'; id: Id; formula: string; label: string; said?: RollSaid; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; parts: RollPart[]; total: number }
+  | { kind: 'roll'; id: Id; formula: string; label: string; said?: RollSaid; vis: RollVis; from: RollFrom | null; char: { id: Id; name: string } | null; figure?: RollFigure; parts: RollPart[]; total: number }
   /** A state of a scene object: the state left and the state taken. */
   | { kind: 'object:state'; id: Id; name: string; from: string | null; to: string }
   /**

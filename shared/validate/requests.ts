@@ -262,6 +262,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       vis: { read: oneOf('all', 'gm', 'me') },
       from: { read: (v, path, out) => readObject(v, path, out, ROLL_FROM, 'request'), optional: true },
       char: { read: entityId, optional: true },
+      token: { read: entityId, optional: true },
       ask: { read: entityId, optional: true },
     }),
     'roll:landed': request(ID_ONLY),

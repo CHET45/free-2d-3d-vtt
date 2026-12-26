@@ -17,7 +17,8 @@ test('the entry and the refusals are in English, the names of the table stay', (
   assert.match(lobby, /Who are you playing\?/);
   assert.match(lobby, /Юлий/);
   assert.match(lobby, /You are in as “Аня”\./);
-  assert.doesNotMatch(lobby.replace(/Юлий|Надя|Аня|Панфил|\s[ЮНП]\s/g, ''), RUSSIAN);
+  // the link to the other language names it in that language
+  assert.doesNotMatch(lobby.replace(/Русский$|Юлий|Надя|Аня|Панфил|\s[ЮНП]\s/g, ''), RUSSIAN);
   assert.equal(errorText({ code: 'rate' }), 'too fast, try again in a second');
   assert.equal(errorText({ code: 'limit', msg: 'объём загрузок на этот вечер исчерпан' }), 'the limit is reached: the upload allowance for this evening is used up');
   assert.equal(refusalText({ code: 'range', msg: 'Подойдите к двери ближе.' }), 'Come closer to the door.');

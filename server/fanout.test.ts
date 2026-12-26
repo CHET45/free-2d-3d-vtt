@@ -362,6 +362,10 @@ describe('visibility transitions', () => {
     hit(1);
     run(charPatch(w, GM, { id: 'boss', set: { vitals: { hp: 1 } } }, env));
     for (const s of [katya, mio, watcher]) assert.deepEqual(sent(s), [], 'nor of a hidden figurine');
+    hit(0);
+    assert.deepEqual((events(katya.probe, 'delta')[0][0] as Delta).tokens?.map((t) => [t.wounds, t.down]), [['low', true]], 'that it fell is told');
+    hit(1);
+    clear();
     // the GM opens the numbers of this one: each hit is told of now
     run(tokenPatch(w, GM, { id: 't-curse', openHp: true }, env));
     hit(3);

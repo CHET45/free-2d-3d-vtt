@@ -54,7 +54,7 @@
 .sheet-body .sk { font-size: 13px; }
 .sheet-body .sk .d { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--mut); flex: none; }
 .sheet-body .sk.p .d { background: var(--tx); border-color: var(--tx); }
-.sheet-body .sk:not(.p) { color: var(--mut); }
+.sheet-body .sk:not(.p):not(:hover):not(:focus-visible) { color: var(--mut); }
 .sheet-body .sk > span:last-of-type { margin-left: auto; }
 .sheet-body .sk.sv { border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
 .sheet-body .roll-hint { margin-top: 6px; font-size: 12px; color: var(--mut); }

@@ -149,7 +149,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   mountPlaySession(playHost, table, { open() {
     shell.show('scene');
     ctx.ui.shell.dock.show(CONSOLE_ID);
-  } });
+  }, menu: (def) => table.hudButtons.addMenuItem(def) });
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
   mountScenesTab(shell, table, {

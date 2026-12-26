@@ -17,23 +17,24 @@ import { turnCall } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
+import { scrolling } from './turn-scroll.ts';
 import type { Tpl } from './view.ts';
 
 /** The character of this player whose initiative the order waits for, `named` when others of his stand there too; null for nobody. */
-function awaited(table: Table): { char: Id; name: string; named: boolean } | null {
+function awaited(table: Table): { char: Id; token: Id; name: string; named: boolean } | null {
   const { store } = table;
   const mine = (store.turn()?.queue?.list ?? []).flatMap((s) => {
     const c = store.charOf(s.token);
-    return c && isMine(store.me(), c) ? [{ char: c.id, name: store.nameOf(s.token), waits: s.init === undefined }] : [];
+    return c && isMine(store.me(), c) ? [{ char: c.id, token: s.token, name: store.nameOf(s.token), waits: s.init === undefined }] : [];
   });
   const first = mine.find((x) => x.waits);
-  return first ? { char: first.char, name: first.name, named: mine.length > 1 } : null;
+  return first ? { char: first.char, token: first.token, name: first.name, named: mine.length > 1 } : null;
 }
 
-function rollInitiative(table: Table, char: Id): void {
+function rollInitiative(table: Table, char: Id, token: Id): void {
   const c = table.rolls.charOf(char);
   const spec = c === null ? null : sheetRoll(c, 'init', magicWords(table.store));
-  if (spec !== null) void table.rolls.roll(spec);
+  if (spec !== null) void table.rolls.roll({ ...spec, token });
 }
 
 /** One out of sight: a click says so, for a finger that cannot hover. */
@@ -87,7 +88,7 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
   const off = store.phase() !== 'ready';
   const roller = awaited(table);
   return html`<div class="sh-glass turn-strip" role="group" aria-label=${t('Порядок ходов')}>
-    <div class="turn-list">${repeat(queue.list, (s) => s.token, (s) => {
+    ${scrolling(repeat(queue.list, (s) => s.token, (s) => {
       if (s.known) return outOfSight(table, s.known, s.token === queue.at);
       const c = store.charOf(s.token);
       if (!c) return nothing;
@@ -98,8 +99,8 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
           store.select(s.token);
           table.focusToken(s.token);
         }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
-    })}</div>
-    ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
+    }))}
+    ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char, roller.token)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
     ${word()}
   </div>`;
 }

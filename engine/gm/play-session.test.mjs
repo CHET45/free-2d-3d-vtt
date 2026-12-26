@@ -170,3 +170,17 @@ test('a recording that does not reach the disk is said in the section and on the
   assert.match(text(b.host), /остановите сессию и начните новую/);
   b.view.dispose();
 });
+
+test('the menu «⋯» has the session too, with its state of the moment: a narrow screen hides the button of the top row beside an open dock', () => {
+  const b = tableBench({ role: 'gm', name: 'Ведущий' });
+  const rows = [];
+  let opened = 0;
+  const view = mountPlaySession(document.createElement('div'), b.table, { open: () => opened++, menu: (def) => { rows.push(def); return () => rows.pop(); } });
+  assert.equal(rows[0].label, 'Сессия: нет связи');
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), playSession: active });
+  assert.equal(rows[0].label, 'Сессия: идёт');
+  rows[0].run();
+  assert.equal(opened, 1);
+  view.dispose();
+  assert.equal(rows.length, 0);
+});

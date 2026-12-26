@@ -154,9 +154,10 @@ export function fakeApp() {
     spawnPoint: () => new THREE.Vector3(...app.spawn),
     groundBelow: (p) => (app.ground === null ? null : new THREE.Vector3(p.x, app.ground, p.z)),
     showLevelAt: (y) => app.levels.push(y),
+    renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1366, height: 768 }) } },
     rig: {
       isLocked: () => app.locked,
-      camera: { position: new THREE.Vector3(0, 10, 10) },
+      camera: benchCamera(),
       controls: { target: new THREE.Vector3() },
       flyTo: (to, instant, force) => app.flights.push({ target: to.target.toArray(), force }),
       refloor: (within) => app.refloors.push(within),
@@ -193,6 +194,13 @@ export function fakeApp() {
     return app.keys.filter((b) => b.code === code).sort((a, b) => b.order - a.order).some((b) => b.fn(k) === true);
   };
   return app;
+}
+
+function benchCamera() {
+  const camera = new THREE.PerspectiveCamera(50, 1366 / 768, 0.1, 500);
+  camera.position.set(0, 10, 10);
+  camera.lookAt(0, 0, 0);
+  return camera;
 }
 
 const clock = { now: () => Date.now(), synced: true, whenSynced: async () => {}, measure: async () => {}, dispose() {} };

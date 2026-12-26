@@ -50,14 +50,23 @@ let doc;
 
 const isCapture = (opts) => opts === true || (typeof opts === 'object' && opts !== null && opts.capture === true);
 
+/**
+ * Fields a printed node leaves out. A failed `assert.equal` of two nodes prints both whole, and through these it would
+ * print the page they stand in, over and over: gigabytes of text and the memory of the machine with it.
+ */
+const unseen = (node, fields) => {
+  for (const [name, value] of Object.entries(fields)) Object.defineProperty(node, name, { value, writable: true, configurable: true, enumerable: false });
+};
+
 class FakeNode {
   constructor(type) {
     this.nodeType = type;
-    this.parentNode = null;
-    this.childNodes = [];
-    this.listeners = new Map();
-    /** Listeners added with `capture`: they hear the event on its way down, before the target and the bubbling ones. */
-    this.captures = new Map();
+    // `captures`: listeners added with `capture`, which hear the event on its way down, before the target and the bubbling ones
+    unseen(this, { parentNode: null, childNodes: [], listeners: new Map(), captures: new Map() });
+  }
+  /** What lit keeps on a node it renders into: a field of the node's own, for `mountView` deletes it. */
+  set _$litPart$(part) {
+    unseen(this, { _$litPart$: part });
   }
   get ownerDocument() {
     return doc;
@@ -275,9 +284,7 @@ class FakeElement extends FakeNode {
     super(1);
     this.localName = tag.toLowerCase();
     this.attrs = new Map();
-    this.style = styleOf();
-    this.classList = classListOf(this);
-    this.dataset = datasetOf(this);
+    unseen(this, { style: styleOf(), classList: classListOf(this), dataset: datasetOf(this) });
     /** What a test says the element measures; a fake lays nothing out. */
     this.size = { width: 0, height: 0 };
   }

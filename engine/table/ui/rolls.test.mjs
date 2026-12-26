@@ -78,7 +78,7 @@ test('a die of the tray rolls for the player\'s character, seen by everyone by d
   const b = player();
   click(byText(openTray(b), 'button', 'd20'));
   await settle();
-  assert.deepEqual(rolls(b), [{ formula: '1d20', label: 'd20', vis: 'all', from: { kind: 'free', ref: '' }, char: 'yuli' }]);
+  assert.deepEqual(rolls(b), [{ formula: '1d20', label: 'd20', vis: 'all', from: { kind: 'free', ref: '' }, char: 'yuli', token: 't-yuli' }]);
   assert.ok(popBox(b), 'the tray stays open for the next throw');
 });
 
@@ -251,11 +251,11 @@ test('a click on a skill rolls it for the character over the tray\'s choice; Shi
   await settle();
   const from = { kind: 'skill', ref: 'perception' };
   assert.deepEqual(rolls(b), [
-    { formula: '1d20+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
-    { formula: '2d20kh1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
-    { formula: '2d20kl1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli' },
-    { formula: '1d20+5', label: 'Восприятие', vis: 'gm', from, char: 'yuli' },
-    { formula: '1d20+5', label: 'Восприятие', vis: 'me', from, char: 'yuli' },
+    { formula: '1d20+5', label: 'Восприятие', vis: 'all', from, char: 'yuli', token: 't-yuli' },
+    { formula: '2d20kh1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli', token: 't-yuli' },
+    { formula: '2d20kl1+5', label: 'Восприятие', vis: 'all', from, char: 'yuli', token: 't-yuli' },
+    { formula: '1d20+5', label: 'Восприятие', vis: 'gm', from, char: 'yuli', token: 't-yuli' },
+    { formula: '1d20+5', label: 'Восприятие', vis: 'me', from, char: 'yuli', token: 't-yuli' },
   ]);
 });
 
@@ -395,6 +395,30 @@ test('the GM rolls from the sheet of any character, for that character', async (
   click(row(b.hud.querySelector('.sheet [data-tab="main"]'), 'Скрытность'), { altKey: true });
   await settle();
   assert.deepEqual(rolls(b), [{ formula: '1d20+6', label: 'Скрытность', vis: 'gm', from: { kind: 'skill', ref: 'stealth' }, char: 'yuli' }]);
+});
+
+test('of several figurines of a sheet the roll names the one the sheet is open for, chosen or not', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  const c = yuliFile();
+  b.connect(snapshot({
+    you: { role: 'gm' }, chars: [gm('yuli', 'Юлий', { ...c, view: 'gm', rev: 1, calc: sheetCalc(c, () => true) })],
+    tokens: [token('t-1', 'yuli', { label: 'Юлий 1' }), token('t-2', 'yuli', { label: 'Юлий 2' })],
+  }));
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 1, until: 4001 }));
+  const stealth = () => row(b.hud.querySelector('.sheet [data-tab="main"]'), 'Скрытность');
+  b.table.openSheet({ char: 'yuli', token: 't-2' });
+  dom.flush();
+  click(stealth());
+  // the sheet of the character alone: the chosen one's, and nobody's without one
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  click(stealth());
+  b.table.store.select('t-1');
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  click(stealth());
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => r.token), ['t-2', undefined, 't-1']);
 });
 
 test('the clean scene (H) keeps the label of a roll: the stylesheet shows the labels while the rest of the interface is hidden', () => {

@@ -1,3 +1,4 @@
+import { canvasTurn } from '../../../engine/shell/canvas-loss.ts';
 import { clamp01 } from './math.ts';
 import type { Paint2d } from './types.ts';
 
@@ -8,12 +9,17 @@ type Surface = HTMLCanvasElement | OffscreenCanvas;
 interface Atlas { disc: Surface; strip: Surface }
 const atlases = new WeakMap<object, Map<string, Atlas>>();
 const offscreenOwner = {};
+let turn = canvasTurn();
 
 /** A colour's falloff is rasterised once; no frame asks Canvas to blur a primitive. */
 function atlasFor(ctx: CanvasRenderingContext2D, color: string): Atlas | null {
   const doc = ctx.canvas?.ownerDocument;
   if (!doc && typeof OffscreenCanvas === 'undefined') return null;
   const owner = doc ?? offscreenOwner;
+  if (turn !== canvasTurn()) {
+    turn = canvasTurn();
+    atlases.delete(owner);
+  }
   let cache = atlases.get(owner);
   if (!cache) { cache = new Map(); atlases.set(owner, cache); }
   const cached = cache.get(color);

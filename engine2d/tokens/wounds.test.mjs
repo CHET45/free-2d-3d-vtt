@@ -36,6 +36,8 @@ test('the plate of an enemy on the flat map: a word, another word, the numbers, 
     return word();
   };
   assert.equal(next({ wounds: 'hurt' }), 'ранен');
+  assert.equal(next({ wounds: 'low' }), 'еле стоит');
+  assert.equal(next({ wounds: 'low', down: true }), 'повержен');
   assert.equal(next({ hp: { hp: 3, hpMax: 40, hpTemp: 0 } }), '3 / 40');
   assert.equal(next({}), null);
 });

@@ -99,8 +99,8 @@ const known = (w: WorldRead, a: Actor, t: Token): string => {
  * as it was reaches nobody, who could count the hits by it.
  */
 const told = (w: WorldRead, level: TokenLevel, t: Token): string => {
-  const { hp, wounds } = toldHp(w, t, level);
-  return hp ? `:n${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : wounds ? `:w${wounds}` : '';
+  const { hp, wounds, down } = toldHp(w, t, level);
+  return hp ? `:n${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : wounds ? `:w${down ? 'down' : wounds}` : '';
 };
 
 /** `<level>:<rev>[:c|:-]` of one entity for this actor; null when the actor may not know it, or it is gone. */

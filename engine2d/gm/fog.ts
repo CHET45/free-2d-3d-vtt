@@ -1,5 +1,5 @@
 // The GM's tool «Туман» on a 2D map (plan v2, section 4): the row in «Инструменты» (key F) and its strip over the panel —
-// «Многоугольник» (clicks on the corners; a double click or a click on the first corner closes it, Backspace takes the
+// «Многоугольник» (clicks on the corners; a double click, Enter or a click on the first corner closes it, Backspace takes the
 // last corner back, Esc drops it), «Кисть» (drawn with the button held, its size by the wheel, the stroke goes on
 // release, thinned, a long one as several actions in a row), «Закрыть / Открыть», «Отменить», «Закрыть всё» and «Открыть всё»
 // (asked once more: they cannot be undone), and what is left of the limits when it is little. No grid snapping.
@@ -41,7 +41,7 @@ const HINT_TOUCH: Record<Shape, string> = {
   brush: t('Кисть тумана: ведите пальцем. Двумя пальцами карта сдвигается и приближается'),
 };
 const HINT: Record<Shape, string> = {
-  poly: t('Туман: щёлкайте по углам, двойной щелчок замыкает. Backspace — убрать точку, Esc — выйти'),
+  poly: t('Туман: щёлкайте по углам, двойной щелчок или Enter замыкает. Backspace — убрать точку, Esc — выйти'),
   brush: t('Кисть тумана: ведите с зажатой кнопкой, колесо меняет размер. Масштаб карты — Ctrl и колесо, Esc — выйти'),
 };
 

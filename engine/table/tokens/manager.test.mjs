@@ -1079,6 +1079,25 @@ test('a figurine off a floor on its path goes with the floor below it as it goes
   }
 });
 
+test('one that has fallen lies, low and dim, and stands up again', () => {
+  const w = stage();
+  const hp = (cur) => ({ hp: { cur, max: 10, temp: 0 } });
+  w.manager.sync([display('a', 0, 0, { ...hp(3), down: undefined })]);
+  w.frame();
+  w.frame();
+  const lean = () => root(w, 'a').getObjectByName('token-lean').rotation;
+  const tall = w.manager.handle('a').height;
+  assert.ok(Math.abs(lean().x) < 1 && Math.abs(lean().z) < 0.01);
+  w.manager.upsert(display('a', 0, 0, { ...hp(0), down: true }));
+  w.frame();
+  near(Math.max(Math.abs(lean().x), Math.abs(lean().z)), Math.PI / 2, 0.01);
+  assert.ok(w.manager.handle('a').height < tall, 'what floats over it comes down with it');
+  w.manager.upsert(display('a', 0, 0, hp(3)));
+  w.frame();
+  assert.ok(Math.abs(lean().x) < 1 && Math.abs(lean().z) < 0.01);
+  assert.equal(w.manager.handle('a').height, tall);
+});
+
 // ── Summoned figurines ───────────────────────────────────────────────────────
 
 const bodyOf = (w, id) => root(w, id).getObjectByName('token-body');

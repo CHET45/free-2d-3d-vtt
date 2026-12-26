@@ -1044,3 +1044,17 @@ test('the sheets opened again after a lock: the player\'s sheet is in «Игра
   assert.equal(modeButton(b, 'Игра').getAttribute('aria-pressed'), 'true');
   assert.equal(drawer(b).querySelectorAll('input').length, 0);
 });
+
+test('on a phone the field typed into is brought over the keyboard; a row that rolls stays under the finger, or its press would be lost', (t) => {
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: /max-width: 760px/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
+  t.after(() => { globalThis.matchMedia = was; });
+  const b = opened();
+  const moved = [];
+  const watch = (el) => { el.scrollIntoView = () => moved.push(el.tagName); el.focus(); };
+  watch(drawer(b).querySelector('.rr'));
+  assert.deepEqual(moved, []);
+  edit(b);
+  watch(drawer(b).querySelector('.sheet-body input'));
+  assert.deepEqual(moved, ['INPUT']);
+});

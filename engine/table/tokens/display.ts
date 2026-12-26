@@ -19,6 +19,8 @@ export interface DisplayInput {
   hp: { cur: number; max: number; temp: number } | null;
   /** What a player is told of a figurine not his own: the step, or that the GM opened the numbers. */
   wounds?: Wounds;
+  /** With `wounds`: it has fallen. */
+  down?: boolean;
   openHp?: boolean;
   /** On the GM's screen: the players see the numbers of this figurine. */
   hpShown?: boolean;
@@ -56,6 +58,7 @@ export function toDisplay(i: DisplayInput): TokenDisplay {
   if (up) d.up = up;
   if (token.high) d.high = finite(token.high);
   if (i.wounds) d.wounds = i.wounds;
+  if (i.down || (i.hp !== null && i.hp.max > 0 && i.hp.cur <= 0)) d.down = true;
   if (i.openHp) d.openHp = true;
   if (i.hpShown) d.hpShown = true;
   if (token.path) d.path = copyPath(token.path);

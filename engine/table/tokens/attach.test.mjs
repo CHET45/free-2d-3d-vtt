@@ -215,6 +215,8 @@ function fakeStore({ gm = false } = {}) {
     phaseNow: 'connecting',
     calls: [],
     phase: () => s.phaseNow,
+    turnNow: null,
+    turn: () => s.turnNow,
     settings: () => ({ camLock: false, lockSheets: false }),
     token: (id) => s.tokenMap.get(id),
     tokens: () => [...s.tokenMap.values()],
@@ -605,6 +607,22 @@ test('the selection comes from the store, and the GM page draws a hidden figurin
   store.emit({ topic: 'selection' });
   assert.equal(layer.manager.selected(), 't1');
   assert.equal(app.ctx.scene.getObjectByName('token-t1').visible, true);
+});
+
+test('the order of turns marks the figurine whose turn it is, and nobody when this viewer has none', () => {
+  const { app, store, table } = stage();
+  attachTokens(table);
+  const mark = () => {
+    for (const f of app.frames) f.place?.(W, H);
+    return app.ctx.scene.getObjectByName('token-turn').visible;
+  };
+  store.tokenMap.set('t1', token('t1', 'c', 0, 0));
+  store.turnNow = { round: 1, queue: { at: 't1', list: [{ token: 't1' }] } };
+  store.emit({ topic: 'tokens' });
+  assert.equal(mark(), true);
+  store.turnNow = { round: 1, queue: { at: 't-unseen', list: [] } };
+  store.emit({ topic: 'turn' });
+  assert.equal(mark(), false);
 });
 
 test('a stopped own figurine says why on a press; settings and the phase re-read who may move what', () => {

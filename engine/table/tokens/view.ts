@@ -7,7 +7,7 @@
 //   └─ surface  the turn from +Y onto the normal under the feet (none on a floor)
 //      └─ offset   this frame's body offset (world axes, written in the frame of the surface)
 //         └─ turn     the facing about the normal, or the screen's heading for a card, plus the pose yaw
-//            └─ lean     pose pitch and roll; a card on a floor also leans back with the camera
+//            └─ lean     pose pitch and roll; a card on a floor also leans back with the camera; one that has fallen lies down
 //               └─ body     pose scale
 //                  └─ the visual, which carries the scale of the look and sits on the base
 
@@ -91,6 +91,9 @@ const SPOT_LIFT = 0.02;
 const SPOT_SIZE = 0.8;
 /** Drawn over the scene like the rings, under the distance read-out. */
 const DROP_ORDER = 9;
+/** One that has fallen is this much darker, towards this. */
+const DOWN_SHADE = 0.55;
+const DOWN_COLOR = new THREE.Color('#26292c');
 /** A turn of the surface smaller than this is no turn: the frame of a floor. */
 const FLAT = 1e-9;
 
@@ -253,6 +256,11 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
   /** The pose a question about "where is it drawn" is answered with: this frame's once written, else the one drawn last. */
   const drawn = (): Readonly<PoseValues> => (current.frame === clock.frame ? current : applied);
 
+  /** It lies where it stood. A rig is posed by its states, and stays as they say. */
+  const lies = (): boolean => display.down === true && slot?.kind !== 'rig';
+  /** How high over its floor the top of one that lies is. */
+  const lying = (m: VisualMetrics): number => Math.min(m.height, 2 * m.radius + BASE_HEIGHT);
+
   const anchor = (name: AnchorName, out: THREE.Vector3, withPose = true): THREE.Vector3 => {
     const m = metrics();
     const v = withPose ? drawn() : REST;
@@ -263,6 +271,10 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
     else if (name === 'head') y = m.head;
     else if (name === 'top') y = m.height;
     else if (name === 'hand') [x, y, z] = m.hand;
+    if (lies() && name !== 'feet') {
+      x = z = 0;
+      y = name === 'top' ? lying(m) : lying(m) / 2;
+    }
     x *= v.sx;
     y *= v.sy;
     z *= v.sz;
@@ -318,7 +330,7 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
     get char() { return display.char; },
     get alive() { return alive; },
     get visible() { return alive && shown; },
-    get height() { return metrics().height; },
+    get height() { return lies() ? lying(metrics()) : metrics().height; },
     get radius() { return radius; },
     get kind() { return slot?.kind ?? 'pawn'; },
     facing: () => ry,
@@ -469,10 +481,24 @@ export function createTokenView(first: TokenDisplay, clock: FrameClock, ground?:
       lean.rotation.x = v.pitch - (card && flat ? tilt : 0);
       lean.rotation.z = v.roll;
       body.scale.set(v.sx, v.sy, v.sz);
+      const m = metrics();
+      if (lies()) {
+        // a card falls on its side, facing the screen still; a doll on its back; its middle over its spot
+        if (card) lean.rotation.z -= Math.PI / 2;
+        else lean.rotation.x -= Math.PI / 2;
+        lean.position.y = lying(m) / 2;
+        body.position.y = -m.height * v.sy / 2;
+      } else lean.position.y = body.position.y = 0;
       body.visible = v.opacity >= FAINTEST;
 
       const opacity = (display.hidden ? GHOST_OPACITY : 1) * v.opacity;
-      const amount = tintOf(v, tint);
+      let amount = tintOf(v, tint);
+      if (amount === 0 && lies()) {
+        amount = DOWN_SHADE;
+        tint.r = DOWN_COLOR.r;
+        tint.g = DOWN_COLOR.g;
+        tint.b = DOWN_COLOR.b;
+      }
       const sameTint = amount === told.amount && (amount === 0 || (tint.r === told.r && tint.g === told.g && tint.b === told.b));
       if (slot && (opacity !== told.opacity || !sameTint)) {
         skin.opacity = opacity;

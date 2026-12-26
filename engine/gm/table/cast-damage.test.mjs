@@ -109,6 +109,17 @@ test('one press takes the whole, a half and nothing, through the ordinary edits'
   assert.match(text(o.window()), /уже менялись/);
 });
 
+test('who stood in the area out of the player\'s sight is named and takes nothing till the GM says so', async () => {
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')], { by: 'Аня', gm: { audience: 'all', unseen: [], also: [figure('w2', 'Волк 2')], over: null } }), rolled(roll('d', 4))] });
+  assert.match(text(dom.document.querySelector('.jr')), /в области и невидимые игроку: Волк 2/);
+  click(o.button());
+  assert.match(text(o.window()), /Игрок не видел, но в области: Волк 2/);
+  assert.equal(o.row('Волк 2').querySelectorAll('.sh-seg button')[2].getAttribute('aria-pressed'), 'true');
+  press(o.row('Волк 2'), 1);
+  click(o.window().querySelector('[data-act="dmg"]'));
+  assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 9], ['w2', 10]]);
+});
+
 test('the number of the GM stands over the roll and outlives the window; the same window heals', async () => {
   const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')])] });
   click(o.button());

@@ -1,7 +1,7 @@
 // The round bar of a page, the same on the 3D and the 2D client: «Раунд N» in the top region of the shell (the shell
 // places it beside the top-left block, layout.ts placeTurn) with the GM's buttons, and a short toast when the round
 // changes. While the GM keeps an order of turns, the same place shows it, a player hears that he is next and of his own turn, and the camera
-// goes to whose turn it is where the viewer lets it (menu «⋯»). The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
+// brings whose turn it is into the picture where the viewer lets it (menu «⋯»). The 3D page adds the chips, the speed ring and the hit point numbers over it (turns.ts).
 
 import './turns.css';
 import { t } from '../../shared/i18n.ts';
@@ -53,7 +53,7 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     });
     if (now !== null) o.sound?.();
     // a television holds the whole party in the picture instead (engine/net/tv/follow.ts)
-    if (shell.following(table.role) && !onTv()) table.focusToken(at);
+    if (shell.following(table.role) && !onTv()) table.bringToken(at);
     return now !== null ? t`Ваш ход: ${store.nameOf(now)}` : next !== null ? t`Вы следующий: ${store.nameOf(next)}` : null;
   };
   /** The page last showed that the fight had ended. */

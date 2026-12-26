@@ -340,7 +340,7 @@ export interface Viewer { name: string; chars: ReadonlySet<Id> }
  * Whether the figurine was hidden from this player, as the server judged it (shared/view.ts `tokenHidden`): flagged
  * hidden, or somebody else's under the fog drawn by hand. Unknown: not hidden.
  */
-function hiddenFor(s: ReplayState, t: Pick<ReplayToken, 'hidden' | 'char' | 'p'> | undefined, v: Viewer): boolean {
+export function hiddenFor(s: ReplayState, t: Pick<ReplayToken, 'hidden' | 'char' | 'p'> | undefined, v: Viewer): boolean {
   if (t === undefined) return false;
   if (t.hidden) return true;
   return s.mask !== undefined && closesAt(s.mask, t.p) && !(t.char !== null && v.chars.has(t.char));

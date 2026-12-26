@@ -222,7 +222,7 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
       ${twoStep(t`Заменить выбранными (${n})`, t`Точно заменить? Сейчас в ней ${figures(e.figures.length)}`, () => void replace(e), {
         disabled: off || n === 0, title: n === 0 ? t('Сначала выберите фигурки на сцене') : undefined,
       })}
-      <button class="btn gm-danger" type="button" ?disabled=${off} title=${t('Фигурки на сцене останутся, заготовку можно вернуть')} @click=${() => void drop(e)}>${t('Удалить заготовку')}</button>
+      <button class="btn" type="button" ?disabled=${off} title=${t('Фигурки на сцене останутся, заготовку можно вернуть')} @click=${() => void drop(e)}>${t('Удалить заготовку')}</button>
     </div>`;
   };
 

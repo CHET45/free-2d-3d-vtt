@@ -4,7 +4,7 @@
 // window or a side panel stays there: its lists and scrolls have the arrows.
 
 import type { Input, KeyPress } from './input-core.ts';
-import { uiScale } from './shell/ui-scale.ts';
+import { pageBox, uiScale } from './shell/ui-scale.ts';
 
 /** The screen direction of each arrow: x to the right, y down. */
 export const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
@@ -145,6 +145,25 @@ export const BOTTOM_PANEL_PX = 92;
 export function openStage(at: { x: number; y: number; w: number; h: number }, dock: number): { x: number; y: number; w: number; h: number } {
   const k = uiScale();
   return { x: at.x, y: at.y + TOP_ROW_PX * k, w: Math.max(1, at.w - dock * k), h: Math.max(1, at.h - (TOP_ROW_PX + BOTTOM_PANEL_PX) * k) };
+}
+
+/** The figurine whose turn it is keeps this far from the edges with its name, CSS pixels. */
+export const BRING_ROOM_PX = 56;
+
+/**
+ * The view after whose turn it is: how far it goes (as `StageView.pan` takes it) for a point at (`x`, `y`) of the screen to be
+ * seen in `open`, under a bar of the round that reaches down to `bar`, `room` from its edges. [0, 0] when it is seen already.
+ */
+export function bringShift(x: number, y: number, open: { x: number; y: number; w: number; h: number }, bar: number, room = BRING_ROOM_PX): [number, number] {
+  // a bar over half of the stage and more leaves too little to bring it to: it counts for half
+  const top = Math.min(Math.max(open.y, bar), open.y + open.h / 2);
+  return edgeShift(x, y, { ...open, y: top, h: open.y + open.h - top }, room);
+}
+
+/** Where the bar of the round and the order of turns under it end, CSS pixels of the page. */
+export function barBottom(strip: Element): number {
+  const box = pageBox(strip);
+  return box.width > 0 && box.height > 0 ? box.bottom : 0;
 }
 
 /** A finger carrying a figurine this near an edge of the open stage slides the view, CSS pixels. */

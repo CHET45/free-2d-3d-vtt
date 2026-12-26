@@ -74,6 +74,28 @@ test('a new round that is his turn too is one line, not two', () => {
   assert.deepEqual(b.toasts.filter((x) => /Раунд|ход/.test(x)), ['Раунд 2 · Ваш ход: Юлий']);
 });
 
+test('the camera stays when whose turn it is can be seen, and goes no nearer when it cannot', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  const far = token('x1', 'mahito', { p: [40, 0, 0] });
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mahito', 'Махито')], tokens: [token('t1', 'yuli', { p: [1, 0, 1] }), far] }));
+  const queue = (at) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at, list: [{ token: 't1' }, { token: 'x1' }] } } });
+    dom.flush();
+  };
+  queue('t1');
+  assert.deepEqual(b.app.flights, []);
+  queue('x1');
+  assert.equal(b.app.flights.length, 1);
+  const [x, y] = b.app.flights[0].target;
+  assert.ok(x > 20 && x < 40, `just into the picture: ${x}`);
+  assert.equal(y, 0);
+  b.app.locked = true;
+  queue('t1');
+  queue('x1');
+  assert.equal(b.app.flights.length, 1, 'the GM holds it');
+});
+
 test('one met and out of sight stands there grey under the name the player knows; its turn neither calls him nor leads his camera', () => {
   const b = tableBench();
   attachRound(b.table);
@@ -273,4 +295,35 @@ test('«Закончить бой» asks first, by rounds alone too, and takes o
   b.socket.fire('delta', { chars: [gm('mirra', 'Мирра', { rev: 9 })] });
   dom.flush();
   assert.equal(button(), null);
+});
+
+test('a strip wider than its room tells of more at its ends, and brings whose turn it is to its middle once, not after every paint', async () => {
+  const { createTurnMiddle, moreOf } = await import('./turn-scroll.ts');
+  assert.deepEqual(moreOf({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }), { back: false, on: false });
+  assert.deepEqual(moreOf({ scrollLeft: 0, clientWidth: 300, scrollWidth: 800 }), { back: false, on: true });
+  assert.deepEqual(moreOf({ scrollLeft: 200, clientWidth: 300, scrollWidth: 800 }), { back: true, on: true });
+  assert.deepEqual(moreOf({ scrollLeft: 499.5, clientWidth: 300, scrollWidth: 800 }), { back: true, on: false });
+
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mirra', 'Мирра')], tokens: [token('t1', 'yuli'), token('m1', 'mirra')] }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: 'm1', list: [{ token: 't1' }, { token: 'm1' }] } } });
+  dom.flush();
+  const list = b.hud.querySelector('.turn-list');
+  const box = list.parentElement;
+  Object.assign(list, { clientWidth: 300, scrollWidth: 800, scrollLeft: 0 });
+  faces(b).forEach((f, i) => Object.defineProperties(f, { offsetLeft: { value: i * 500 }, offsetWidth: { value: 40 } }));
+  const middle = createTurnMiddle();
+  middle(b.hud);
+  assert.equal(list.scrollLeft, 370);
+  assert.ok(box.classList.contains('more-back') && box.classList.contains('more-on'));
+  list.scrollLeft = 0;
+  middle(b.hud);
+  assert.equal(list.scrollLeft, 0, 'the hand looks at the others meanwhile');
+  assert.ok(!box.classList.contains('more-back'));
+  list.clientWidth = 200;
+  middle(b.hud);
+  assert.equal(list.scrollLeft, 420, 'a panel took of its room');
+  click(box.querySelector('.turn-more.on'));
+  assert.equal(list.scrollLeft, 570);
 });

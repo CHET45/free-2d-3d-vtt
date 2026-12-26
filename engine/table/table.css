@@ -214,6 +214,7 @@
 .pill .icon-btn { display: inline-grid; place-items: center; flex: none; padding: 0; }
 /* the number opens the damage and healing (hp-pop.ts) */
 .pill-hp { min-height: 40px; padding: 0 6px; }
+.pill-death { min-width: 40px; min-height: 40px; padding: 0 8px; }
 .pill-hp .tm { color: #bcd3ff; }
 /* the party behind its button on the pill (party-list.ts) */
 .party-list { display: flex; flex-direction: column; }

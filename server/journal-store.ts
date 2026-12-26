@@ -77,6 +77,7 @@ const rollEvent: Read<RollEvent> = payload<RollEvent>(16_000, {
   id: { read: lineId }, t0: { read: moment }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
   label: { read: said(LIMITS.rollLabel * 4) }, said: { read: anyRollSaid, optional: true }, vis: { read: oneOf('all', 'gm', 'me') },
   char: { read: nullable(payload<{ id: string; name: string }>(1_000, { id: { read: lineId }, name: { read: said(400) } })) },
+  figure: { read: payload<{ token: string; name: string }>(1_000, { token: { read: lineId }, name: { read: said(400) } }), optional: true },
   parts: { read: listOf(jsonObject(4_000), { max: LIMITS.rollTerms * 4 }) }, total: { read: int([-1e9, 1e9]) },
 });
 
@@ -90,6 +91,7 @@ const head = { id: { read: lineId }, at: { read: moment } };
 const ROLL: Shape<Extract<JournalRecord, { kind: 'roll' }>> = {
   kind: { read: exactly('roll') }, n: { read: place }, roller: { read: actor },
   knew: { read: listOf(text(64, { min: 1 }), { max: LIMITS.boundNames }), optional: true },
+  saw: { read: listOf(text(64, { min: 1 }), { max: LIMITS.boundNames }), optional: true },
   entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('roll') }, roll: { read: rollEvent } }, 'file') },
 };
 const CAST: Shape<Extract<JournalRecord, { kind: 'cast' }>> = {
@@ -145,16 +147,16 @@ export function parseJournalFile(raw: unknown): Result<JournalFile> {
 /**
  * The journal as another table may have it (campaign-restore.ts): a line private to a name stays only when `guarded`
  * says that table knows whose the name is; of a cast in the fog only the caster's own version goes, and of a roll the names of
- * those who read its character's. `left`: how many.
+ * those who read its character's or its figurine's. `left`: how many.
  */
 export function withoutPrivate(f: JournalFile, guarded: (key: string) => boolean): { file: JournalFile; left: number } {
   let left = 0;
-  /** A roll shown to all is private to nobody: who read the name of its character goes, not the line. */
+  /** A roll shown to all is private to nobody: who read the names in it goes, not the line. */
   const known = (l: JournalRecord): JournalRecord => {
-    if (l.kind !== 'roll' || l.knew === undefined) return l;
-    const { knew, ...rest } = l;
-    const kept = knew.filter(guarded);
-    return kept.length > 0 ? { ...rest, knew: kept } : rest;
+    if (l.kind !== 'roll') return l;
+    const { knew = [], saw = [], ...rest } = l;
+    const kept = { knew: knew.filter(guarded), saw: saw.filter(guarded) };
+    return { ...rest, ...(kept.knew.length > 0 ? { knew: kept.knew } : {}), ...(kept.saw.length > 0 ? { saw: kept.saw } : {}) };
   };
   const lines = f.lines.map(known).flatMap((l): JournalRecord[] => {
     if (privateTo(l).every(guarded)) return [l];

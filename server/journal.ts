@@ -27,7 +27,11 @@ import type { TableSocket } from './session.ts';
  * Who looks: the actor behind the screen, whether this screen shows the service lines, and which characters it may
  * know (shared/view.ts `knowsChar`), asked when the line is sent.
  */
-export interface Viewer { actor: Actor; service: boolean; knows(char: Id): boolean }
+export interface Viewer {
+  actor: Actor; service: boolean; knows(char: Id): boolean;
+  /** The name a figurine goes by for this viewer now; null when he does not get it. */
+  figure?(token: Id): string | null;
+}
 
 type Line<K extends JournalEntry['kind']> = Extract<JournalEntry, { kind: K }>;
 
@@ -37,7 +41,8 @@ type Line<K extends JournalEntry['kind']> = Extract<JournalEntry, { kind: K }>;
  */
 export type JournalRecord =
   /** `knew`: the keys of the players whom the roll named its character as it fell: they read the name also when they see it no more. */
-  | { kind: 'roll'; n: number; entry: Line<'roll'>; roller: Actor; knew?: string[] }
+  /** `saw`: the same of those who read it with the name of its figurine. */
+  | { kind: 'roll'; n: number; entry: Line<'roll'>; roller: Actor; knew?: string[]; saw?: string[] }
   /**
    * The two versions castResolve made, decided at cast time. The fog will judge a cast by its caster and its area against each
    * viewer's characters: it has to add the caster's point and the area here, and to decide whether a later history keeps
@@ -66,7 +71,7 @@ export const pictureFor = (a: Actor, to: string[] | null): boolean =>
  * - A roll: «всем» everyone; «ГМ» the GM's screens; else the roller himself: a player is every screen of that name, the
  *   GM every GM screen. A socket is no identity: a page that reconnects comes back as a new one and must still find
  *   its roll. Its character is named only to a viewer who may know it (`knows`) or was told it as the roll fell (`knew`),
- *   else left out.
+ *   else left out. So is its figurine (`saw`), and what he reads on it now must be what it was called then.
  * - A cast: the version that viewer's socket was sent (`castFor`); a cast whose caster players do not see has no players'
  *   version, one that touches the GM's fog drawn by hand goes to the owners of its figurines alone (`own`).
  * - A round: everyone.
@@ -88,9 +93,12 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
         || (roller.role === 'player' ? a.role === 'player' && a.key === roller.key : roller.role === 'gm' && a.role === 'gm');
       if (!reaches) return null;
       // the character a roll is for is named only to whom the table gives that character: a hidden NPC stays unnamed
-      const char = r.entry.roll.char;
-      if (char === null || a.role === 'gm' || (a.role === 'player' && r.knew?.includes(a.key)) || v.knows(char.id)) return r.entry;
-      return { ...r.entry, roll: { ...r.entry.roll, char: null } };
+      const { figure, ...plain } = r.entry.roll;
+      const { char } = plain;
+      if (char === null || a.role === 'gm') return r.entry;
+      if (!(a.role === 'player' && r.knew?.includes(a.key)) && !v.knows(char.id)) return { ...r.entry, roll: { ...plain, char: null } };
+      if (figure === undefined || (a.role === 'player' && r.saw?.includes(a.key)) || v.figure?.(figure.token) === figure.name) return r.entry;
+      return { ...r.entry, roll: plain };
     }
     case 'cast':
       return castFor(r, a);
@@ -120,7 +128,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
 /** The keys of the names a line is private to: whoever takes such a name reads it (name-binds.ts guards them). */
 export function privateTo(r: JournalRecord): string[] {
   switch (r.kind) {
-    case 'roll': return [...(r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : []), ...(r.knew ?? [])];
+    case 'roll': return [...(r.entry.roll.vis !== 'all' && r.roller.role === 'player' ? [r.roller.key] : []), ...(r.knew ?? []), ...(r.saw ?? [])];
     case 'cast': return Object.keys(r.own ?? {});
     case 'say': return r.entry.to === 'all' ? [] : [...(r.sender.role === 'player' ? [r.sender.key] : []), ...(r.entry.names ?? []).map(nameKey)];
     case 'picture': return (r.entry.to ?? []).map(nameKey);
@@ -153,6 +161,7 @@ export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: Jou
   gm.gm = { audience: ev.gm?.audience ?? 'all', unseen: rest.filter((t) => !shown.has(t.token)).map((t) => figure(t.token)), over: ev.gm?.over ?? null };
   if (missed) gm.gm.missed = true;
   if (c.alone) gm.gm.alone = true;
+  if (c.also) gm.gm.also = c.also.map(figure);
   if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
   const own: Record<string, JournalCast> = {};
   for (const [key, ev] of Object.entries(c.own)) own[key] = lineOf(ev);
@@ -281,6 +290,8 @@ export function createJournal(o: {
   cap?: number;
   /** Whether an actor may know a character (shared/view.ts `knowsChar`); without it nobody but the GM does. */
   knows?(a: Actor, char: Id): boolean;
+  /** The name a figurine goes by for an actor now; null when he does not get it. */
+  figure?(a: Actor, token: Id): string | null;
   /** Where the pictures shown are kept between the runs (shown.ts); without it they last as long as the server. */
   shown?: Pick<Shown, 'lines' | 'keep'>;
   /** Where the other lines are kept between the runs (journal-store.ts): what the last run left, and every change after. */
@@ -341,6 +352,7 @@ export function createJournal(o: {
 
   const viewer = (s: TableSocket): Viewer => ({
     actor: s.data.actor, service: serviceOn.has(s), knows: (char) => o.knows?.(s.data.actor, char) ?? false,
+    figure: (token) => o.figure?.(s.data.actor, token) ?? null,
   });
 
   /** A socket that throws is told to the console once per run; the others still get the line. */
@@ -363,11 +375,11 @@ export function createJournal(o: {
     }
   };
 
-  /** The players at the table who read a new roll with the name of its character go on reading it so. */
-  function readers(r: Extract<JournalRecord, { kind: 'roll' }>): string[] {
+  /** The players at the table who read a new roll with the name of its character, or of its figurine, go on reading it so. */
+  function readers(r: Extract<JournalRecord, { kind: 'roll' }>, what: 'char' | 'figure'): string[] {
     const keys = [...o.sockets()].map(viewer).flatMap((v) => {
       const line = v.actor.role === 'player' ? journalView(r, v) : null;
-      return line?.kind === 'roll' && line.roll.char !== null && v.actor.role === 'player' ? [v.actor.key] : [];
+      return line?.kind === 'roll' && line.roll[what] != null && v.actor.role === 'player' ? [v.actor.key] : [];
     });
     return [...new Set(keys)].slice(0, LIMITS.boundNames);
   }
@@ -380,8 +392,10 @@ export function createJournal(o: {
     if (r.kind === 'picture') keepPictures();
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
     if (r.kind === 'roll' && r.entry.roll.char !== null) {
-      const knew = readers(r);
+      const knew = readers(r, 'char');
+      const saw = r.entry.roll.figure ? readers(r, 'figure') : [];
       if (knew.length) r.knew = knew;
+      if (saw.length) r.saw = saw;
     }
     keep();
     if (r.kind === 'roll') return;
@@ -456,9 +470,12 @@ export function createJournal(o: {
       const moved: JournalRecord[] = [];
       let learnt = false;
       for (const r of main) {
-        if (r.kind !== 'roll' || !r.knew?.includes(fromKey)) continue;
-        r.knew = [...new Set(r.knew.map((k) => (k === fromKey ? toKey : k)))];
-        learnt = true;
+        if (r.kind !== 'roll') continue;
+        for (const who of ['knew', 'saw'] as const) {
+          if (!r[who]?.includes(fromKey)) continue;
+          r[who] = [...new Set(r[who].map((k) => (k === fromKey ? toKey : k)))];
+          learnt = true;
+        }
       }
       for (const ring of [direct, pairs]) for (const [i, r] of ring.entries()) {
         if (r.kind === 'say' && r.sender.role === 'player' && r.sender.key === fromKey) {

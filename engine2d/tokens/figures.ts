@@ -22,7 +22,7 @@ const GLIDE_RATE = 14;
 const samePlate = (a: PlateData | null, b: PlateData): boolean =>
   a !== null && a.name === b.name && a.subtitle === b.subtitle && a.color === b.color && a.portrait === b.portrait &&
   a.hidden === b.hidden && a.problem === b.problem &&
-  a.wounds === b.wounds && a.openHp === b.openHp && a.hpShown === b.hpShown &&
+  a.wounds === b.wounds && a.down === b.down && a.openHp === b.openHp && a.hpShown === b.hpShown &&
   (a.hp === b.hp || (a.hp !== null && b.hp !== null && a.hp.cur === b.hp.cur && a.hp.max === b.hp.max && a.hp.temp === b.hp.temp));
 
 export interface Figures {
@@ -55,6 +55,7 @@ export function createFigures(table: Table<App2d>, state: LayerState, plates: Pl
       card: card && { kind: card.kind, name: card.name, subtitle: card.subtitle, portrait: card.portrait, look: card.look },
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       wounds: token.wounds,
+      down: token.down,
       openHp: token.hp !== undefined,
       hpShown: store.hpShown(id),
       mine,
@@ -74,6 +75,7 @@ export function createFigures(table: Table<App2d>, state: LayerState, plates: Pl
     hidden: d.hidden,
     problem: null,
     wounds: d.wounds,
+    down: d.down,
     openHp: d.openHp,
     hpShown: d.hpShown,
   });

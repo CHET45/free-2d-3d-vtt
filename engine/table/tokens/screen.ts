@@ -11,6 +11,14 @@ export function screenOf(p: THREE.Vector3, rect: DOMRect, camera: THREE.Camera):
   return [rect.left + (at.x * 0.5 + 0.5) * rect.width, rect.top + (-at.y * 0.5 + 0.5) * rect.height];
 }
 
+/** How far the camera goes level with the floor of `p` for it to be seen at (`x`, `y`); null when no floor is seen there. */
+export function wayTo(p: THREE.Vector3, x: number, y: number, rect: DOMRect, camera: THREE.Camera): THREE.Vector3 | null {
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2), camera);
+  const under = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.y), new THREE.Vector3());
+  return under && p.clone().sub(under);
+}
+
 /** The way the camera looks along the floor, a unit [x, z]. */
 export function cameraAhead(camera: THREE.Camera): [number, number] {
   camera.getWorldDirection(way);

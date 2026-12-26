@@ -37,6 +37,7 @@ import {
   wealthRule, whenWord, type SectionCtx,
 } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
+import { isPhone } from '../../shell/phone.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** What «Персонаж» needs of the sheet beyond the context: the name field to focus, the counter field, the actions. */
@@ -234,8 +235,10 @@ function techniques(ctx: SectionCtx): Tpl {
     () => html`${a.description ? html`<div class="sheet-text">${a.description}</div>` : nothing}
       <div class="ln">${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
   };
+  // a phone has neither cells nor an aim (ability-control.ts `barred`): said where they are looked for, or he looks on
+  const phone = !gm && list.length > 0 && table.phoneCasts !== true && isPhone();
   return html`${head}
-    <div class="sheet-techs">${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
+    <div class="sheet-techs">${phone ? html`<p class="hint">${t('Способности применяют с компьютера или планшета')}</p>` : nothing}${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
     ${gm ? nothing : html`<p class="hint">${t('Техники назначает ведущий.')}</p>`}
     ${ctx.edit ? table.slots.sheetExtra?.('main', ctx.t, ctx.char) ?? nothing : nothing}</div>`;
 }
@@ -388,7 +391,7 @@ function sectionRowView(ctx: SectionCtx, r: SectionRow): Tpl {
     case 'roll': {
       const formula = damageFormula(r.formula);
       if (!formula) return html`<div class="ln">${label}<span>${r.formula}</span></div>`;
-      const h = rolling(table, { kind: 'formula', formula, label: r.label || formula, from: { kind: 'free', ref: '' }, char: ctx.char.id });
+      const h = rolling(table, { kind: 'formula', formula, label: r.label || formula, from: { kind: 'free', ref: '' }, char: ctx.char.id, ...(ctx.t.token === null ? {} : { token: ctx.t.token }) });
       return html`<div class="ln">${label}<span class="fld" role="button" tabindex="0" title=${t`Бросить ${formula}`} @click=${h.click} @mousedown=${h.down} @keydown=${h.key}>${r.formula}</span></div>`;
     }
     case 'list': return html`<div class="ln">${label}${r.items.map((x) => html`<span class="sh-chip">${x}</span>`)}</div>`;

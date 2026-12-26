@@ -32,6 +32,7 @@ function context(name: string, log: string[], canvas: unknown = { width: 800, he
       : (...a: Array<{ name?: string }>) => {
         if (key === 'clearRect') log.push(`${name} cleared`);
         if (['fill', 'stroke', 'fillRect'].includes(key as string) && props.globalCompositeOperation === 'destination-out') log.push(`${name} wiped`);
+        if (key === 'fillRect' && name === 'layer') log.push('layer filled');
         if (key === 'drawImage') log.push(`${a[0].name} on ${name}`);
       }),
     set: (_t, key, v) => (props[key as string] = v, true),
@@ -71,15 +72,18 @@ test('a player\'s page is solid and names no place until the table\'s first snap
   }
 });
 
-test('the fog drawn by hand and the light in it wipe nothing out of what the walls hide on the same layer', (t) => {
+/** A player's page of a map with walls and a fog drawn by hand; `gone`: every canvas kept aside is lost, a new one too. */
+function fogged(t: { after(fn: () => void): void }) {
   const log: string[] = [];
+  let gone = false;
   let made = 0;
   const real = globalThis.document;
   t.after(() => (globalThis.document = real));
   globalThis.document = {
     createElement: () => {
-      const canvas: Record<string, unknown> = { width: 0, height: 0, name: ['scratch', 'cache'][made++] };
-      const g = context(canvas.name as string, log, canvas);
+      const canvas: Record<string, unknown> = { width: 0, height: 0, name: ['scratch', 'cache'][made++] ?? 'spare' };
+      const g = context(canvas.name as string, log, canvas) as Record<string, unknown>;
+      g.isContextLost = () => gone;
       return Object.assign(canvas, { getContext: () => g });
     },
   } as unknown as Document;
@@ -93,11 +97,27 @@ test('the fog drawn by hand and the light in it wipe nothing out of what the wal
   const sight = { walled: () => true, unknown: () => false, dark: () => false, onChange: () => () => {} };
   attachFog2d(table as never, { ...layer(), onDraw: () => () => {}, hidePlates() {} } as never, { sight: sight as never, resync() {} });
   for (const fn of snapshot) fn({ mask: { rev: 1, base: 'open', actions: [{ kind: 'stroke', mode: 'open', r: 1, points: [[2, 2], [4, 4]] }, { kind: 'stroke', mode: 'close', r: 1, points: [[6, 2]] }] } });
-  // zoomed in the strokes are drawn as shapes, far out from the picture kept of them
-  for (const scale of [200, 10]) {
+  const look = (scale: number): string[] => {
     log.length = 0;
     draw(context('layer', log), { view: { x: 2, z: 3, scale }, screen: { w: 800, h: 600 }, dpr: 1, pad: 0, edge: 0, toScreen: (x: number, z: number) => [x * scale, z * scale] });
+    return log;
+  };
+  return { look, lose: () => { gone = true; } };
+}
+
+test('the fog drawn by hand and the light in it wipe nothing out of what the walls hide on the same layer', (t) => {
+  const { look } = fogged(t);
+  // zoomed in the strokes are drawn as shapes, far out from the picture kept of them
+  for (const scale of [200, 10]) {
+    const log = look(scale);
     assert.ok(log.includes('scratch wiped') && log.includes('scratch on layer'), `${scale}: ${log}`);
     assert.deepEqual(log.filter((l) => /^layer (cleared|wiped)/.test(l)), [], String(scale));
   }
+});
+
+test('with every canvas kept aside gone the map is dark, not bare', (t) => {
+  const p = fogged(t);
+  assert.ok(p.look(10).includes('cache on scratch'));
+  p.lose();
+  assert.deepEqual(p.look(10), ['layer filled']);
 });

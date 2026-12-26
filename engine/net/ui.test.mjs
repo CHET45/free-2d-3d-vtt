@@ -141,3 +141,21 @@ test('what is wrong with the link stands first among the notices, and a press on
   notices.link(null);
   assert.equal(row.hidden, true);
 });
+
+test('the windows before the table offer the page in the other language: the menu «⋯» with the choice lies behind them', () => {
+  const was = globalThis.location;
+  let reloads = 0;
+  globalThis.location = { href: 'http://table.test/?debug', search: '?debug', reload() { reloads++; }, replace() {} };
+  try {
+    void askName();
+    showKeyNeeded();
+    const links = document.querySelectorAll('.net-join .lang-link');
+    assert.deepEqual(links.map((b) => [text(b), b.getAttribute('lang'), b.type]), [['English', 'en', 'button'], ['English', 'en', 'button']]);
+    links[0].dispatchEvent(new Event('click'));
+    assert.equal(localStorage.getItem('dnd3d:lang'), 'en');
+    assert.equal(reloads, 1);
+  } finally {
+    localStorage.removeItem('dnd3d:lang');
+    globalThis.location = was;
+  }
+});

@@ -373,7 +373,7 @@ test('a section of one\'s own shows its rows of every kind, a roll row rolls its
   assert.deepEqual(shown, ['Девиз Вперёд', 'Монеты 12', 'Лимит − 1 / 5 +', 'Удача 1d6+1', 'Языки японский английский']);
   click(byText(main, '.fld', '1d6+1'), { shiftKey: true });
   await settle();
-  assert.deepEqual(b.socket.requests('roll'), [{ formula: '1d6+1', label: 'Удача', vis: 'all', from: { kind: 'free', ref: '' }, char: 'yuli' }]);
+  assert.deepEqual(b.socket.requests('roll'), [{ formula: '1d6+1', label: 'Удача', vis: 'all', from: { kind: 'free', ref: '' }, char: 'yuli', token: 't-yuli' }]);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   edit(b);
   const kind = section(b, 'main').querySelector('select.sheet-row-kind');

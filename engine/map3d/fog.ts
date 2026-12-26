@@ -8,6 +8,7 @@ import { maskActive } from '../../shared/mask.ts';
 import { FOG_COLOR } from '../fog/color.ts';
 import { keepMask, type MapMask } from '../fog/mask.ts';
 import { cacheScale, paintMask } from '../fog/paint.ts';
+import { aside, isWhole, onAsideLost } from '../shell/canvas-loss.ts';
 import type { MapSight } from '../fog/view.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { looksThrough } from '../table/state/can.ts';
@@ -30,7 +31,7 @@ export interface RaisedFog extends Pick<MapMask, 'closed'> {
 }
 
 function canvasOf(w: number, h: number): CanvasRenderingContext2D | null {
-  const c = document.createElement('canvas');
+  const c = aside(document.createElement('canvas'));
   c.width = w;
   c.height = h;
   return c.getContext('2d');
@@ -60,6 +61,14 @@ function textureOf(g: CanvasRenderingContext2D | null): THREE.CanvasTexture {
   return texture;
 }
 
+/** Sends a picture put together to the video card. One the browser took meanwhile is no darkness: what lies there stays. */
+function lay(texture: THREE.CanvasTexture, g: CanvasRenderingContext2D): boolean {
+  if (!isWhole(g)) return false;
+  texture.image = g.canvas;
+  texture.needsUpdate = true;
+  return true;
+}
+
 /** The floor of a map the fog lies over. */
 export interface FogFloor {
   id: string;
@@ -77,7 +86,8 @@ export function attachFloorFog(table: Table3D, sight: MapSight, size: { w: numbe
   const { w, h } = size;
   const gm = table.role === 'gm';
   const px = cacheScale(w, h, ctx.device.weak ? 1024 : 2048, 40);
-  const g = gm ? null : canvasOf(Math.ceil(w * px), Math.ceil(h * px));
+  const [cols, rows] = [Math.ceil(w * px), Math.ceil(h * px)];
+  let g = gm ? null : canvasOf(cols, rows);
   const texture = textureOf(g);
   const listeners = new Set<() => void>();
   let stale = !gm;
@@ -97,17 +107,20 @@ export function attachFloorFog(table: Table3D, sight: MapSight, size: { w: numbe
         // a hidden floor waits; until its picture is there it is dark by itself
         if (!stale || !g || !on.parent.visible) return false;
         stale = false;
+        if (!isWhole(g)) g = canvasOf(cols, rows) ?? g;
         g.setTransform(1, 0, 0, 1, 0, 0);
-        g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+        g.clearRect(0, 0, cols, rows);
         sight.paint(g, px, undefined, on.id);
-        texture.needsUpdate = true;
-        return true;
+        return lay(texture, g);
       },
       shadows: false,
     }), sight.onChange(() => {
       stale = true;
       ctx.redraw();
       for (const fn of [...listeners]) fn();
+    }), onAsideLost(() => {
+      stale = true;
+      ctx.redraw();
     }));
   }
   return {
@@ -137,9 +150,9 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
   const { w, h } = size;
   const px = cacheScale(w, h, ctx.device.weak ? 1024 : 2048, 40);
   const [cols, rows] = [Math.ceil(w * px), Math.ceil(h * px)];
-  const g = canvasOf(cols, rows);
+  let g = canvasOf(cols, rows);
   /** The fog drawn by hand alone: opening it must not wipe out what the walls hide. */
-  const drawn = canvasOf(cols, rows);
+  let drawn = canvasOf(cols, rows);
   const listeners = new Set<() => void>();
   /** Before the first snapshot nobody knows what is hidden: a player sees nothing. */
   let known = false;
@@ -163,6 +176,8 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
   const litKey = (list: ReturnType<typeof own>): string => list.map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`).join(' ');
 
   function paint(): void {
+    if (!isWhole(g)) g = canvasOf(cols, rows);
+    if (!isWhole(drawn)) drawn = canvasOf(cols, rows);
     if (!g || !drawn) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-over';
@@ -211,12 +226,12 @@ export function attachRaisedFog(table: Table3D, sight: MapSight, size: { w: numb
       if (!stale) return false;
       stale = false;
       paint();
-      texture.needsUpdate = true;
-      return true;
+      return g !== null && isWhole(drawn) && lay(texture, g);
     },
     shadows: false,
   });
   sight.onChange(change);
+  onAsideLost(change);
   store.on(['tokens', 'moves', 'chars'], () => {
     if (!gm && known && maskActive(mask.mirror.mask()) && litKey(own()) !== lit) change();
   });

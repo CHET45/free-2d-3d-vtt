@@ -8,7 +8,7 @@ import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
 import { clamp, moveLabel, type Over, platePlace } from './geom.ts';
-import { paintDisc, paintHeight, paintRing, paintShadow, rimOf } from './paint.ts';
+import { paintDisc, paintHeight, paintRing, paintShadow, paintTurn, rimOf } from './paint.ts';
 import { createPortraits } from './portraits.ts';
 import { partPlates, type Standing } from './sides.ts';
 import { BARE_COLOR, type Drag, type Entry, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
@@ -62,8 +62,8 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     const turn = pose?.turn ?? 0;
     const letter = (e.d.monogram || e.d.name).slice(0, 1).toUpperCase();
     const look = {
-      key: `${img ? e.picture : `:${letter}`}|${color}|${e.d.hidden ? 1 : 0}|${e.r}`,
-      paint: (c: CanvasRenderingContext2D, r: number) => paintDisc(c, r, { img, letter, color, hidden: e.d.hidden, turn }),
+      key: `${img ? e.picture : `:${letter}`}|${color}|${e.d.hidden ? 1 : 0}${e.d.down ? 'x' : ''}|${e.r}`,
+      paint: (c: CanvasRenderingContext2D, r: number) => paintDisc(c, r, { img, letter, color, hidden: e.d.hidden, turn, down: e.d.down === true }),
     };
     if (turn === 0) discs.draw(g, look, sx, sy, rp, f.dpr, f.moving || (pose?.scale ?? 1) !== 1);
     else {
@@ -95,6 +95,16 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     else if (e.d.id === state.hovered) paintRing(g, sx, sy, rp + rim + 1.5, 1.5, 'rgba(255,255,255,0.8)');
     g.globalAlpha = 1;
   };
+
+  /** The mark of whose turn it is, under all the discs: a neighbour is never covered. Of one that is not to be seen here it says nothing. */
+  const drawTurn = (g: CanvasRenderingContext2D, f: DrawFrame, e: Entry | undefined): void => {
+    if (!e || !facing(e)) return;
+    const pose = state.poses.get(e.d.id);
+    const [x, z] = placeOf(state, e);
+    const [sx, sy] = f.toScreen(x + (pose?.dx ?? 0), z + (pose?.dz ?? 0));
+    paintTurn(g, sx, sy, Math.max(3, e.r * f.view.scale * (pose?.scale ?? 1)));
+  };
+  const turnOf = (): Entry | undefined => entries.get(store.turn()?.queue?.at ?? '');
 
   /** The spot the one in hand would stand on, under the figurines. */
   const drawLanding = (g: CanvasRenderingContext2D, f: DrawFrame, at: readonly [number, number], r: number): void => {
@@ -201,6 +211,8 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   const offDraw = ctx.addDraw('tokens', (g, f) => {
     const held = state.drag && entries.get(state.drag.id);
     if (state.drag && held) drawLanding(g, f, state.drag.to, held.r);
+    const goes = turnOf();
+    if (goes !== held) drawTurn(g, f, goes);
     for (const e of inOrder(state, store.selection())) {
       if (e === held) drawDisc(g, f, e, e.x, e.z, 0.35, state.poses.get(e.d.id));
       else drawDisc(g, f, e, e.x + e.ox, e.z + e.oz, 1, state.poses.get(e.d.id));
@@ -226,6 +238,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
       const [sx, sy] = f.toScreen(state.drag.hand[0], state.drag.hand[1]);
       const r = held.r * f.view.scale;
       paintShadow(g, sx, sy + r * 0.2, r, 1.5, held.d.hidden ? 0.2 : 0.4);
+      if (held === turnOf()) drawTurn(g, f, held);
       drawDisc(g, f, held, state.drag.hand[0], state.drag.hand[1], 0.92);
       if (toldOf !== state.drag.hand) for (const fn of drawn) fn(f);
       toldOf = state.drag.hand;

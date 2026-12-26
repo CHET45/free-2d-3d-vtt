@@ -30,6 +30,13 @@ test('a height is told only of one that stands high', () => {
   for (const none of [undefined, 0]) assert.equal('high' in at(none), false);
 });
 
+test('it is down at no hit points, by the numbers or by the server\'s word alone; not one without hit points at all', () => {
+  const down = (over) => toDisplay(input(over)).down;
+  assert.equal(down({ hp: { cur: 0, max: 31, temp: 5 } }), true);
+  assert.equal(down({ hp: null, wounds: 'low', down: true }), true);
+  for (const hp of [{ cur: 1, max: 31, temp: 0 }, { cur: 0, max: 0, temp: 0 }, null]) assert.equal(down({ hp }), undefined);
+});
+
 test('a figurine with its card: everything the scene needs, nothing else', () => {
   assert.deepEqual(toDisplay(input()), {
     id: 'tok-1',

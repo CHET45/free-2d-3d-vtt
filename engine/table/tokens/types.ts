@@ -49,6 +49,8 @@ export interface TokenDisplay {
   hp: { cur: number; max: number; temp: number } | null;
   /** How wounded it is, for a viewer the server tells the step alone (TokenView.wounds). */
   wounds?: Wounds;
+  /** No hit point is left, as far as this viewer is told: it is drawn lying and dim. */
+  down?: true;
   /** The GM opened its hit points to the players: the plate shows the numbers without a hover. */
   openHp?: true;
   /** On the GM's screen: the players see these numbers; a small mark on the plate says so. */
@@ -217,6 +219,8 @@ export interface TokenManager extends TokenActors {
   remove(id: Id): void;
   /** The selection lives in the store; this mirrors it. */
   setSelected(id: Id | null): void;
+  /** Whose turn it is in the order of turns this viewer was sent. */
+  setTurn(id: Id | null): void;
   selected(): Id | null;
   /** The input layer of the figurines, registered with order 100. */
   readonly layer: InputHandler;

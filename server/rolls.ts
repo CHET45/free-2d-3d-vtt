@@ -74,6 +74,8 @@ export function createRolls(o: {
   char?(id: Id): Character | undefined;
   /** Whether an actor may know a character (shared/view.ts `knowsChar`): the roll names it only to those. */
   knows?(a: Actor, char: Id): boolean;
+  /** A figurine as an actor gets it: its character and the name it goes by; null when he does not get it. */
+  figure?(a: Actor, token: Id): { char: Id; name: string } | null;
   log?(line: string): void;
 }): Rolls {
   const timers = o.timers ?? REAL_TIMERS;
@@ -104,7 +106,7 @@ export function createRolls(o: {
     const line = rollRecord(r.event, originOf(r), o.clock());
     for (const socket of o.sockets()) {
       const actor = socket.data.actor;
-      const seen = journalView(line, { actor, service: false, knows: (char) => o.knows?.(actor, char) ?? false });
+      const seen = journalView(line, { actor, service: false, knows: (char) => o.knows?.(actor, char) ?? false, figure: (token) => o.figure?.(actor, token)?.name ?? null });
       // each screen gets the roll as its journal line has it: a character it may not know is left out
       if (seen?.kind === 'roll') socket.emit('roll', seen.roll);
     }
@@ -125,6 +127,7 @@ export function createRolls(o: {
       const actor = s.data.actor;
       if (actor.role === 'spectator') return refuse({ ok: false, code: 'forbidden' });
       let char: RollEvent['char'] = null;
+      let figure: RollEvent['figure'];
       let privateRoll = false;
       if (req.char !== undefined) {
         const c = o.char?.(req.char);
@@ -133,6 +136,9 @@ export function createRolls(o: {
         if (actor.role !== 'gm' && !owns(actor, c)) return refuse({ ok: false, code: o.knows?.(actor, c.id) === false ? 'not-found' : 'forbidden' });
         char = { id: c.id, name: c.name };
         privateRoll = c.privateRolls === true;
+        // one that is gone, another's or out of the roller's sight takes nothing from the roll: it goes by the character
+        const f = req.token === undefined ? null : o.figure?.(actor, req.token) ?? null;
+        if (f !== null && f.char === c.id && f.name !== c.name) figure = { token: req.token!, name: f.name };
       }
       const result = rollFormula(parsed.formula, draw);
       const t0 = o.clock();
@@ -148,6 +154,7 @@ export function createRolls(o: {
         vis: privateRoll ? 'gm' : req.vis,
         from: req.from ? { kind: req.from.kind, ref: req.from.ref } : null,
         char,
+        ...(figure ? { figure } : {}),
         parts: result.parts,
         total: result.total,
       };

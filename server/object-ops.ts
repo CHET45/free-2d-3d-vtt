@@ -740,7 +740,7 @@ export function objectSet(w: World, a: Actor, op: ObjectOp, env: OpEnv): OpResul
  * The Intelligence check of a quick making, rolled by the caller once every check of the request has passed (the
  * server's rolls, so the journal shows it as the caster's roll): the total and the d20's face; null when it could not roll.
  */
-export type ConstructCheck = (o: { char: Character; item: LibraryItem; dc: number }) => { total: number; natural: number } | null;
+export type ConstructCheck = (o: { char: Character; caster: Id; item: LibraryItem; dc: number }) => { total: number; natural: number } | null;
 
 /** The lists of the library whose items a sheet's owner may name for a stored item: «Созидание», and those its abilities make of. */
 function readableLists(w: World, c: Character): string[] {
@@ -831,7 +831,7 @@ export function makeThing(w: World, a: Actor, req: MakeReq, items: readonly Libr
   }
   let notice: string | null = null;
   if (does.check === true && model.dc !== undefined && req.noCheck !== true && check !== undefined) {
-    const r = check({ char: c, item: model, dc: model.dc });
+    const r = check({ char: c, caster: t.id, item: model, dc: model.dc });
     if (r !== null) notice = checkLine(model.name, checkOutcome(model.dc, r.total, r.natural), model.defects ?? null);
   } else if (does.check === true && model.dc !== undefined && req.noCheck === true) {
     notice = noCheckLine(model.name);

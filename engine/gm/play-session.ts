@@ -5,6 +5,7 @@ import { ref } from 'lit-html/directives/ref.js';
 import type { PlaySessionStatus, Snapshot } from '../../shared/protocol.ts';
 import type { Table } from '../table/table.ts';
 import { errorText } from '../table/ui/errors.ts';
+import type { MenuItemDef } from '../table/ui/hud-buttons.ts';
 import type { View } from '../table/ui/view.ts';
 import { heard, locale, t } from '../../shared/i18n.ts';
 
@@ -12,7 +13,11 @@ type Action = 'start' | 'stop' | 'reset';
 const LABEL: Record<Action, string> = { start: t('Начать сессию'), stop: t('Остановить сессию'), reset: t('Вернуть к началу') };
 const STALE = t('Состояние сессии изменилось. Проверьте его и подтвердите действие заново.');
 
-export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): void }): View {
+export function mountPlaySession(host: HTMLElement, table: Table, o: {
+  open(): void;
+  /** Puts a row into «⋯»: beside an open dock a narrow screen has no room for the button of the top row (touch.css). */
+  menu?(def: MenuItemDef): () => void;
+}): View {
   const { ctx, store } = table;
   const shortcut = document.createElement('div');
   shortcut.className = 'gm-play-shortcut';
@@ -31,6 +36,8 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
   const allowed = (action: Action): boolean => ready() && !pending && status !== null
     && (action === 'start' ? !status.active : action === 'stop' ? status.active : status.hasStart);
   const stateText = () => !ready() ? t('Нет связи с сервером') : status?.active && status.trouble ? t('Запись не идёт') : status?.active ? t('Запись идёт') : status?.hasStart ? t('Запись остановлена') : t('Сессия не начата');
+  const topText = () => t`Сессия: ${!ready() ? t('нет связи') : status?.active ? status.trouble ? t('не записывается') : t('идёт') : status?.hasStart ? t('остановлена') : t('не начата')}`;
+  const offMenu = o.menu?.({ id: 'session', order: 4, get label() { return topText(); }, run: o.open });
   const time = (at: number | null) => at === null ? nothing : html`<time datetime=${new Date(at).toISOString()}>${new Date(at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })}</time>`;
 
   function cancel(): void { asking = null; paint(); }
@@ -83,7 +90,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
       ${pending ? html`<p class="gm-note" role="status">${t('Выполняется…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
     </section>`, host);
-    render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${t`Сессия: ${!ready() ? t('нет связи') : status?.active ? status.trouble ? t('не записывается') : t('идёт') : status?.hasStart ? t('остановлена') : t('не начата')}`}</button>`, shortcut);
+    render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${topText()}</button>`, shortcut);
     render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
     }}>
@@ -97,5 +104,5 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: { open(): v
   store.wire.on('session:state', receive);
   const off = store.on('phase', () => { if (!ready()) asking = null; paint(); });
   paint();
-  return { host, refresh: paint, dispose() { dead = true; asking = null; off(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
+  return { host, refresh: paint, dispose() { dead = true; asking = null; off(); offMenu?.(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
 }

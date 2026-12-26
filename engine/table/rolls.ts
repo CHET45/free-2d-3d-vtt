@@ -44,7 +44,7 @@ export const visKey = (role: 'player' | 'gm'): string => `dnd3d-roll-vis:${role}
 
 export function createRolls(o: {
   wire: Pick<Wire, 'request'>;
-  store: Pick<TableStore, 'char' | 'charOf' | 'myChars' | 'selection'>;
+  store: Pick<TableStore, 'char' | 'charOf' | 'myChars' | 'selection' | 'token' | 'tokensOf'>;
   role: 'player' | 'gm';
   prefs: Prefs;
   toast(text: string): void;
@@ -72,12 +72,20 @@ export function createRolls(o: {
     return c ? c.id : null;
   }
 
+  /** The figurine a roll of a character is for when nobody said: the selected one, else its only one on the page. */
+  function figure(char: Id): Id | undefined {
+    const sel = o.store.selection();
+    if (sel !== null && o.store.token(sel)?.char === char) return sel;
+    const all = o.store.tokensOf(char);
+    return all.length === 1 ? all[0].id : undefined;
+  }
+
   async function roll(spec: RollSpec, mods: RollMods | null = null, ask?: Id): Promise<RollAck> {
     const adv = spec.kind === 'd20' ? next : null;
     // the keys in the hand say more than the switch
     const held = adv === null || mods?.shift || mods?.ctrl ? mods : { alt: false, ...mods, shift: adv === 'adv', ctrl: adv === 'dis' };
     if (adv !== null) setNext(null);
-    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', { ...requestOf(spec, held, vis), ...(ask === undefined ? {} : { ask }) });
+    const res = await o.wire.request<{ id: Id; t0: number; until: number }>('roll', { ...requestOf(spec.char === null || spec.token !== undefined ? spec : { ...spec, token: figure(spec.char) }, held, vis), ...(ask === undefined ? {} : { ask }) });
     if (!res.ok && adv !== null) setNext(adv);
     if (!res.ok) {
       o.toast(ask !== undefined && res.code === 'not-found' ? t('Этой просьбы о броске уже нет: ведущий закрыл её или вы ответили с другого экрана')

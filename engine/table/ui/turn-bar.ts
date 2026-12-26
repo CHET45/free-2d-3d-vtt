@@ -11,6 +11,7 @@ import type { TurnSource } from '../../shell/shell.ts';
 import { panelBox } from '../../shell/ui-scale.ts';
 import { roundLabel } from '../state/turn.ts';
 import type { Table } from '../table.ts';
+import { createTurnMiddle } from './turn-scroll.ts';
 import { createTurnWord, turnStrip } from './turn-strip.ts';
 import type { Tpl, View } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -35,6 +36,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
   let seen = false;
 
+  const middle = createTurnMiddle();
   const word = createTurnWord(table, () => refresh());
 
   function template(): Tpl {
@@ -91,10 +93,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     measure,
     place(out: TurnOut) {
       host.style.maxWidth = out.form === 'window' ? `${Math.floor(out.room)}px` : '';
-      const list = host.querySelector<HTMLElement>('.turn-list');
-      const at = list?.querySelector<HTMLElement>('.turn-p.at');
-      // whose turn it is stands in the middle of a strip that scrolls
-      if (list && at) list.scrollLeft = at.offsetLeft - (list.clientWidth - at.offsetWidth) / 2;
+      middle(host);
     },
     dispose() {
       dead = true;

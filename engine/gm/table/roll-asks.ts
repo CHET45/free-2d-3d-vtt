@@ -80,7 +80,7 @@ export function createRollAsks(table: Table, players: () => AskPlayer[], redraw:
       <div class="pt-ask-head"><b>${askLabel(x.what)}</b><span class="mut">${t`${done} из ${x.answers.length}`}${x.vis === 'gm' ? t(' · скрытый') : ''}</span>
         <button type="button" class="sh-chip" title=${t('Убрать просьбу у тех, кто не бросил, и этот список')} @click=${() => void close(x)}>${t('Закрыть')}</button></div>
       ${x.note ? html`<div class="mut sm">${x.note}</div>` : nothing}
-      ${x.answers.map((a) => html`<div class="pt-ask-row"><span>${a.name}${a.roll?.char ? html` <span class="mut">· ${a.roll.char.name}</span>` : nothing}</span>${a.roll
+      ${x.answers.map((a) => html`<div class="pt-ask-row"><span>${a.name}${a.roll?.char ? html` <span class="mut">· ${a.roll.figure?.name ?? a.roll.char.name}</span>` : nothing}</span>${a.roll
         ? html`<span class="mut sm">${rollHow(a.roll.parts)}</span><b title=${a.roll.formula}>${minus(a.roll.total)}</b>`
         : html`<span class="mut sm">${a.roll === null ? t('бросает…') : online(a.name) ? t('ещё не бросил') : t('не в сети')}</span>`}</div>`)}
     </div>`;

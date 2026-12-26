@@ -196,6 +196,7 @@ export function attachTokens(table: Table): TokenLayer {
       card: card && { kind: card.kind, name: card.name, subtitle: card.subtitle, portrait: card.portrait, look: card.look },
       hp: hp && { cur: hp.hp, max: hp.hpMax, temp: hp.hpTemp },
       wounds: token.wounds,
+      down: token.down,
       openHp: token.hp !== undefined,
       hpShown: store.hpShown(id),
       mine,
@@ -212,6 +213,7 @@ export function attachTokens(table: Table): TokenLayer {
     }
     list.push(...extras.values());
     manager.sync(list);
+    manager.setTurn(store.turn()?.queue?.at ?? null);
   };
 
   const refresh = (id: Id): void => {

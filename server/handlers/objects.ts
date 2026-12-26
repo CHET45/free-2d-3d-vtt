@@ -13,7 +13,7 @@ import type { Family, TableDeps } from './context.ts';
 
 export function objectHandlers({ w, opEnv, library, rolls, finish, record, safely, placeOf }: TableDeps): Family<ObjectRequests> {
   // the check of a quick making is the caster's roll: 1d20 + Intelligence, no proficiency
-  const makeCheck = (s: TableSocket, ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, item, dc }) => {
+  const makeCheck = (s: TableSocket, ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, caster, item, dc }) => {
     const mod = modifier(char.stats[3] ?? 10);
     // each reader's page says it in its own language (`said`); the label, in that of the table, is for the chronicle's file
     const en = w.campaign.lang === 'en';
@@ -24,7 +24,7 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
       formula: `1d20${mod > 0 ? `+${mod}` : mod < 0 ? `-${-mod}` : ''}`,
       label: en ? `${name} “${item.name}”: Intelligence, DC ${dc}` : `${name} «${item.name}»: Интеллект, Сл ${dc}`, // lang: as is
       said: { kind: 'make', ...(of !== undefined ? { of } : {}), thing: item.name, dc },
-      vis: vis ?? 'all', from: { kind: 'ability', ref: ability }, char: char.id,
+      vis: vis ?? 'all', from: { kind: 'ability', ref: ability }, char: char.id, token: caster,
     });
     const natural = r.event === null ? null : d20Face(r.event.parts);
     return r.event === null || natural === null ? null : { total: r.event.total, natural };

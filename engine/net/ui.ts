@@ -1,4 +1,5 @@
 import type { Settings } from '../../shared/model.ts';
+import { langLink } from '../shell/lang-link.ts';
 import { el } from '../ui.ts';
 import { t } from '../../shared/i18n.ts';
 import { keyInText, useKey } from './player-key.ts';
@@ -101,7 +102,7 @@ export function showKeyNeeded(open: (key: string) => void = useKey): void {
   card.append(
     el('h2', '', t('Нужна личная ссылка от ведущего')),
     el('p', 'muted', t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')),
-    input, wrong, go,
+    input, wrong, go, langLink(),
   );
   card.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -134,6 +135,7 @@ export function askName(prefill = ''): Promise<string> {
       el('p', 'muted', t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
       input,
       go,
+      langLink(),
     );
     back.appendChild(form);
     document.body.appendChild(back);

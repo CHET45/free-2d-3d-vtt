@@ -13,7 +13,7 @@ import type { Character, Id, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, Notice, PlayersLink } from '../shared/protocol.ts';
 import { printCharacter } from '../shared/stable-json.ts';
 import { createReaders } from '../shared/validate.ts';
-import { knowsChar } from '../shared/view.ts';
+import { knowsChar, tokenHidden } from '../shared/view.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
 import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
@@ -210,8 +210,13 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const kept = await openJournalStore(env, notice);
   journalProblems = () => kept.problems();
   kept.onProblems(emitProblems);
+  /** A figurine as an actor gets it: its character and what it is called on the table; null when he does not. */
+  const figureFor = (a: Actor, id: Id): { char: Id; name: string } | null => {
+    const t = w.token(id);
+    return t === undefined || tokenHidden(w, a, t) ? null : { char: t.char, name: tokenName(t, (c) => w.char(c)) };
+  };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k) },
+    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k) },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -288,9 +293,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const { tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs } = follow;
   wallsMoved = followWalls;
   const casts = createLiveCasts();
-  const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id) });
+  const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id), figure: figureFor });
   rolls.onRoll((e) => record(
-    { kind: 'roll', id: e.id, formula: e.formula, label: e.label, ...(e.said ? { said: e.said } : {}), vis: e.vis, from: e.from, char: e.char, parts: e.parts, total: e.total },
+    { kind: 'roll', id: e.id, formula: e.formula, label: e.label, ...(e.said ? { said: e.said } : {}), vis: e.vis, from: e.from, char: e.char, ...(e.figure ? { figure: e.figure } : {}), parts: e.parts, total: e.total },
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
   ));
   const rollAsks = createRollAsks({ sockets, kept: { first: () => kept.asks(), keep: (list) => kept.keepAsks(list) } });
@@ -303,7 +308,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     journal.roll(e, origin);
     // a roll of initiative puts its number into the order of turns, while the GM keeps one; a player's that nobody else
     // saw does not: the GM could not tell where the number comes from
-    const touched = e.from?.kind === 'init' && e.char !== null && (e.vis !== 'me' || e.role === 'gm') ? initiativeRolled(w, e.char.id, e.total) : null;
+    const touched = e.from?.kind === 'init' && e.char !== null && (e.vis !== 'me' || e.role === 'gm') ? initiativeRolled(w, e.char.id, e.total, e.figure?.token) : null;
     if (touched) deliver(touched);
   });
   /** What the table calls a figurine, for the journal: its label, else its character's name. */
