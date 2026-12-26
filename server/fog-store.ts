@@ -82,7 +82,7 @@ const isCard = (v: unknown): v is GhostCard => {
   if (v === 'thing') return true;
   const c = v as Partial<Exclude<GhostCard, 'thing'>> | null | undefined;
   return typeof c === 'object' && c !== null && typeof c.name === 'string' && typeof c.look === 'object' && c.look !== null
-    && (c.portrait === null || typeof c.portrait === 'string');
+    && (c.portrait === null || typeof c.portrait === 'string') && (c.n === undefined || typeof c.n === 'number');
 };
 
 function ghostsOf(list: unknown[]): StoredGhost[] {

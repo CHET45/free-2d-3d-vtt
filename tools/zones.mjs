@@ -124,7 +124,7 @@ export const COMMON = [
   'engine/gm/scenes-tab.ts', 'engine/gm/scene-going.ts', 'engine/gm/scene-note.ts',
   'engine/gm/level-upload.ts',
   'engine/gm/scenes-tab.css',
-  'engine/gm/play-session.ts',
+  'engine/gm/play-session.ts', 'engine/gm/evening.ts', 'engine/gm/evening.css',
   'engine/gm/play-session.css',
   'engine/gm/undo.ts',
   'engine/gm/undo.css',

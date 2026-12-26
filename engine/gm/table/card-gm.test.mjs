@@ -184,8 +184,10 @@ test('a name too long is cut between the signs, never through an emoji', (t) => 
   assert.equal(cutText(`${'я'.repeat(38)}\u{1f642}`, 40), `${'я'.repeat(38)}\u{1f642}`);
   const family = '\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}';
   assert.equal(cutText(`${'я'.repeat(35)}${family}`, 40), 'я'.repeat(35));
-  // Firefox before 125
-  t.mock.property(Intl, 'Segmenter', undefined);
+  // Firefox before 125; not `t.mock.property`, which Node 22 has not
+  const own = Object.getOwnPropertyDescriptor(Intl, 'Segmenter');
+  t.after(() => Object.defineProperty(Intl, 'Segmenter', own));
+  Object.defineProperty(Intl, 'Segmenter', { ...own, value: undefined });
   assert.equal(cutText(`${'я'.repeat(39)}\u{1f642}`, 40), 'я'.repeat(39));
 });
 

@@ -12,8 +12,8 @@ export const EN_TOOLS: Readonly<Record<string, string>> = {
   'Нет папки кампании {0}': 'No campaign folder {0}',
   'Нет папки {0}': 'No folder {0}',
   'Папка кампании указывается один раз: --dir или --campaign': 'The campaign folder is named once: --dir or --campaign',
-  '--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes': '--data already names the folder of the campaign and the scenes: leave out --dir, --campaign and --scenes',
-  'Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку данных ключом --data.': 'An archive brings back the scenes and what was revealed too: instead of --dir name the data folder with --data.',
+  '--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes': '--data already names the campaign folder and the scenes: leave out --dir, --campaign and --scenes',
+  'Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку кампании ключом --data.': 'An archive brings back the scenes and what was revealed too: instead of --dir name the campaign folder with --data.',
   'Кампании ещё нет: она появится в папке {0}, когда вы первый раз запустите стол.': 'There is no campaign yet: it appears in the folder {0} when you start the table for the first time.',
   'Пробный запуск: ничего не записано.': 'A dry run: nothing was written.',
 
@@ -137,7 +137,7 @@ export const EN_TOOLS: Readonly<Record<string, string>> = {
   '— личные ссылки, выданные игрокам здесь, перестанут действовать;': '— the personal links given to the players here will stop working;',
   '— личное игроков из журнала останется в архиве, строк: {0}. Это сообщения ведущему, от него и друг другу, скрытые броски, картинки и просьбы лично им: этот стол не знает, кто войдёт под их именами.': '— what is private to the players in the journal will stay in the archive, lines: {0}. These are messages to the GM, from him and between players, hidden rolls, pictures and requests for them alone: this table does not know who will join under their names.',
   'Открыть так: ключ --other-table.': 'To open it so: the key --other-table.',
-  'Ключ --same-table вернёт личное и оставит ссылки. Он верен, только если архив сделан из этой же кампании и играют в ней те же люди: например, его сделала прежняя версия программы или папка кампании здесь пуста.': 'The key --same-table brings back what is private and keeps the links. It is right only when the archive was made from this very campaign and the same people play in it: when an older version of the program made it, for example, or the folder of the campaign is empty here.',
+  'Ключ --same-table вернёт личное и оставит ссылки. Он верен, только если архив сделан из этой же кампании и играют в ней те же люди: например, его сделала прежняя версия программы или папка кампании здесь пуста.': 'The key --same-table brings back what is private and keeps the links. It is right only when the archive was made from this very campaign and the same people play in it: when an older version of the program made it, for example, or the campaign folder is empty here.',
   'Ничего не изменено. Это архив другой кампании, ключ --same-table к нему не подходит: её игроки прочли бы чужое личное. Открыть его: ключ --other-table.': 'Nothing has changed. This is an archive of another campaign, and the key --same-table does not fit it: players of one would read what is private to those of the other. To open it: the key --other-table.',
   'Открыть так, без личного? (да — открыть, Enter — ничего не менять): ': 'Open it so, without what is private? (yes to open, Enter to change nothing): ',
   'Ничего не изменено. Повторите команду с одним из этих ключей.': 'Nothing has changed. Give the command again with one of these keys.',
@@ -224,7 +224,7 @@ export const EN_TOOLS: Readonly<Record<string, string>> = {
   'Открытых замечаний: {0}. Файлов с замечаниями: {1}.{2}': 'Open remarks: {0}. Files with remarks: {1}.{2}',
 
   // ── portable.mjs: the archives of the workshop ──
-  'После --campaign укажите папку кампании.': 'Name the folder of the campaign after --campaign.',
+  'После --campaign укажите папку кампании.': 'Name the campaign folder after --campaign.',
   'Пропущен {0}: файла нет или он с ошибками': 'Skipped {0}: there is no such file, or it has errors',
   'Укажите id персонажей или --all': 'Name the ids of the characters, or --all',
   '{0}: владелец {1}, способностей {2}, ресурсов {3}, вещей {4}': '{0}: player {1}, abilities {2}, pictures and models {3}, things {4}',

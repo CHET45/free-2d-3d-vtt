@@ -32,6 +32,7 @@
 .gm-welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.45; }
 .gm-welcome .btn { display: block; margin: 6px 0 0; border: 1px solid var(--line); }
 .gm-welcome { margin-bottom: 10px; }
+.gm-step-done { float: right; margin-left: 8px; color: var(--ok); }
 .gm-scenes-line { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .gm-scenes-line > .gm-field { flex: 1; min-width: 96px; }
 .hud.gm-mapping > .sh-party.sh-party { display: none; }
@@ -52,6 +53,7 @@
 .gm-floors .btn .gm-note { flex: none; }
 .gm-map-foot { position: sticky; bottom: -12px; margin: 0 -2px -12px; padding: 10px 2px 14px; background: #121417; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .gm-map-warn { margin: 0; font-size: 12px; line-height: 1.4; color: var(--warn, #e6b45a); }
+.gm-welcome:focus { outline: none; }
 .gm-kitsets { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .gm-kitset { display: flex; flex-direction: column; gap: 4px; }
 .gm-kitset > .sh-chip { align-self: flex-start; }

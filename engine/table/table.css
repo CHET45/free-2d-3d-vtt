@@ -287,7 +287,8 @@ button.sl.e { cursor: pointer; }
 .detail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .detail-mark { color: var(--warn); border-color: var(--warn); }
 .detail-desc { margin: 0 0 4px; line-height: 1.4; white-space: pre-line; }
-.detail-actions { display: flex; gap: 6px; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.detail-actions .sh-btn { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; }
 .more-glyph { width: 34px; flex: none; text-align: center; }
 .more-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -366,7 +367,7 @@ i.death-mark { cursor: default; }
 .cond-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .cond-own, .cond-row, .rest-btns { display: flex; align-items: center; gap: 6px; }
 .cond-own .cond-name { flex: 1; min-width: 0; }
-.cond-rounds { width: 64px; }
+.inp.num.cond-rounds { width: 88px; }
 .cond-n { min-width: 1.5em; text-align: center; }
 .rest-line { display: flex; gap: 6px; }
 .rest-btns { justify-content: flex-end; margin-top: 4px; }

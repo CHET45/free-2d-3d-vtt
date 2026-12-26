@@ -4,6 +4,7 @@ import { html, nothing, render } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import type { PlaySessionStatus, Snapshot } from '../../shared/protocol.ts';
 import type { Table } from '../table/table.ts';
+import { mountEvening, type Evening } from './evening.ts';
 import { errorText } from '../table/ui/errors.ts';
 import type { MenuItemDef } from '../table/ui/hud-buttons.ts';
 import type { View } from '../table/ui/view.ts';
@@ -17,7 +18,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
   open(): void;
   /** Puts a row into «⋯»: beside an open dock a narrow screen has no room for the button of the top row (touch.css). */
   menu?(def: MenuItemDef): () => void;
-}): View {
+}): View & Pick<Evening, 'campaign'> {
   const { ctx, store } = table;
   const shortcut = document.createElement('div');
   shortcut.className = 'gm-play-shortcut';
@@ -31,6 +32,8 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
   let pending = false;
   let error = '';
   let dead = false;
+
+  const evening = mountEvening(table, () => ask('start'));
 
   const ready = () => store.phase() === 'ready' && status !== null;
   const allowed = (action: Action): boolean => ready() && !pending && status !== null
@@ -86,11 +89,12 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
         ? t`Запись остановилась: ${heard(status.trouble.why)}. Чтобы записывать дальше, остановите сессию и начните новую.`
         : t`События не записываются: ${heard(status.trouble.why)}. Сервер пробует снова с каждым новым событием.`}</p>` : nothing}
       <div class="gm-play-actions">${(['start', 'stop', 'reset'] as const).map((action) => html`<button class="btn" type="button" ?disabled=${!allowed(action)} @click=${() => ask(action)}>${LABEL[action]}</button>`)}</div>
-      <p class="gm-note">${t('Возврат восстанавливает мир из точки начала. Инвентарь и записи сохраняются.')}</p>
+      <p class="gm-note">${t('Начинать сессию не обязательно: стол сохраняется и без неё. С ней вечер записан: его можно пересмотреть или вернуть стол к его началу. Инвентарь и записи при возврате остаются.')}</p>
       ${pending ? html`<p class="gm-note" role="status">${t('Выполняется…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
     </section>`, host);
     render(html`<button class=${status?.active && !status.trouble && ready() ? 'sh-chip gm-play-top active' : 'sh-chip gm-play-top'} type="button" title=${t('Управление игровой сессией')} @click=${o.open}>${topText()}</button>`, shortcut);
+    evening.refresh(status, !allowed('start'));
     render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
     }}>
@@ -104,5 +108,5 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
   store.wire.on('session:state', receive);
   const off = store.on('phase', () => { if (!ready()) asking = null; paint(); });
   paint();
-  return { host, refresh: paint, dispose() { dead = true; asking = null; off(); offMenu?.(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
+  return { host, refresh: paint, campaign: evening.campaign, dispose() { dead = true; asking = null; off(); offMenu?.(); evening.dispose(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
 }

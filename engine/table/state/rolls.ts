@@ -5,9 +5,10 @@
 
 import { parseFormula } from '../../../shared/dice.ts';
 import { t } from '../../../shared/i18n.ts';
+import { LIMITS } from '../../../shared/limits.ts';
 import { isSkill, rowLabel, STAT_OF } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
-import type { AskWhat, RollEvent, RollFrom, RollRequest, RollSaid, RollVis } from '../../../shared/protocol.ts';
+import type { AskWhat, JournalEntry, RollEvent, RollFrom, RollRequest, RollSaid, RollVis } from '../../../shared/protocol.ts';
 import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
 import { starter } from '../../../shared/starter.ts';
 import { ENERGY_WORDS, SPELL_WORDS, type MagicWords } from './magic.ts';
@@ -113,7 +114,7 @@ const content = (name: string): string => starter.word(name) ?? name;
 function saidName(s: RollSaid): string {
   switch (s.kind) {
     case 'cast': return `${content(s.of)}: ${PARTS[s.part]}`;
-    case 'damage': return t`${s.of}, урон`;
+    case 'damage': return s.crit ? t`${s.of}, критический урон` : t`${s.of}, урон`;
     case 'magic': return (s.energy ? ENERGY_WORDS : SPELL_WORDS).attack;
     case 'make': return t`${s.of === undefined ? t('Созидание') : content(s.of)} «${content(s.thing)}»: Интеллект, Сл ${s.dc}`;
   }
@@ -280,6 +281,45 @@ export function isCriticalHit(e: RollEvent): boolean {
   const faces = e.parts.flatMap((part) => part.kind === 'dice' && part.sign === 1 && part.sides === 20
     ? part.faces.filter((_, i) => part.kept[i]) : []);
   return faces.length === 1 && faces[0] === 20;
+}
+
+/**
+ * The damage that goes with a hit of the sheet, `e`, by the sheet as it is now: its dice are rolled twice after a natural
+ * twenty, what is added stays. Null for any other roll, for the hit of an ability (its cast rolls the damage by itself) and
+ * for an attack without dice.
+ */
+export function damageOfHit(e: RollEvent, c: RollChar): RollSpec | null {
+  if (e.from?.kind !== 'attack' || e.said) return null;
+  const spec = attackRoll(c, e.from.ref.replace(/^item\./, ''), 'damage');
+  if (spec?.kind !== 'formula' || spec.said?.kind !== 'damage') return null;
+  const own: RollSpec = { ...spec, ...(e.figure ? { token: e.figure.token } : {}) };
+  own.said = { ...spec.said, hit: e.id };
+  if (!isCriticalHit(e)) return own;
+  // of a formula that keeps some of its dice there is no telling what twice is
+  const twice = timesDice(spec.formula, 2);
+  if (/k[hl]/i.test(twice) || twice.length > LIMITS.rollFormula || !parseFormula(twice).ok) return own;
+  return { ...own, formula: twice, said: { ...spec.said, hit: e.id, crit: true } };
+}
+
+/**
+ * The hits of the journal whose damage has been rolled, by their ids. A damage rolled by «Урон» names its hit; one rolled
+ * from the sheet goes with the last hit before it of the same attack, figurine and roller.
+ */
+export function dealtHits(lines: readonly JournalEntry[]): Set<Id> {
+  const dealt = new Set<Id>();
+  const last = new Map<string, Id>();
+  for (const l of lines) {
+    if (l.kind !== 'roll' || !l.roll.from) continue;
+    const { id, from, said, role, by, char, figure } = l.roll;
+    if (said?.kind === 'damage' && said.hit !== undefined) {
+      dealt.add(said.hit);
+      continue;
+    }
+    const attack = JSON.stringify([role, by, char?.id, figure?.token, from.ref]);
+    if (from.kind === 'attack' && !said) last.set(attack, id);
+    else if (from.kind === 'damage' && last.has(attack)) dealt.add(last.get(attack)!);
+  }
+  return dealt;
 }
 
 /** Who a roll is signed by: the figurine, the character, else who rolled. The server leaves out a name the viewer may not read. */

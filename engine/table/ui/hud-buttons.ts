@@ -93,7 +93,7 @@ const SIZES: ReadonlyArray<readonly [HudSize, string]> = [['s', t('Мелкие'
 const UI_STEPS: ReadonlyArray<readonly [UiSize, string]> = [['m', t('Обычный')], ['l', t('Крупнее')], ['xl', t('Самый крупный')]];
 const TOOLS_ORDER = 0;
 const DOCK_ORDER = 50;
-const HINT = t('Ширина и высота панели: тяни за её правый, левый или верхний край.');
+const HINT = t('Ширина и высота панели: потяните за её правый, левый или верхний край.');
 
 const byOrder = <T extends { order?: number }>(list: readonly T[]): T[] =>
   list.map((d, i) => ({ d, i })).sort((a, b) => (a.d.order ?? 0) - (b.d.order ?? 0) || a.i - b.i).map((x) => x.d);

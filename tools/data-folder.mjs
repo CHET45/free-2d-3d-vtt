@@ -22,7 +22,7 @@ export function dataFolder(given, root = ROOT) {
   const dir = resolve(given.replace(/"$/, ''));
   const rel = relative(root, dir);
   if (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
-    throw new Error(`Папка данных должна лежать вне папки проекта, иначе она пропадёт вместе с ним при обновлении. Указана: ${dir}`);
+    throw new Error(`Папка кампании должна лежать вне папки проекта, иначе она пропадёт вместе с ним при обновлении. Указана: ${dir}`);
   }
   return dir;
 }
@@ -74,7 +74,7 @@ export function prepareData(data, from = KIT_DIR) {
     refresh(given, campaignDir, from);
     return { made: true, added: 0, updated: 0 };
   } catch (err) {
-    throw new Error(`Папка данных ${data} не открывается: ${err?.message ?? err}`);
+    throw new Error(`Папка кампании ${data} не открывается: ${err?.message ?? err}`);
   }
 }
 

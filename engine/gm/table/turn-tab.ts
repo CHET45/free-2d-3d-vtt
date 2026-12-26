@@ -8,7 +8,7 @@ import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { endButton } from './fight-end.ts';
 import { bindTurnKeys, NEXT_ROUND_KEYS, NEXT_TURN_KEYS } from './keys.ts';
-import { queueButton, sendTurn } from './turn-queue.ts';
+import { joinOffer, queueButton, sendTurn } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const NEXT_TITLE = t('Следующий раунд: длительные эффекты, состояния и зоны отсчитывают один раунд, истёкшие снимаются');
@@ -40,7 +40,7 @@ export function turnActions(table: Table): () => Tpl {
       return html`<button class="sh-ib turn-back" type="button" title=${UNPASS_TITLE} aria-label=${t('Назад на ход')} ?disabled=${off || (round <= 1 && idle)}
         @click=${() => send('back')}>‹</button>
       <button class="sh-btn pri turn-pass" type="button" title=${`${PASS_TITLE} (${NEXT_TURN_KEYS})`} ?disabled=${off || queue.list.length === 0} @click=${() => send('pass')}>${idle ? t('Начать') : t('Следующий ход')}</button>
-      ${queueButton(table)}${end()}`;
+      ${joinOffer(table, 'sh-btn')}${queueButton(table)}${end()}`;
     }
     return html`<button class="sh-ib turn-back" type="button" title=${BACK_TITLE} aria-label=${t('Назад на раунд')} ?disabled=${off || round <= 1}
         @click=${() => send('back')}>‹</button>

@@ -94,7 +94,7 @@ function basics(ctx: SectionCtx, hooks: MainHooks): Tpl {
     <div class="sheet-names">
       <label class="field"><span>${t('Имя')}</span><input class="inp" aria-label=${t('Имя')} maxlength=${LIMITS.charName} ${ref(hooks.takeName)}
         ${field<string>({ value: c.name, parse: textOf(LIMITS.charName, true), commit: (name) => store.patchChar(id, { name }) })}></label>
-      ${text(t('Подзаголовок'), c.subtitle, LIMITS.subtitle, (subtitle) => store.patchChar(id, { subtitle }), { placeholder: t('когда класса нет: 1 ур., джаггернаут') })}
+      ${text(t('Подзаголовок'), c.subtitle, LIMITS.subtitle, (subtitle) => store.patchChar(id, { subtitle }), { placeholder: t('например: торговец') })}
       ${number(t('Уровень'), c.level, LIMITS.level, (level) => store.patchChar(id, setSheet({ level })), infoTip(magic.tips.level))}
       ${text(t('Класс'), c.class, LIMITS.shortText, (v) => store.patchChar(id, setSheet({ class: v })))}
       ${text(t('Происхождение'), c.origin, LIMITS.shortText, (origin) => store.patchChar(id, setSheet({ origin })))}

@@ -1,6 +1,7 @@
 // The picture of the figurines: discs on the layer `tokens` with the plates over them, the one in hand on `over`, its way
 // and read-out on `tools`.
 
+import { faceNumber } from '../../shared/encounter.ts';
 import { onTv } from '../../engine/net/player-key.ts';
 import { pageBox } from '../../engine/shell/ui-scale.ts';
 import { plateLevel } from '../../engine/table/tokens/math.ts';
@@ -9,7 +10,7 @@ import type { Table } from '../../engine/table/table.ts';
 import type { App2d, DrawFrame } from '../app.ts';
 import { createDiscs } from './discs.ts';
 import { clamp, moveLabel, type Over, platePlace } from './geom.ts';
-import { paintDisc, paintHeight, paintRing, paintShadow, paintTurn, rimOf } from './paint.ts';
+import { paintDisc, paintHeight, paintNumber, paintRing, paintShadow, paintTurn, rimOf } from './paint.ts';
 import { createPortraits } from './portraits.ts';
 import { partPlates, type Standing } from './sides.ts';
 import { BARE_COLOR, type Drag, type Entry, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
@@ -19,6 +20,8 @@ import type { TokenPose2d } from './types.ts';
 const NEAR_PX = 22;
 /** From this radius the names of the party and of the GM's view; under it dots. */
 const MID_PX = 14;
+/** From this radius a disc has room for the number of one of several alike. */
+const NUMBER_PX = 8;
 /** The read-out of a move under a finger stands this far over it, CSS pixels. */
 const FINGER_PX = 48;
 
@@ -39,6 +42,9 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   const picture = createPortraits(() => {
     if (state.live) ctx.markDirty('tokens');
   });
+
+  /** Whose plate says the name now: the others alike show their number on the disc. */
+  const named = new Set<string>();
 
   const drawDisc = (g: CanvasRenderingContext2D, f: DrawFrame, e: Entry, x: number, z: number, alpha: number, pose?: TokenPose2d): void => {
     const [sx, sy] = f.toScreen(x + (pose?.dx ?? 0), z + (pose?.dz ?? 0));
@@ -94,6 +100,10 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     }
     if (e.d.id === store.selection()) paintRing(g, sx, sy, rp + rim + 2, 2, SELECT_COLOR);
     else if (e.d.id === state.hovered) paintRing(g, sx, sy, rp + rim + 1.5, 1.5, 'rgba(255,255,255,0.8)');
+    if (rp >= NUMBER_PX && ctx.state.labels !== false && !named.has(e.d.id) && !bare(e)) {
+      const n = faceNumber(e.d.monogram, e.d.name);
+      if (n !== null) paintNumber(g, sx - rp * 0.75, sy - rp * 0.75, n);
+    }
     g.globalAlpha = 1;
   };
 
@@ -180,9 +190,11 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   };
 
   const placePlates = (f: DrawFrame): void => {
-    const items = plateItems(f);
+    let items = plateItems(f);
     plates.placeScreen(items, f.screen.w, f.screen.h, f.pad);
-    if (resting(f) && partSides(items, f.view.scale)) plates.placeScreen(plateItems(f), f.screen.w, f.screen.h, f.pad);
+    if (resting(f) && partSides(items, f.view.scale)) plates.placeScreen((items = plateItems(f)), f.screen.w, f.screen.h, f.pad);
+    named.clear();
+    for (const { id, level } of items) if (level === 'name' || level === 'full') named.add(id);
   };
 
   const plateItems = (f: DrawFrame): PlateAt[] => {
@@ -217,6 +229,8 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
   };
 
   const offDraw = ctx.addDraw('tokens', (g, f) => {
+    // before the discs: they say what the plates leave out
+    placePlates(f);
     const held = state.drag && entries.get(state.drag.id);
     if (state.drag && held) drawLanding(g, f, state.drag.to, held.r);
     const goes = turnOf();
@@ -225,7 +239,6 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
       if (e === held) drawDisc(g, f, e, e.x, e.z, 0.35, state.poses.get(e.d.id));
       else drawDisc(g, f, e, e.x + e.ox, e.z + e.oz, 1, state.poses.get(e.d.id));
     }
-    placePlates(f);
     const chosen = store.selection();
     ctx.coverPlaces([...entries.values()].filter((e) => !bare(e)).map((e) => {
       const [x, z] = placeOf(state, e);

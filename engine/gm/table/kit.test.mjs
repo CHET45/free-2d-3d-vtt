@@ -84,7 +84,8 @@ test('every opponent becomes a template the server takes whole: hit points, Defe
     assert.deepEqual(c.attacks.map((a) => a.name), o.hits.map((h) => h[0]));
     for (const a of c.attacks) assert.ok(parseFormula(a.damage).ok, a.damage);
     assert.equal(c.features.length, o.features.length);
-    assert.equal(sheetOps(o).length, c.attacks.length + c.features.length + Object.keys(c.overrides).length + Object.keys(c.skills).length + (o.saves ? 1 : 0));
+    assert.deepEqual(c.bar.cells, c.attacks.map((a) => ({ kind: 'attack', id: a.id })), `${o.id}: every attack is on the bottom panel`);
+    assert.equal(sheetOps(o).length, 2 * c.attacks.length + c.features.length + Object.keys(c.overrides).length + Object.keys(c.skills).length + (o.saves ? 1 : 0));
     const file = parseCharacterFile(JSON.parse(JSON.stringify(c)), c.id, testHooks());
     assert.ok(file.ok, JSON.stringify(file.issues));
     assert.deepEqual(d.added[i], { char: c.id, at: [[0, 0, 0], [1, 0, 0]], hidden: true });

@@ -8,12 +8,19 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 ## Next
 
+- **The first evening is easier to find one's way in.** The card “Where to begin” stays after the first scene of your own and marks what is
+  done; after “Save” the page of a flat map comes back to “Scenes”. “Party” has a button that turns on the turn order, and one press then brings in everyone in sight and rolls for the opponents. The attacks of a ready opponent lie on
+  its bottom panel, and the card of an attack (the right button, a long press) has “Roll damage”. The list of characters begins with the players' ones.
+  A hit rolled off a sheet has “Damage” beside it for the one who rolled, on the label and in the log; a natural 20 rolls the dice of the damage twice.
+  The next time you sit down, one line under the button of the scene says who is there and offers “Start the session”; it comes once a day.
+  The window of the table names the scene by its title and says that everything is saved by itself.
+  The window, the pages and the guides all say “campaign folder” now; it was “data folder” in some places.
 - **A 3D scene from a GLB file, right in the browser.** “Scenes” → “New scene from a GLB file” takes a level made in Blender or
   downloaded from Sketchfab, up to 100 MB. The table guesses its size, the entrance, the roof and the doors, and “Set up the
   level” corrects them on the scene itself. With the fog of war on, walls and closed doors hide what lies behind them. No code and no restart.
   A level may have several floors: the one looked at hides those above it, and a player's screen follows his figure up the stairs.
   Named places stand in the scene menu; from the card of a place, on any 3D scene, the game master turns the players' cameras to it or
-  brings the party there.
+  brings the party there. On a computer the first view holds the whole level with its storeys.
 - **“With the party” on a 3D scene** no longer waits for the game master's page: a player's figure stands at the entrance as soon as his
   own page of the new scene is open. Before, a player who was there first saw “Enter the scene”. The figures of players who are not
   there, and the hidden ones, come out with the game master's page.
@@ -77,6 +84,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   when its last event is not older than two hours, and the game master reads how long the break was. A server stopped in order ends the recording as before.
 - **A name for one figure**: the field in its menu names an ambush or a leader among figures of one kind, for everybody who sees it; an
   empty field brings the character's name back, with its number among others of its kind.
+  Opponents of one kind have their number on the portrait in the order of turns, and on the figure itself on a flat map seen from afar.
+  “Write down” asks whether a renamed figure is the one on an older card.
 - **“Hidden” over the list of characters** is the box of the quick NPC: what you put down obeys it at the click, and the hint says so. A
   player's character placed from the list is always in sight; before, a box ticked another evening hid it from its own player.
 - A session begun after the clock of the computer was put right goes on after a fall of the server like any other.

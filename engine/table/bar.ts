@@ -76,7 +76,7 @@ export function createBar(o: BarDeps): TableBar {
       const name = cellInfo(c, cell, deps()).name;
       const plan = addPlan(barCells(c), cell, grid.shownCols(), grid.rows(), at);
       if (!plan.ok) {
-        o.toast(plan.why === 'dup' ? t`${name}: уже на панели` : t('Нет пустых ячеек: растяни панель'));
+        o.toast(plan.why === 'dup' ? t`${name}: уже на панели` : t('Нет пустых ячеек: растяните панель'));
         return false;
       }
       if (plan.rows > grid.rows()) grid.set(plan.rows, grid.cols());

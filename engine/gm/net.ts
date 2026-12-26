@@ -159,7 +159,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   sceneTab.appendChild(playHost);
   const noteHost = el('div', 'gm-scene-note-host');
   sceneTab.appendChild(noteHost);
-  mountPlaySession(playHost, table, { open() {
+  const play = mountPlaySession(playHost, table, { open() {
     shell.show('scene');
     ctx.ui.shell.dock.show(CONSOLE_ID);
   }, menu: (def) => table.hudButtons.addMenuItem(def) });
@@ -169,11 +169,14 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const editor = raised?.editor ?? level?.editor;
   const scenes = mountScenesTab(shell, table, {
     note: noteHost,
+    known: play.campaign,
     ...(editor ? { editor } : {}),
     greet: () => {
       if (new URLSearchParams(location.search).has('debug')) return;
-      shell.show('scenes');
-      ctx.ui.shell.dock.show(CONSOLE_ID);
+      ctx.ui.afterHelp(() => {
+        shell.show('scenes');
+        ctx.ui.shell.dock.show(CONSOLE_ID);
+      });
     },
   });
   if (settings) {

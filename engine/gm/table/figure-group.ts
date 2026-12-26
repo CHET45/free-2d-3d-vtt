@@ -210,8 +210,7 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
       return slot === undefined || (slot.init === undefined && store.char(x.char)?.owner === null);
     });
     const fallen = fallenOf(table, list.map((x) => x.id));
-    return html`<h6>${t`Выбрано фигурок: ${list.length}`.toLocaleUpperCase('ru')}</h6>
-      ${hide(true, t('Скрыть всех'))}${hide(false, t('Показать всех'))}
+    return html`${hide(true, t('Скрыть всех'))}${hide(false, t('Показать всех'))}
       <div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов каждому')} placeholder=${t('Число')}
           @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
         <button class="sh-btn" type="button" ?disabled=${off} title=${t('Число снимается с каждого, сначала временные хиты')} @click=${hurt('dmg')}>${t('Урон всем')}</button>
@@ -247,6 +246,7 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
   }
   const single: TableSlots['figurineRows'] = table.slots.figurineRows;
   table.slots.figurineRows = (id, menu) => (group.size > 1 && group.has(id) ? rows(menu) : single?.(id, menu) ?? html``);
+  table.slots.figurineMany = (id) => (group.size > 1 && group.has(id) ? t`Выбрано фигурок: ${group.size}` : null);
 
   const offs = [
     table.ctx.input.bindKey('Escape', () => {
@@ -276,6 +276,7 @@ export function createFigureGroup(table: Table<TableHost>, paint: (ids: Id[]) =>
     dispose() {
       for (const off of offs.splice(0).reverse()) off();
       if (single) table.slots.figurineRows = single;
+      delete table.slots.figurineMany;
       hand.group = () => [];
       paint([]);
     },

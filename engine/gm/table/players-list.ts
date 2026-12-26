@@ -211,13 +211,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     view.refresh();
   };
 
-  const addName = (e: KeyboardEvent): void => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const input = e.target as HTMLInputElement;
+  const addName = (): void => {
+    const input = host.querySelector<HTMLInputElement>('.gm-player-add');
+    if (!input) return;
     const name = parseText(input.value, { max: LIMITS.playerName, required: true });
     if (name === undefined) {
       input.setAttribute('aria-invalid', 'true');
+      input.focus();
       return;
     }
     input.removeAttribute('aria-invalid');
@@ -461,21 +461,25 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
           : html`<button class="btn gm-give-links" type="button" title=${t('Личная ссылка каждому игроку из списка ниже: скопируйте и отправьте их')} ?disabled=${off}
             @click=${() => { first = { name: lines[0].name, at: 'all' }; view.refresh(); }}>${t('Раздать личные ссылки')}</button>`}</div>` : nothing}
       <div class="gm-block-title">${t('Личные ссылки игроков')}</div>
-      <p class="gm-hint gm-players-mode">${keyed
-        ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
-        : t('Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.')}</p>
-      <p class="gm-hint">${keyed ? t('«Помогает вести» у игрока ниже отдаёт ему музыку или ход и раунд. Он остаётся игроком и ничего тайного не видит.')
-        : t('Помощник ведущего, который меняет музыку или листает ходы, бывает только за столом с личными ссылками.')}</p>
-      ${keyed && !site ? html`<p class="gm-hint">${t('Ссылки построены по адресу этой страницы: другим компьютерам нужен адрес туннеля.')}</p>` : nothing}
+      <div class="gm-player-new">
+        <label class="gm-field"><span>${t('Добавить игрока')}</span>
+          <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder=${t('Имя игрока')} ?disabled=${off}
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); addName(); } }}></label>
+        <button class="btn gm-player-add-go" type="button" ?disabled=${off} @click=${addName}>${t('Добавить')}</button>
+      </div>
+      ${first?.at === 'field' ? askFirst(first.name, off) : nothing}
+      ${note ? html`<p class="gm-error" role="alert">${note}</p>` : nothing}
+      <details class="gm-desk gm-players-more"><summary>${t('Подробнее')}</summary>
+        <p class="gm-hint gm-players-mode">${keyed
+          ? t('Стол пускает игроков только по личным ссылкам: ссылка открывает стол под именем игрока, с его персонажами.')
+          : t('Сейчас игроки входят по нику. Добавьте первого игрока — и стол будет пускать только по личным ссылкам.')}</p>
+        <p class="gm-hint">${keyed ? t('«Помогает вести» у игрока ниже отдаёт ему музыку или ход и раунд. Он остаётся игроком и ничего тайного не видит.')
+          : t('Помощник ведущего, который меняет музыку или листает ходы, бывает только за столом с личными ссылками.')}</p></details>
+      ${keyed && !site && !ownOnly(pageOrigin()) ? html`<p class="gm-hint">${t('Ссылки ведут на адрес этой страницы. Проверьте, что он открывается и на других устройствах.')}</p>` : nothing}
       ${keyed ? allRow() : nothing}
       ${lines.length
         ? repeat(lines, (l) => l.name, (l) => row(l, off))
         : html`<p class="gm-empty">${t('Пока никого: добавьте игроков и отправьте каждому его ссылку.')}</p>`}
-      ${note ? html`<p class="gm-error" role="alert">${note}</p>` : nothing}
-      <label class="gm-field"><span>${t('Добавить игрока')}</span>
-        <input class="inp gm-player-add" type="text" autocomplete="off" maxlength=${LIMITS.playerName} placeholder=${t('Имя и Enter')}
-          ?disabled=${off} @keydown=${addName}></label>
-      ${first?.at === 'field' ? askFirst(first.name, off) : nothing}
       ${tvBlock(off)}
     </div>`;
   });

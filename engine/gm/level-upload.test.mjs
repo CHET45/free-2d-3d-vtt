@@ -165,7 +165,7 @@ test('in «Сцены»: a real file goes through the loader, the scene is annou
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   const body = dom.document.createElement('div');
-  mountScenesTab({ addTab: () => ({ body, onShow() {} }), show() {} }, { slots: {}, store: { wire: { on() {} } } });
+  mountScenesTab({ addTab: () => ({ body, onShow() {} }), show() {} }, { slots: {}, store: { on() {}, wire: { on() {} } } });
   await tick();
   const button = (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t);
   const all = [...body.querySelectorAll('input[type="checkbox"]')].at(-1);

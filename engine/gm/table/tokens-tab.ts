@@ -21,6 +21,7 @@ import { avatar, typedStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
+import { clearFallen, fallenLabel, fallenOf, fallenTitle } from './fallen.ts';
 import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
 import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
@@ -322,21 +323,23 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     </li>`;
   };
 
-  const group = (title: string, rows: TokenRow[], off: boolean, selected: Id | null): Tpl => rows.length === 0
+  const group = (title: string, rows: TokenRow[], off: boolean, selected: Id | null, extra: Tpl = nothing): Tpl => rows.length === 0
     ? nothing
-    : html`<section class="gm-group"><h3 class="gm-group-title">${title}</h3>
+    : html`<section class="gm-group"><div class="gm-group-head"><h3 class="gm-group-title">${title}</h3>${extra}</div>
         <ul class="gm-tlist">${repeat(rows, (r) => r.token.id, (r) => row(r, off, selected))}</ul></section>`;
 
   const template = (): Tpl => {
     const off = store.phase() !== 'ready';
     const g = tokenGroups(store);
     const selected = store.selection();
+    const fallen = fallenOf(table, g.others.map((r) => r.token.id));
     const empty = g.players.length + g.others.length === 0;
     return html`${quick(off)}${kit(off)}
       ${empty
         ? html`<p class="gm-empty">${t('На сцене пока нет фигурок. Создайте быстрого NPC, возьмите готового противника, поставьте кого-то из персонажей ниже или подождите игроков.')}</p>`
         : html`${group(t`Игроки · ${g.players.length}`, g.players, off, selected)}
-          ${group(t`Остальные · ${g.others.length}`, g.others, off, selected)}
+          ${group(t`Остальные · ${g.others.length}`, g.others, off, selected, fallen.length === 0 ? nothing : html`<button class="btn gm-fallen" type="button" ?disabled=${off} title=${fallenTitle()}
+            @click=${() => void clearFallen(table, fallen)}>${fallenLabel(fallen.length)}</button>`)}
           ${g.hidden ? html`<button class="btn gm-show-all" type="button" ?disabled=${off} @click=${showAll}>${t('Показать всех скрытых')}</button>` : nothing}`}`;
   };
 

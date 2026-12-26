@@ -188,20 +188,24 @@ export function levelUpload(env: LevelUploadEnv): LevelUpload {
         ${ref((el) => {
           if (!el || !f.focus) return;
           f.focus = false;
-          queueMicrotask(() => (el as HTMLInputElement).focus());
+          queueMicrotask(() => {
+            (el as HTMLInputElement).focus();
+            // under the first steps the form opens at the bottom edge: its buttons would be out of sight
+            (el as HTMLInputElement).closest('form')?.scrollIntoView?.({ block: 'nearest' });
+          });
         })}></label>
       <div class="gm-field"><span>${t('Файл уровня')}</span>
         <div class="gm-scenes-line">${fileButton(t('Выбрать файл…'), off, '.glb,model/gltf-binary', (file) => void take(f, file))}<span class="gm-level-file">${f.file ? `${f.file.name}, ${sizeText(f.file.size)}` : t`.glb до ${LIMITS.sceneModel.upload / 1e6} МБ: из Blender, со Sketchfab или из другой программы`}</span></div></div>
       ${state(f)}
       ${f.file && f.file.size >= HEAVY ? html`<p class="gm-map-warn" role="status">${t`Файл большой: ${Math.round(f.file.size / 1e6)} МБ скачает каждый игрок. На телефоне и по медленной связи это минуты, а старому телефону может не хватить памяти. Уменьшите текстуры, если можете.`}</p>` : nothing}
-      <p class="gm-note">${t('Каждый файл становится новой сценой: переделали уровень и выгрузили его снова — получится ещё одна, прежняя останется как была.')}</p>
-      <p class="gm-note">${t('Браузер каждого игрока скачивает весь уровень, и закрытые комнаты тоже: на экране их прячет туман войны, но кто разберёт файл, тот их найдёт. Имена частей и подписи автора игрокам не уходят.')}</p>
       ${f.error ? html`<p class="gm-play-error" role="alert">${f.error}</p>` : nothing}
       <div class="gm-scenes-line">
         ${env.canSwitch() ? html`<button class="btn primary" type="button" ?disabled=${off} @click=${() => void make(f, true)}>${f.busy?.what === 'send' && f.busy.go ? t('Загружаю…') : t('Создать и перейти')}</button>` : nothing}
         <button class="btn" type="button" ?disabled=${off} @click=${() => void make(f, false)}>${f.busy?.what === 'send' && !f.busy.go ? t('Загружаю…') : t('Создать')}</button>
         <button class="btn" type="button" @click=${() => cancel(f)}>${off ? t('Остановить') : t('Отмена')}</button>
       </div>
+      <p class="gm-note">${t('Каждый файл становится новой сценой: переделали уровень и выгрузили его снова — получится ещё одна, прежняя останется как была.')}</p>
+      <p class="gm-note">${t('Браузер каждого игрока скачивает весь уровень, и закрытые комнаты тоже: на экране их прячет туман войны, но кто разберёт файл, тот их найдёт. Имена частей и подписи автора игрокам не уходят.')}</p>
     </form>`;
   }
 

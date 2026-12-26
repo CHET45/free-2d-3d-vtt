@@ -92,6 +92,11 @@ export function kitsBlock(paint: () => void) {
     },
     /** Whether there is a kit to choose at all. */
     any: (): boolean => (state?.kits.length ?? 0) > 0,
+    /** The names of the sets on the table, for the one line of a folded list. */
+    now: (): string => {
+      const names = state?.kits.filter((k) => k.taken).map((k) => k.name) ?? [];
+      return (state?.fresh ? [t('Стартовый набор'), ...names] : names).join(', ');
+    },
     template(offline = false): Tpl {
       if (state === null) return html`<p class="gm-note">${t('Загружаю…')}</p>`;
       if (state.kits.length === 0) return html`<p class="gm-empty">${t('Наборов рядом со столом нет.')}</p>`;

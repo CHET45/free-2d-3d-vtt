@@ -101,7 +101,7 @@ This is an early version, 0.x. It grew at one table and shows it:
   actions at the table are in place.
 - **It started, and something is wrong during the game.** [If something is not right](docs/en/troubleshooting.md).
 - **Something else.** The server's window and the section “Settings” of the console name the reason. What the window
-  said stays in `server.log` of the campaign's folder (`server/server.log` when the campaign lies inside the program),
+  said stays in `server.log` of the campaign folder (`server/server.log` when the campaign lies inside the program),
   without the keys. Write to [the issues](https://github.com/CHET45/free-2d-3d-vtt/issues) with the version from the menu “⋯”.
 
 ## Documentation

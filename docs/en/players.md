@@ -40,7 +40,8 @@ the bottom panel. The floors you have been to are listed under the name of the s
 ![A sheet beside the map: scores, saves and skills, a press on a row rolls it](../images/sheet.webp)
 
 **Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
-everyone, the game master, or only you.
+everyone, the game master, or only you. After a hit rolled off your sheet, **Damage** stands on the label of the roll and in the
+log; if the d20 shows 20, it rolls the dice of the damage twice.
 
 **The game master asks for a roll.** A line over the bottom panel says what to roll; its button already counts your numbers. With
 several characters choose who rolls. “–” folds the line until later. “GM only” means that you and the game master alone will

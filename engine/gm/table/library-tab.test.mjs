@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { charChips, createNew, deleteConfirm, ownerChoices, placeRequest } = await import('./library-tab.ts');
+const { charChips, createNew, deleteConfirm, ownerChoices, placeRequest, playersFirst } = await import('./library-tab.ts');
 const { setPlaceHidden } = await import('./place.ts');
 
 const look = (color = '#c8644a') => ({ kind: 'standee', color, scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 });
@@ -50,6 +50,11 @@ test('a character goes to someone at the table or to a name the campaign knows a
 
 test('nobody at the table and nobody known: only «Никому» and a typed name are left', () => {
   assert.deepEqual(ownerChoices([], [gmChar()]), { here: [], known: [] });
+});
+
+test('the characters of players stand over the templates and the others, each in the order they came', () => {
+  const chars = [gmChar({ id: 'goblin', unique: false }), gmChar({ id: 'rin', kind: 'pc' }), gmChar({ id: 'ogre' }), gmChar({ id: 'mio', kind: 'pc' })];
+  assert.deepEqual(playersFirst(chars).map((c) => c.id), ['rin', 'mio', 'goblin', 'ogre']);
 });
 
 // ── deleting ──────────────────────────────────────────────────────────────────

@@ -93,7 +93,7 @@ test('the muted line is the file v2\'s level, class, origin and profession; the 
   assert.equal(headLine({ subtitle: '1 ур., джаггернаут', level: 1, class: '', origin: '', profession: '' }), '1 ур., джаггернаут');
   assert.equal(headLine({ subtitle: 'без полей' }), 'без полей');
   // the mockup's line of «Правка»: rows and sections are dragged by their handles (A10 I3)
-  assert.equal(limitsLine(), 'Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Пунктир показывает, что можно менять. Пределы: 24 счётчика, 40 особенностей, 200 предметов, 16 своих разделов.');
+  assert.equal(limitsLine(), 'Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Всё сохраняется само. Пунктир показывает, что можно менять. Пределы: 24 счётчика, 40 особенностей, 200 предметов, 16 своих разделов.');
 });
 
 test('the mini bar and the temporary points open the hit point popover; «Вылечить» changes the number in the head', async (t) => {

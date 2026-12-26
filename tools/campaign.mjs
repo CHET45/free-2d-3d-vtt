@@ -69,7 +69,7 @@ for (let i = 0; i < rest.length; i++) {
 const fromArchive = command === 'restore' && positional.length === 1 && !/^(tables|objects)\/[A-Za-z0-9_-]{1,64}$/.test(positional[0]);
 if (opts['same-table'] && opts['other-table']) wrong('Архив или этого стола, или другого: укажите один ключ, --same-table или --other-table.');
 if (!fromArchive && (opts['same-table'] || opts['other-table'])) wrong('Ключи --same-table и --other-table нужны только при возврате кампании из архива.');
-if (fromArchive && opts.dir !== undefined) wrong('Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку данных ключом --data.');
+if (fromArchive && opts.dir !== undefined) wrong('Архив возвращает и сцены, и раскрытое: вместо --dir назовите папку кампании ключом --data.');
 const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
 if (opts.dir !== undefined && opts.campaign !== undefined) wrong('Папка кампании указывается один раз: --dir или --campaign');
 // before anybody looks whether there is a campaign

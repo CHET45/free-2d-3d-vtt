@@ -61,6 +61,11 @@ export function numberOf(name: string, label: string | null): number {
   return label === numbered(name, n) ? n : 0;
 }
 
+/** The number on the face of one of several alike: «3» of «Гоблин 3»; null for a name alone and for one the GM gave it. */
+export function faceNumber(name: string, label: string | null): number | null {
+  return (label !== null && numberOf(name, label)) || null;
+}
+
 /** What a figurine goes by when the name of its own is taken off: the number it has, else the first that none of `others` of its character has, so a figurine named and unnamed is back at its own; null: the name alone, there is nobody to mix it up with. `told`: those of `others` it may show that it knows of, where not all of them. */
 export function plainLabel(c: { name: string; unique: boolean }, label: string | null, others: ReadonlyArray<string | null>, told = others): string | null {
   const numbers = (list: ReadonlyArray<string | null>): Set<number> => new Set(c.unique ? [] : list.map((l) => numberOf(c.name, l)).filter((n) => n > 0));

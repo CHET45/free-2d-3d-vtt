@@ -187,7 +187,7 @@ async function pickScene() {
   const byEnter = usual(lastScene(), scenes);
   // a container, a service: nobody is there to answer
   if (!process.stdin.isTTY) return byEnter;
-  const title = (id) => titleOf(findScene(id).folder, id);
+  const title = (id) => words(titleOf(findScene(id).folder, id));
   say('Какую сцену запустить?');
   scenes.forEach((s, i) => {
     say(`  ${i + 1}. ${title(s) === s ? s : `${title(s)} (${s})`}`);
@@ -434,7 +434,7 @@ async function parent() {
     say(`\n  ▶ Ваша кампания лежит в папке: ${opts.data}`);
     say('  Она отдельно от программы: обновляя стол, папку программы можно заменить целиком. Свои 3D-сцены, если они есть, сначала скопируйте в новую.\n');
   } else if (opts.data) {
-    say(`Папка данных: ${opts.data}`);
+    say(`Папка кампании: ${opts.data}`);
     if (kit.made && played()) say('Она новая. Прежняя кампания осталась в папке проекта; как перенести её сюда — docs/guide/updating.md');
   }
   if (kit && kit.added + kit.updated > 0) say(`Способности и предметы из комплекта: новых ${kit.added}, обновлено ${kit.updated}`);

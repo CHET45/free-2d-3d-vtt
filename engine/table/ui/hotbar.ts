@@ -205,7 +205,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const at = card.at;
     return html`<div class="detail">
       <div class="detail-head">
-        <b class="detail-name">${drawnIcon(info.icon, 22) ?? info.glyph} ${info.name}</b>
+        <b class="detail-name">${drawnIcon(info.icon, 22) ?? (info.name.startsWith(info.glyph) ? nothing : info.glyph)} ${info.name}</b>
         <button class="sh-ib" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => pop.close()}>${icon('x')}</button>
       </div>
       ${chips.length > 0 || mark ? html`<div class="detail-chips">
@@ -219,7 +219,11 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
           @click=${(e: Event) => {
             pop.close();
             use(state.token, item, modsOf(e));
-          }}>${t('Применить')}</button>`}
+          }}>${info.damage ? t('Бросить попадание') : t('Применить')}</button>`}
+        ${info.damage ? html`<button class="sh-btn" type="button" @click=${(e: Event) => {
+          pop.close();
+          if (info.damage) void table.rolls.roll({ ...info.damage, token: state.token }, modsOf(e));
+        }}>${t('Бросить урон')}</button>` : nothing}
         ${bar.canEdit(state.char) ? html`<button class="sh-btn" type="button" @click=${() => {
           pop.close();
           bar.remove(state.char, at);

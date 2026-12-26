@@ -6,7 +6,7 @@ import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { DEFAULT_COLOR } from '../../../shared/figure.ts';
-import { KEPT_DAYS } from '../../../shared/encounter.ts';
+import { KEPT_DAYS, numberOf } from '../../../shared/encounter.ts';
 import type { Encounter, EncounterFigure } from '../../../shared/encounter.ts';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
@@ -22,7 +22,7 @@ import { twoStep } from '../../table/ui/parts.ts';
 import { mountView, type Tpl, type View } from '../../table/ui/view.ts';
 import { CONSOLE_ID, type GmShell } from '../console.ts';
 import { chosenOf } from './figure-group.ts';
-import { placeTokens, type PlaceRequest } from './place.ts';
+import { groupTitle, placeTokens, type PlaceRequest } from './place.ts';
 import { touchPage } from '../touch-page.ts';
 import { heard, t } from '../../../shared/i18n.ts';
 
@@ -58,14 +58,19 @@ export function leftOut(store: Pick<TableStore, 'char'>, ids: readonly Id[]): st
   ].filter(Boolean).join(' ');
 }
 
-/** "Волк ×3, Вожак": who is in it, by the characters as they are called now. */
+/** "Волк ×3, Седой, Вожак": who is in it, by the characters as they are called now, and those the GM named himself by that name. */
 export function whoIsIn(store: Pick<TableStore, 'char'>, list: readonly EncounterFigure[]): string {
-  const count = new Map<Id, number>();
-  for (const f of list) count.set(f.char, (count.get(f.char) ?? 0) + 1);
-  return [...count].flatMap(([id, n]) => {
-    const name = store.char(id)?.name;
-    return name === undefined ? [] : [n > 1 ? `${name} ×${n}` : name];
-  }).join(', ');
+  /** Per character: how many of each name, those with none of their own first. */
+  const byChar = new Map<Id, Map<string, number>>();
+  for (const f of list) {
+    const name = store.char(f.char)?.name;
+    if (name === undefined) continue;
+    const names = byChar.get(f.char) ?? new Map([[name, 0]]);
+    byChar.set(f.char, names);
+    const shown = f.label !== null && numberOf(name, f.label) === 0 ? f.label : name;
+    names.set(shown, (names.get(shown) ?? 0) + 1);
+  }
+  return [...byChar.values()].flatMap((names) => [...names].filter(([, n]) => n > 0).map(([name, n]) => groupTitle(name, n))).join(', ');
 }
 
 /** Figurines to put down as they stood: an encounter, or copies of some (copy.ts) without an `id`. */

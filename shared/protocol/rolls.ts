@@ -14,13 +14,14 @@ export interface RollFrom { kind: 'skill' | 'save' | 'ability' | 'attack' | 'dam
 /**
  * What a roll is called when no row of the sheet names it, in parts, so that each reader's page says it in its own
  * language. `of`: the name of the ability or the attack as its file or its sheet has it.
- * `cast`: the hit (`far`: past the near range) or the damage of an ability; `damage`: that of an attack of the sheet;
+ * `cast`: the hit (`far`: past the near range) or the damage of an ability; `damage`: that of an attack of the sheet,
+ * with `crit` its dice rolled twice after a natural twenty and `hit` the roll (`RollEvent.id`) whose «Урон» was pressed;
  * `magic`: the attack with cursed energy or spells; `make`: the check of making `thing`, which the server alone rolls
  * (`of` left out: «Созидание»).
  */
 export type RollSaid =
   | { kind: 'cast'; of: string; part: 'hit' | 'far' | 'damage' }
-  | { kind: 'damage'; of: string }
+  | { kind: 'damage'; of: string; crit?: true; hit?: Id }
   | { kind: 'magic'; energy: boolean }
   | { kind: 'make'; of?: string; thing: string; dc: number };
 export interface RollRequest {

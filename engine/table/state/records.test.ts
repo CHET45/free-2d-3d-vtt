@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DiaryEntry, Person } from '../../../shared/model.ts';
 import {
-  SESSION_GAP_MS, bonusText, clockTime, currentEntry, dayLabel, entryHead, localDay, mentionsOf, nextSession, personFor,
+  SESSION_GAP_MS, bonusText, clockTime, currentEntry, dayLabel, entryHead, localDay, mentionsOf, nextSession, personFor, personHints, personsLeft,
   notesToPage, personOps, personLine, quickOps, readersText, sessionNow, splitMentions,
 } from './records.ts';
 import { ENERGY_WORDS } from './magic.ts';
@@ -99,11 +99,41 @@ test('the quick note appends a line to the entry of the session, or makes that e
 
 test('«Записать» finds the card a figurine made: by its character, and by its name for a figurine with a label of its own', () => {
   const people = [person('p1', 'mirra', 'Мирра'), person('p2', 'ghoul', 'Гуль 1'), person('p3', null, 'Назар')];
-  assert.equal(personFor(people, 'mirra', 'Мирра', false)?.id, 'p1');
-  assert.equal(personFor(people, 'mirra', 'Мирра Тест', false)?.id, 'p1', 'a renamed card is still the figurine’s');
-  assert.equal(personFor(people, 'ghoul', 'Гуль 1', true)?.id, 'p2');
-  assert.equal(personFor(people, 'ghoul', 'Гуль 2', true), null, 'another figurine of the same template is another card');
-  assert.equal(personFor(people, 'nazar', 'Назар', false), null);
+  const card = (char: string, name: string, labelled: boolean, others: string[] = []) => personFor(people, { char, name, labelled, of: name.replace(/ \d+$/, ''), others })?.id ?? null;
+  assert.equal(card('mirra', 'Мирра', false), 'p1');
+  assert.equal(card('mirra', 'Мирра Тест', false), 'p1', 'a renamed card is still the figurine’s');
+  assert.equal(card('ghoul', 'Гуль 1', true), 'p2');
+  assert.equal(card('ghoul', 'Гуль 2', true), null, 'another figurine of the same template is another card');
+  assert.equal(card('ghoul', 'Гуль', false, ['Гуль 1']), null, 'the first of them has no number, and the card of the other is not its');
+  assert.equal(card('nazar', 'Назар', false), null);
+});
+
+test('a figurine without a number never opens a card with a number of its kind, on the scene or not: it is asked about', () => {
+  const people = [person('p2', 'gob', 'Гоблин 2')];
+  const f = { char: 'gob', name: 'Гоблин', labelled: false, of: 'Гоблин', others: [] };
+  assert.equal(personFor(people, f), null);
+  assert.deepEqual(personsLeft(people, f).map((p) => p.id), ['p2']);
+  assert.equal(personFor([...people, person('p1', 'gob', 'Гоблин')], f)?.id, 'p1');
+  assert.deepEqual(personsLeft(people, { ...f, others: ['Гоблин 2'] }), [], 'its figurine stands here');
+});
+
+test('cards of one name are told apart by what is in them, those alike in that too by their place', () => {
+  const people = [
+    { ...person('a', 'gob', 'Гоблин'), session: 4, met: 'двор таверны' }, { ...person('b', 'gob', 'Гоблин'), notes: 'Хромает\nна левую' },
+    person('c', 'ogre', 'Огр'), person('d', 'gob', 'Гоблин'), person('e', 'gob', 'Гоблин'), { ...person('f', 'gob', 'Гоблин'), notes: 'о'.repeat(200) },
+  ];
+  const hints = personHints(people.filter((p) => p.char === 'gob'), people);
+  assert.deepEqual(hints.slice(0, 4), ['Сессия 4, двор таверны', 'Хромает на левую', '4-я в списке', '5-я в списке']);
+  assert.equal(hints[4], `${'о'.repeat(60)}…`);
+  assert.equal(new Set(hints).size, 5);
+});
+
+test('a figurine renamed since it was written down: the cards nobody carries the name of are asked about, a number is no new name', () => {
+  const people = [person('p1', 'gob', 'Гоблин'), person('p2', 'gob', 'Гоблин 2'), person('p3', 'gob', 'Одноглазый'), person('p4', 'ogre', 'Огр')];
+  const left = (name: string, others: string[]) => personsLeft(people, { char: 'gob', name, labelled: true, of: 'Гоблин', others }).map((p) => p.id);
+  assert.deepEqual(left('Вожак', ['Гоблин', 'Одноглазый']), ['p2']);
+  assert.deepEqual(left('Вожак', ['Гоблин', 'Гоблин 2', 'Одноглазый']), [], 'all of them stand here');
+  assert.deepEqual(left('Гоблин 4', []), ['p3'], 'the name of its own was taken off again');
 });
 
 test('the card «Записать» makes: the figurine’s name, portrait, character and the session number', () => {

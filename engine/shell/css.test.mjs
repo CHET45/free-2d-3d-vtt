@@ -187,6 +187,12 @@ test('what a finger presses in a fight, on the sheet and in the journal is 40 px
   ]) assert.ok(px(inMedia(read(join(engine, file)), query), selector, prop) >= least, `${file}: ${selector}`);
 });
 
+test('⊕ «На панель» of a row of the sheet stands without hovering where nothing can hover', () => {
+  const css = read(join(engine, 'table/ui/rolls.css'));
+  const body = inMedia(css, '(hover: none)').find(([s]) => s.join() === '.sheet-body .qp')?.[1] ?? '';
+  assert.match(body, /display: inline-grid/);
+});
+
 test('the messages over the panel keep to the left of an open card of a place, and a phone, where it is at the top, has no such rule', () => {
   const query = '(min-width: 761px) and (min-height: 501px), (min-width: 1001px), (min-width: 761px) and (pointer: fine)';
   const css = read(join(engine, 'style.css'));

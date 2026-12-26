@@ -290,7 +290,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'вещей из простых фигур в файле: {0}. Такие вещи больше не принимаются: вещи Созидания теперь только модели GLB. Возьмите у ведущего свежий файл персонажа': 'things made of simple shapes in the file: {0}. They are no longer taken: the things of Construction are GLB models only. Ask the game master for a fresh file of the character',
 
   // ── what the server says of its files ──
-  'этот файл не из папки кампании: settings.json, players.json, characters/, abilities/, tables/, objects/, library/, encounters/ или assets/index.json': 'this file is not of the campaign’s folder: settings.json, players.json, characters/, abilities/, tables/, objects/, library/, encounters/ or assets/index.json',
+  'этот файл не из папки кампании: settings.json, players.json, characters/, abilities/, tables/, objects/, library/, encounters/ или assets/index.json': 'this file is not of the campaign folder: settings.json, players.json, characters/, abilities/, tables/, objects/, library/, encounters/ or assets/index.json',
   'файл не записан: {0}': 'the file is not written: {0}',
   'файл изменился, пока его читали: запустите ещё раз': 'the file changed while it was read: run this again',
 
@@ -377,7 +377,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'файл {0}.json не удалён: не сохранить копию в backups ({1})': 'the file {0}.json was not deleted: no copy could be kept in backups ({1})',
   'файл {0}.json не удалён: {1}': 'the file {0}.json was not deleted: {1}',
   'файл {0}.json изменился, пока его удаляли: попробуйте ещё раз': 'the file {0}.json changed while it was being deleted: try again',
-  'Сцена «{0}» есть и в папке данных, и в папке проекта. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта.': 'The scene “{0}” is both in the data folder and in the folder of the program. Keep one; if you moved the game, remove the one in the folder of the program.',
+  'Сцена «{0}» есть и в папке кампании, и в папке проекта. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта.': 'The scene “{0}” is both in the campaign folder and in the folder of the program. Keep one; if you moved the game, remove the one in the folder of the program.',
   'Туман войны: сцена слишком велика, чтобы открывать её по частям. У игроков она остаётся тёмной, пока туман включён': 'Fog of war: the scene is too large to be opened part by part. It stays dark for the players while the fog is on',
   'Туман войны: не удалось посчитать, что видно персонажам. Их игроки видят сцену тёмной или такой, как раньше, пока туман включён; сервер попробует снова, когда сдвинется фигурка персонажа или изменятся двери, свет или сама сцена': 'Fog of war: what the characters see could not be worked out. Their players see the scene dark or as it was before while the fog is on; the server tries again when a character’s figure moves or the doors, the lights or the scene itself change',
   'закройте одну из прежних просьб о броске': 'close one of the earlier roll requests',

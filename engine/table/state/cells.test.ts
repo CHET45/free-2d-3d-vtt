@@ -73,6 +73,7 @@ test('an attack rolls its hit, from the table of attacks or from an item; the ca
   assert.equal(blade.roll?.kind === 'd20' && blade.roll.mod, 4);
   assert.deepEqual(blade.chips, ['попадание +4', 'атака', '1,5 м']);
   assert.match(blade.desc, /1d8\+3 руб\./);
+  assert.equal(blade.damage?.kind === 'formula' && blade.damage.formula, '1d8+3', 'rolled from the card');
   const gun = cellInfo(ilya(), { kind: 'attack', id: 'gun' }, deps);
   assert.equal(gun.name, 'Пистолет');
   assert.equal(gun.roll?.kind === 'd20' && gun.roll.mod, 4);

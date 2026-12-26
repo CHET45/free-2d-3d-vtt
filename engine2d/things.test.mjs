@@ -202,7 +202,7 @@ test('a thing in a hand is reached from the menu of its figurine, whose disc tak
   const host = document.createElement('div');
   document.body.append(host);
   let closed = 0;
-  const rows = (id) => render(b.table.slots.figurineRows(id, { at: host, close: () => closed++, redraw() {} }), host);
+  const rows = (id) => render(b.table.slots.figurineOwn(id, { at: host, close: () => closed++, redraw() {} }), host);
   rows('t-thunder');
   assert.equal(host.querySelectorAll('.sh-row').length, 0);
   rows('t-rin');

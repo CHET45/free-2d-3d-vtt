@@ -82,7 +82,7 @@ const ROLL_FROM: Shape<RollFrom> = {
 
 const SAID = {
   cast: { kind: { read: exactly('cast') }, of: { read: text(LIMITS.rollLabel) }, part: { read: oneOf('hit', 'far', 'damage') } },
-  damage: { kind: { read: exactly('damage') }, of: { read: text(LIMITS.rollLabel) } },
+  damage: { kind: { read: exactly('damage') }, of: { read: text(LIMITS.rollLabel) }, crit: { read: exactly(true), optional: true }, hit: { read: entityId, optional: true } },
   magic: { kind: { read: exactly('magic') }, energy: { read: flag } },
 };
 /** What a page may say of its roll; the check of a making is said by the server (server/journal-store.ts reads that too). */

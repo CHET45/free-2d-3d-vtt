@@ -208,7 +208,7 @@ yourself.
   reason: another campaign, this campaign from another table, or simply no mark.
 - `--same-table` brings back what is private and keeps the links. It is right when there is no mark and you know for certain
   that the archive was made from this very campaign and the same people play in it: when an older version of the program made
-  the archive, or the folder of the campaign is empty now. It does not fit an archive of another campaign, and the command
+  the archive, or the campaign folder is empty now. It does not fit an archive of another campaign, and the command
   refuses. A private line of a name the table does not know is read by whoever joins first under that name: give the personal
   links out before the game. In a script, where nobody can answer, use `--other-table`: it opens the archive without what is
   private.

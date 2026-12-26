@@ -238,7 +238,7 @@ export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: Lev
     fog: null,
     ...(floors.length > 0 ? { levels: floors, storeys: true as const } : {}),
     assets: { [MODEL]: url },
-    views: viewsOver(w, d),
+    views: viewsOver(w, d, h),
     bounds: { min: [0, -0.5, 0], max: [w, h + 1, d] },
     shadow: { radius: Math.hypot(w, d) / 2 + 2, center: [w / 2, 0, d / 2] },
     *build(b) {

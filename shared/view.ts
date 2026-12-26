@@ -209,8 +209,8 @@ export interface TurnQueueView {
    */
   list: Array<{ token: Id; init?: number; known?: KnownFigure }>;
 }
-/** A figurine as a character last saw it: its name and look of that moment, whatever became of it since. */
-export interface KnownFigure { name: string; look: Look; portrait: AssetId | null }
+/** A figurine as a character last saw it: its name and look of that moment, whatever became of it since; `n`: its number among others alike, which is in the name. */
+export interface KnownFigure { name: string; look: Look; portrait: AssetId | null; n?: number }
 
 /** A wreck without the hit points it remembers. */
 export interface WreckView { at: number; colors: string[]; pieces: Piece[] }

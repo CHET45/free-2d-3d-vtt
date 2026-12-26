@@ -32,7 +32,9 @@ export function findOpponents(list: readonly Opponent[], query: string): Opponen
   return q ? list.filter((o) => o.name.toLocaleLowerCase().includes(q) || o.cr === q) : [...list];
 }
 
-/** What of the sheet a creation does not take: attacks, features, proficiencies, and the Defense where it is not 10 + Dexterity. */
+const hitId = (i: number): string => `hit-${i + 1}`;
+
+/** What of the sheet a creation does not take: attacks (on the bottom panel at once: a press in the fight), features, proficiencies, and the Defense where it is not 10 + Dexterity. */
 export function sheetOps(o: Opponent): SheetOp[] {
   // a fresh sheet is of level 1: proficiency 2. The rest of the stat block's bonus is the attack's own addition
   const prof = profOf(o);
@@ -43,7 +45,10 @@ export function sheetOps(o: Opponent): SheetOp[] {
     ...(prof === 2 ? [] : [{ op: 'override', key: 'prof', value: prof } as const]),
     ...Object.entries(o.skills ?? {}).map(([id, p]): SheetOp => ({ op: 'skill', id, prof: p })),
     ...(o.saves ? [{ op: 'set', set: { saves: o.stats.map((_, i) => (o.saves?.includes(i) ? 1 : 0)) } } as const] : []),
-    ...o.hits.map((h): SheetOp => ({ op: 'add', list: 'attacks', item: attack(h) })),
+    ...o.hits.flatMap((h, i): SheetOp[] => [
+      { op: 'add', list: 'attacks', item: { id: hitId(i), ...attack(h) } },
+      { op: 'cell', at: i, cell: { kind: 'attack', id: hitId(i) }, was: null },
+    ]),
     ...o.features.map(([name, when, text]): SheetOp => ({ op: 'add', list: 'features', item: { name, when, text, source: 'other', counter: null, bonuses: [] } })),
     ...(o.defense === bare ? [] : [{ op: 'override', key: 'defense', value: o.defense } as const]),
   ];

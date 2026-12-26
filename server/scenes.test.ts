@@ -550,7 +550,10 @@ describe('the scenes of the console', () => {
   test('the list tells the kind of each scene and which one is on the table', async () => {
     const r = room('scenes-list');
     const a = await r.api.handle('GET', '/gm/api/scenes', null);
-    assert.deepEqual(a?.body, {
+    const { table, ...body } = a!.body;
+    assert.match(String(table), /^[0-9a-f]{12}$/);
+    assert.notEqual(table, (await room('scenes-list-other').api.handle('GET', '/gm/api/scenes', null))!.body.table, 'another folder is another campaign');
+    assert.deepEqual(body, {
       current: 'inn', canSwitch: true,
       scenes: [{ id: 'cave', title: 'cave', shown: false, kind: '3d', kit: false }, { id: 'inn', title: 'Двор', shown: true, kind: '2d', kit: false }],
       removed: [],
@@ -753,7 +756,7 @@ describe('the scenes of the console', () => {
     // one name in both: no scene stands in for the other
     for (const a of [await r.post('switch', { to: 'inn' }), await r.post('copy', { id: 'inn', title: 'Ещё двор' })]) {
       assert.equal(a.code, 409);
-      assert.match(String(a.body.error), /и в папке данных, и в папке проекта/);
+      assert.match(String(a.body.error), /и в папке кампании, и в папке проекта/);
     }
     assert.equal((await r.post('switch', { to: 'grotto' })).code, 200);
     const s = room('scenes-kit-copy', { kitDir, list: () => ['grotto', 'inn'], kind: () => '2d' });

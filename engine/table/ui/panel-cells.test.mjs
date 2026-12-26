@@ -158,6 +158,19 @@ test('the detail card of a roll, an attack and a feature names its numbers; «У
   noWholeBar(b);
 });
 
+test('the card of an attack rolls its damage too; its name is not begun twice', async () => {
+  const { b } = playing();
+  rightClick(cellAt(b, 2));
+  assert.equal(text(popBox(b).querySelector('.detail-name')), 'Созданный клинок');
+  assert.ok(byText(popBox(b), 'button', 'Бросить попадание'));
+  click(byText(popBox(b), 'button', 'Бросить урон'));
+  await settle();
+  assert.deepEqual(b.socket.requests('roll').map((r) => [r.formula, r.label, r.char]), [['1d8+3', 'Созданный клинок, урон', 'yuli']]);
+  rightClick(cellAt(b, 1));
+  assert.equal(byText(popBox(b), 'button', 'Бросить урон'), null, 'a skill has none');
+  assert.ok(byText(popBox(b), 'button', 'Применить'));
+});
+
 test('«+» opens the picker of everything not on the panel, in groups; a row is put in that very cell', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { b } = playing([{ kind: 'technique', id: 'fire' }]);

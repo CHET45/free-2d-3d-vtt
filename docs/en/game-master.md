@@ -26,9 +26,10 @@ number between them to type one: 17, then **Deal damage** or **Heal**. A click o
 
 **A name for one figure.** The menu of a figure (a right click, or a long press on a touch screen) has a field with its name: type
 one and press **Name it**. Everybody who sees the figure reads that name on its plate, in the order of turns, among the targets and
-in the new lines of the log; the old lines keep the old one. An empty field brings the character's name back, with
+in the new lines of the log; the old lines keep the old one. **Write down** in the menu of a renamed figure asks whether it is the one on an older card, which then takes the new
+name, or somebody new. An empty field brings the character's name back, with
 a number when others of its kind stand beside; the empty field shows which. For a figure in sight only those in sight count, so the number never tells of the hidden. Opponents of one
-kind are numbered by themselves, and a number tells the players that there were others: “Goblin 3” beside two they see. Name an
+kind are numbered by themselves (on a flat map the number stands on the figure itself while its name is not shown), and a number tells the players that there were others: “Goblin 3” beside two they see. Name an
 ambush before you show it; the name of a hidden figure never reaches the players. Ctrl+Z brings the old name back, a copy and a
 saved encounter keep the name. Only you have the field, for the players' characters too.
 
@@ -61,7 +62,7 @@ high to be seen is picked by the spot under it.
 - **Place**, then a click in the scene, puts all of them down in the same order, in this scene or in another one, up to 50. They
   are hidden from the players. On a flat map a figure with a red dashed rim would stand behind a wall from the others; by the
   edge of the map the whole group moves in. In 3D each stands on the floor under it.
-- Places, facing and your own labels are kept. Hit points are those of the sheet, conditions are not kept. A character that is
+- Places, facing and the names you gave by hand are kept, and the row shows those names: “Goblin ×2, One-Eye”. Hit points are those of the sheet, conditions are not kept. A character that is
   one person comes only when it is not in the scene yet; players’ characters are never part of an encounter.
 - **Show** reveals its figures together, **Remove** takes them off.
 - **Straight into the order of turns** in “⋯”: placed, they are in the order at once with their initiative rolled. The players
@@ -132,7 +133,8 @@ one before it, and a player who has just ended a turn may guess why: leave an am
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
 down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
-you say otherwise; the player learns nothing of it. Somebody the ability did not name can be added in the same window. Players have no such button.
+you say otherwise; the player learns nothing of it. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
+damage and no saving throw until you give him a share, while healing raises him like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
 
 **Saving throws of the targets.** When the ability asks for a save, the same window reminds you which: “DEX save, DC 14 · half on a
 success” (the DC from the caster's sheet), and **Ask for saving throws** stands under it. One press: for the enemies, and for characters
@@ -163,6 +165,9 @@ begun in the middle of the order it returns to the one whose turn it was. All yo
 **Condition…** in the menu of a figure puts one on for some rounds: press the number, then the condition. Without a number it
 stays until somebody removes it. What the figure has already stands on top; press it to change or remove it. **Condition for
 all…** does the same for several chosen figures, and **Take off all** there removes one from everybody.
+
+When you sit down at a table you know, one line stands under the name of the scene, once a day: the scene, who is there, and
+**Start the session**. You can close it.
 
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back. The start
 is a line of the log, and the lines before it stay. A return takes out of the log the rolls, abilities and messages of the session;

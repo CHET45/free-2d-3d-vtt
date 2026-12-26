@@ -92,6 +92,8 @@ interface Draft {
   shares: Map<Id, Share>;
   /** Figurines he added himself. */
   added: Id[];
+  /** The fallen he gave a share: from then on they are targets like the rest. */
+  raised: Set<Id>;
   /** Whom the table could not ask for a throw: too many requests are open. */
   left: Id[];
   done: boolean;
@@ -99,6 +101,9 @@ interface Draft {
 
 /** A figurine of the window; `target` null: it is not on the scene any more. */
 interface Row { token: Id; name: string; target: Target | null; hp: Hp | null }
+
+/** Lies at zero hit points already, with no temporary ones for damage to take: those make him a target like the rest. */
+const fell = (r: Row): boolean => r.hp !== null && r.hp.hpMax > 0 && r.hp.hp <= 0 && r.hp.hpTemp <= 0;
 
 /** Fills `slots.castLine`. */
 export function mountCastDamage(table: Table): void {
@@ -108,7 +113,7 @@ export function mountCastDamage(table: Table): void {
   let open: { id: string; at: Element } | null = null;
   const draftOf = (id: string): Draft => {
     let d = drafts.get(id);
-    if (!d) drafts.set(id, (d = { typed: null, shares: new Map(), added: [], left: [], done: false }));
+    if (!d) drafts.set(id, (d = { typed: null, shares: new Map(), added: [], raised: new Set(), left: [], done: false }));
     return d;
   };
   const castOf = (id: string): JournalCast | null => {
@@ -133,11 +138,14 @@ export function mountCastDamage(table: Table): void {
   const throwOf = (c: JournalCast, token: Id): JournalSave | undefined => c.gm?.saves?.find((s) => s.token === token);
   /**
    * Till the GM says: a target takes the whole, and what the ability leaves it when its saving throw met the DC; who only
-   * stood in the area out of the caster's sight, often behind a wall, nothing, unless the GM asked him for a throw.
+   * stood in the area out of the caster's sight, often behind a wall, nothing, unless the GM asked him for a throw. One who
+   * lies already gets no damage; healing is what may raise him.
    */
-  function shareNow(c: JournalCast, d: Draft, token: Id, act: 'dmg' | 'heal' = 'dmg'): Share {
+  function shareNow(c: JournalCast, d: Draft, r: Row, act: 'dmg' | 'heal' = 'dmg'): Share {
+    const { token } = r;
     const mine = d.shares.get(token);
     if (mine !== undefined) return mine;
+    if (act === 'dmg' && fell(r) && !d.raised.has(token)) return 'none';
     const thrown = throwOf(c, token);
     // nobody saves against being healed
     if (thrown && act === 'heal') return 'whole';
@@ -146,7 +154,7 @@ export function mountCastDamage(table: Table): void {
   }
   /** Who may still be asked for a throw: on the scene, and not left out by the GM. */
   const unasked = (c: JournalCast, d: Draft, rows: readonly Row[]): Id[] =>
-    (c.gm?.save ? rows.filter((r) => r.hp !== null && !throwOf(c, r.token) && shareNow(c, d, r.token) !== 'none').map((r) => r.token).slice(0, LIMITS.removeIds) : []);
+    (c.gm?.save ? rows.filter((r) => r.hp !== null && !throwOf(c, r.token) && shareNow(c, d, r) !== 'none').map((r) => r.token).slice(0, LIMITS.removeIds) : []);
   let asking = false;
   async function askSaves(id: string, tokens: Id[], own?: true): Promise<void> {
     if (asking || tokens.length === 0) return;
@@ -179,7 +187,7 @@ export function mountCastDamage(table: Table): void {
     // one press, one step of Ctrl+Z
     store.asStep(() => {
       for (const r of rowsOf(c, d)) {
-        const take = shareOf(n, shareNow(c, d, r.token, act));
+        const take = shareOf(n, shareNow(c, d, r, act));
         if (r.target && take > 0) changeHp(store, r.target, act, take);
       }
     });
@@ -199,9 +207,15 @@ export function mountCastDamage(table: Table): void {
     const typed = d.typed ?? (roll ? String(roll.total) : '');
     const n = readAmount(typed);
     const here = rows.filter((r) => r.hp !== null);
-    const off = (act: 'dmg' | 'heal') => store.phase() !== 'ready' || n === undefined || !here.some((r) => shareNow(c, d, r.token, act) !== 'none');
+    const lying = rows.filter(fell);
+    const standing = rows.filter((r) => !fell(r));
+    const all = here.filter((r) => !fell(r)).map((r) => r.token);
+    const off = (act: 'dmg' | 'heal') => store.phase() !== 'ready' || n === undefined || !here.some((r) => shareNow(c, d, r, act) !== 'none');
     const put = (tokens: readonly Id[], share: Share): void => {
-      for (const token of tokens) d.shares.set(token, share);
+      for (const token of tokens) {
+        d.shares.set(token, share);
+        if (share !== 'none' && rows.some((r) => r.token === token && fell(r))) d.raised.add(token);
+      }
       pop.refresh();
     };
     const seg = (tokens: readonly Id[], label: string, now: Share | null): Tpl => html`<span class="sh-seg" role="group" aria-label=${label}>${SHARES.map(([share, word]) =>
@@ -222,7 +236,7 @@ export function mountCastDamage(table: Table): void {
     };
     const ask = unasked(c, d, rows);
     const row = (r: Row): Tpl => html`<div class=${r.hp ? 'gm-hit' : 'gm-hit gone'}><span class="gm-hit-name" title=${r.name}>${r.name}</span>${r.hp
-      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r.token))}`
+      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r))}`
       : html`<span class="gm-hit-hp">${t('уже не на сцене')}</span>`}${thrown(r)}</div>`;
     const taken = new Set(rows.map((r) => r.token));
     const more = store.tokens().filter((x) => !taken.has(x.id)).map((x) => ({ id: x.id, name: store.nameOf(x.id) })).sort((a, b) => a.name.localeCompare(b.name));
@@ -241,9 +255,11 @@ export function mountCastDamage(table: Table): void {
         ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${c.gm?.saves ? html`<div>${t('Доли по спасброскам — для урона. Лечение получат все целиком, кроме тех, кому долю выбрали вы.')}</div>` : nothing}${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${ask.length > 0 ? html`<div class="hpop-row"><button class="sh-btn" type="button" data-act="saves" ?disabled=${!still} title=${t('Игроков на связи стол попросит бросить, за остальных бросит сам и скрыто. Хиты не изменятся, пока вы не нажмёте «Нанести урон»')}
         @click=${() => void askSaves(id, ask)}>${t('Попросить спасброски')}</button></div>` : nothing}
-      ${here.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${here.length}`}</span>${seg(here.map((r) => r.token), t('Всем сразу'), null)}</div>` : nothing}
+      ${all.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${all.length}`}</span>${seg(all, t('Всем сразу'), null)}</div>` : nothing}
       ${c.gm?.also ? html`<div class="hpop-note">${t`Игрок не видел, но в области: ${c.gm.also.map((f) => f.name).join(', ')}. Решите, задело ли их.`}</div>` : nothing}
-      ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(rows, (r) => r.token, row)}</div>`
+      ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(standing, (r) => r.token, row)}</div>
+        ${lying.length > 0 ? html`<div class="hpop-note">${t('Уже лежат. Урон и просьба о спасброске их обходят, пока вы не выберете долю; лечение получат.')}</div>
+          <div class="gm-hit-list fell">${repeat(lying, (r) => r.token, row)}</div>` : nothing}`
         : html`<div class="hpop-note">${t('Приём никого не назвал. Добавьте, кого он задел.')}</div>`}
       ${more.length > 0 ? html`<select class="inp gm-hit-add" aria-label=${t('Добавить цель')} .value=${live('')} @change=${(e: Event) => {
         const token = (e.currentTarget as HTMLSelectElement).value;

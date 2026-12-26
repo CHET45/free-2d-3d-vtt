@@ -5,6 +5,7 @@ import { click, dom, text } from '../../engine/table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
+const { html } = await import('lit-html');
 const { settle, snapshot, tableBench, token, gm: gmChar } = await import('../../engine/table/ui/bench.mjs');
 const { gmFigurineRows } = await import('../../engine/gm/table/card-gm.ts');
 const { attachTokens2d } = await import('../tokens/layer.ts');
@@ -224,6 +225,24 @@ test('the menu of one of them hides, hurts and takes off them all, asked once', 
   click(row('Точно убрать 4?'));
   await settle();
   assert.deepEqual(b.socket.requests('token:remove').map((r) => [...r.ids].sort()), [['a', 'b', 'c', 'd']]);
+});
+
+test('in the menu of a group the rows of the one clicked stand under its name, after those of the group', () => {
+  const b = setup(goblins(3));
+  b.table.slots.figurineOwn = () => html`<button type="button">Высота…</button>`;
+  const lines = (id) => {
+    b.table.records.figurineMenu(id, 10, 10);
+    dom.flush();
+    return [...b.hud.querySelector('.sh-pop').querySelectorAll('h6, button')].map((x) => text(x).trim());
+  };
+  const alone = lines('g0');
+  assert.deepEqual([alone[0], alone[1], alone[2], alone.at(-1)], ['ГОБЛИН', 'Открыть лист', 'Высота…', 'Записать']);
+  b.drag([0, 0], [4, 2], SHIFT);
+  assert.equal(b.group.ids().length, 3);
+  const all = lines('g0');
+  assert.equal(all[0], 'ВЫБРАНО ФИГУРОК: 3');
+  assert.ok(all.indexOf('Убрать всех со сцены') < all.indexOf('ГОБЛИН'));
+  assert.deepEqual(all.slice(all.indexOf('ГОБЛИН')), ['ГОБЛИН', 'Открыть лист', 'Высота…', 'Записать']);
 });
 
 test('the group goes into the order of turns by one row; «Убрать павших» takes the GM’s own at zero, never a player’s', async () => {

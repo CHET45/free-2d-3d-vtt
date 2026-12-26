@@ -45,7 +45,7 @@ Without the option two copies of the program open the same campaign, but not at 
 the table already runs. Do not open a campaign with a program older than the one that wrote its
 files: [what is lost then](#going-back-to-an-older-program).
 
-If the table says that the data folder does not open, it cannot write there. Name another one with `--data`.
+If the table says that the campaign folder does not open, it cannot write there. Name another one with `--data`.
 
 The menu **⋯** of the table shows your version beside “Source code”. What came with a new one is listed in the
 [CHANGELOG](../../CHANGELOG.md); the changes that take getting used to are [at the end of this

@@ -21,15 +21,28 @@ const TILT = 54;
 const HALF_UP = Math.tan(THREE.MathUtils.degToRad(20));
 const HALF_ACROSS = HALF_UP * 1.55;
 
-/** The first views of a scene `w` metres across and `h` deep that starts at the world's zero: the whole of it from the front and from above. */
-export function viewsOver(w: number, h: number): SceneDef['views'] {
-  const middle: [number, number, number] = [w / 2, 0, h / 2];
+/** So far off its middle, `TILT` steeply, the camera sees every corner of a box `tall` high. */
+function boxInSight(w: number, h: number, tall: number, tilt: number): number {
+  let far = 0;
+  for (const y of [-tall / 2, tall / 2]) {
+    for (const z of [-h / 2, h / 2]) {
+      const near = y * Math.sin(tilt) + z * Math.cos(tilt);
+      far = Math.max(far, near + Math.abs(y * Math.cos(tilt) - z * Math.sin(tilt)) / HALF_UP, near + w / 2 / HALF_ACROSS);
+    }
+  }
+  return far;
+}
+
+/** The first views of a scene `w` metres across, `h` deep and `tall` high (a map is flat) that starts at the world's zero: the whole of it from the front and from above. */
+export function viewsOver(w: number, h: number, tall = 0): SceneDef['views'] {
+  const middle: [number, number, number] = [w / 2, tall / 2, h / 2];
   const tilt = THREE.MathUtils.degToRad(TILT);
-  const far = Math.max((h * Math.sin(tilt)) / 2 / HALF_UP + (h * Math.cos(tilt)) / 2, w / 2 / HALF_ACROSS + (h * Math.cos(tilt)) / 4) * 1.06;
+  const flat = Math.max((h * Math.sin(tilt)) / 2 / HALF_UP + (h * Math.cos(tilt)) / 2, w / 2 / HALF_ACROSS + (h * Math.cos(tilt)) / 4);
+  const far = Math.max(flat, tall > 0 ? boxInSight(w, h, tall, tilt) : 0) * 1.06;
   const above = Math.max(h / 2 / HALF_UP, w / 2 / HALF_ACROSS) * 1.08;
   return [
-    { id: 'overview', label: t('Общий план'), position: [w / 2, far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle },
-    { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, above, h / 2 + above * 0.01], target: middle },
+    { id: 'overview', label: t('Общий план'), position: [w / 2, tall / 2 + far * Math.sin(tilt), h / 2 + far * Math.cos(tilt)], target: middle },
+    { id: 'above', label: t('Сверху'), tip: t('Прямо сверху, как на плоской карте'), position: [w / 2, tall + above, h / 2 + above * 0.01], target: middle },
   ];
 }
 

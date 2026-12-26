@@ -36,7 +36,7 @@ export const CAMPAIGN_USAGE = {
     `${at(69)}чужой, без них. Без ключа спросит, если есть что потерять`,
     '',
     'Без ключей это кампания вашего стола, где бы она ни лежала: её папку называет окно сервера и раздел «Настройки».',
-    'С ключом --data <папка> любая команда работает с кампанией и сценами в папке данных.',
+    'С ключом --data <папка> любая команда работает с этой папкой кампании и её сценами.',
   ].join('\n'),
   en: [
     'How to run it:',
@@ -73,7 +73,7 @@ export const CAMPAIGN_USAGE = {
     `${at(69)}when there is something to lose`,
     '',
     'Without options it is the campaign of your table, wherever it lies: the window of the server and “Settings” name its folder.',
-    'With --data <folder> every command works on the campaign and the scenes of a data folder.',
+    'With --data <folder> every command works on that campaign folder and its scenes.',
   ].join('\n'),
 };
 

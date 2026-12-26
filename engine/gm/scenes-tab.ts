@@ -28,7 +28,7 @@ import { reorderHandle, moveBy } from '../table/ui/reorder.ts';
 
 /** `kit`: comes with the table and is replaced with it, so the GM works on a copy. */
 export interface SceneEntry { id: string; title: string; shown: boolean; kind: '2d' | '3d' | 'level' | null; kit?: boolean; /** The GM's own words about it. */ note?: string }
-export interface ScenesState { current: string; canSwitch: boolean; scenes: SceneEntry[]; removed?: Array<{ id: string; title: string }>; going?: SceneGoing | null; /** The file of the list could not be read: what became of it, in the server's words. */ unread?: string }
+export interface ScenesState { current: string; /** Which campaign it is: another one may answer at the same address. */ table?: string; canSwitch: boolean; scenes: SceneEntry[]; removed?: Array<{ id: string; title: string }>; going?: SceneGoing | null; /** The file of the list could not be read: what became of it, in the server's words. */ unread?: string }
 
 /** The settings of the 2D map, or of the level, on the table. */
 export interface SceneEditor {
@@ -56,22 +56,26 @@ const SET_UP_KEY = 'dnd3d-scene-set-up';
 /** «Понятно» of the first steps was pressed in this browser. */
 const WELCOME_KEY = 'dnd3d-welcome-done';
 
-const welcomed = {
-  get(): boolean {
+/** The first steps were shown in this browser: they stay past the first scene of its own, up to «Понятно». */
+const BEGUN_KEY = 'dnd3d-welcome-begun';
+
+const kept = {
+  get(key: string): string | null | undefined {
     try {
-      return localStorage.getItem(WELCOME_KEY) !== null;
+      return localStorage.getItem(key);
     } catch {
-      return true;
+      return undefined;
     }
   },
-  set(): void {
+  set(key: string, value: string): void {
     try {
-      localStorage.setItem(WELCOME_KEY, '1');
+      localStorage.setItem(key, value);
     } catch {
-      // shown again next time
+      // asked again next time
     }
   },
 };
+const welcomed = (): boolean => kept.get(WELCOME_KEY) !== null;
 
 export const withParty = {
   get(): boolean {
@@ -150,7 +154,7 @@ const made = (title: string, data: Record<string, unknown>): string =>
 /** A scene the console makes, copies and removes: a folder of files, with no code of its own. */
 const ofFiles = (s: SceneEntry): boolean => s.kind === '2d' || s.kind === 'level';
 
-export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'slots' | 'store'>, o: { editor?: SceneEditor; /** Opens the console on this section: a fresh copy of the table greets its GM here. */ greet?: () => void; /** In «Сцена»: where the note to the scene on the table stands. */ note?: HTMLElement } = {}): ScenesTab {
+export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'slots' | 'store'>, o: { editor?: SceneEditor; /** Opens the console on this section: a fresh copy of the table greets its GM here. */ greet?: () => void; /** Which campaign it is and whether the first steps greet its GM: told once the list is there. */ known?: (campaign: string, greeted: boolean) => void; /** In «Сцена»: where the note to the scene on the table stands. */ note?: HTMLElement } = {}): ScenesTab {
   const tab = shell.addTab({ id: 'scenes', label: t('Сцены'), title: t('Сцены кампании, новая сцена и настройка карты') });
   const list = document.createElement('div');
   const editorHost = document.createElement('div');
@@ -215,12 +219,20 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       if (!res.ok) throw new Error(String(res.status));
       const first = state === null;
       state = starter.fill((await res.json()) as ScenesState);
-      going.set(state.going ?? null);
       error = '';
       // nothing but the examples yet: the GM has just installed the table
-      welcome = state.scenes.length > 0 && state.scenes.every((s) => s.kit) && !welcomed.get();
-      if (welcome) void kits.load();
-      if (welcome && first) o.greet?.();
+      const fresh = state.scenes.length > 0 && state.scenes.every((s) => s.kit);
+      const at = state.table ?? '';
+      welcome = (fresh || kept.get(BEGUN_KEY) === at) && !welcomed();
+      if (welcome) {
+        kept.set(BEGUN_KEY, at);
+        void kits.load();
+        // after «Сохранить»: to the card with its marks, not past it to the button in the list
+        if (closed === 'edit') closed = 'steps';
+      }
+      if (welcome && fresh && first) o.greet?.();
+      if (first) o.known?.(at, welcome);
+      going.set(state.going ?? null);
     } catch {
       error = t('Не удалось получить список сцен.');
     }
@@ -414,6 +426,12 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     paint();
   }
 
+  function openForm(): void {
+    copying = null;
+    form = { title: '', file: null, map: null, sent: null, sending: null, error: '', focus: true };
+    done = '';
+    paint();
+  }
   function closeForm(): void {
     form = null;
     closed = 'new';
@@ -436,7 +454,11 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
         ${ref((el) => {
           if (!el || !f.focus) return;
           f.focus = false;
-          queueMicrotask(() => (el as HTMLInputElement).focus());
+          queueMicrotask(() => {
+            (el as HTMLInputElement).focus();
+            // under the first steps the form opens at the bottom edge: the picture and the buttons would be out of sight
+            (el as HTMLInputElement).closest('form')?.scrollIntoView?.({ block: 'nearest' });
+          });
         })}></label>
       <div class="gm-field"><span>${t('Картинка карты')}</span>
         <div class="gm-scenes-line">${pictureButtons(table, t('Выбрать файл…'), off, (file) => void take(f, file), true, VTT_FILES)}<span>${f.file ? f.file.name : t('png, jpg, webp или карта Dungeondraft (.dd2vtt)')}</span></div></div>
@@ -473,22 +495,29 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     </form>`;
   }
 
-  /** The first steps, on a fresh copy only. */
+  /** The first steps: of a GM who began on a fresh copy, with a mark at those he has made. */
   function welcomeBlock(): Tpl {
-    return html`<section class="gm-item gm-welcome" aria-label=${t('С чего начать')}>
+    const own = state?.scenes.some((s) => !s.kit) === true;
+    const people = table.store.chars().filter((c) => c.kind === 'pc');
+    const steps = [own, people.length > 0, table.store.roster().length > 0 || people.some((c) => c.owner !== null)];
+    const mark = (i: number): Tpl | typeof nothing => (steps[i] ? html`<span class="gm-step-done">✓ ${t('Готово')}</span>` : nothing);
+    return html`<section class="gm-item gm-welcome" aria-label=${t('С чего начать')} tabindex="-1" ${opener('steps')}>
       <h3 class="gm-block-title">${t('С чего начать')}</h3>
-      <p class="gm-note">${t('На столе сцена-пример, в ней можно трогать всё. Для своей игры нужны три вещи:')}</p>
+      <p class="gm-note">${own ? nothing : html`${t('На столе сцена-пример, в ней можно трогать всё.')} `}${t('Для своей игры нужны три вещи:')}</p>
       <ol>
-        <li><b>${t('Карта.')}</b> ${t('Кнопка «Новая сцена из картинки» ниже: подойдёт план, рисунок или фото.')}</li>
-        <li><b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Поставить из персонажей», затем «+ Персонаж».')}
+        <li>${mark(0)}<b>${t('Карта.')}</b> ${t('Подойдёт план, рисунок или фото с видом сверху. Уровень 3D из файла GLB — кнопкой ниже.')}
+          <button class="btn" type="button" @click=${openForm}>${t('Сделать сцену')}</button></li>
+        <li>${mark(1)}<b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Поставить из персонажей», затем «+ Персонаж».')}
           <button class="btn" type="button" @click=${() => shell.show('tokens')}>${t('Открыть «Фигурки»')}</button></li>
-        <li><b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
+        <li>${mark(2)}<b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
           <button class="btn" type="button" @click=${() => shell.show('players')}>${t('Открыть «Игроки»')}</button></li>
       </ol>
-      ${kits.any() ? html`<p class="gm-note"><b>${t('Способности и вещи.')}</b> ${t('Выберите набор, с которым начнёте. Позже наборы есть в «Способностях».')}</p>
-        ${kits.template()}` : nothing}
+      ${steps.every(Boolean) ? html`<p class="gm-note" role="status">${t('Всё готово к игре. Когда начнётся бой, включите порядок ходов в «Партии». Сохранять ничего не нужно: стол записывает всё сам.')}</p>` : nothing}
+      ${kits.any() ? html`<details class="gm-desk gm-welcome-kits"><summary>${t('Набор способностей и вещей')}${kits.now() ? html`: <b>${kits.now()}</b>` : nothing}</summary>
+        <p class="gm-note">${t('Выберите набор, с которым начнёте. Позже наборы есть в «Способностях».')}</p>
+        ${kits.template()}</details>` : nothing}
       <div><button class="btn" type="button" @click=${() => {
-        welcomed.set();
+        kept.set(WELCOME_KEY, '1');
         welcome = false;
         paint();
       }}>${t('Понятно')}</button></div>
@@ -525,12 +554,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     const steps = showAll && every.length > 1 && needle === '';
     const alone = state !== null && state.scenes.every((s) => s.id === state?.current);
     render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label=${t('Сцены')}>
-      ${form ? formBlock(form) : html`<div class="gm-scenes-line">${levels.open ? nothing : html`<button class="btn" type="button" ${opener('new')} @click=${() => {
-        copying = null;
-        form = { title: '', file: null, map: null, sent: null, sending: null, error: '', focus: true };
-        done = '';
-        paint();
-      }}>${t('Новая сцена из картинки')}</button>`}${levels.template()}</div>`}
+      ${form ? formBlock(form) : html`<div class="gm-scenes-line">${levels.open ? nothing : html`<button class="btn" type="button" ${opener('new')} @click=${openForm}>${t('Новая сцена из картинки')}</button>`}${levels.template()}</div>`}
       ${done ? html`<p class="gm-note" role="status">${done}</p>` : nothing}
       ${state && !state.canSwitch ? html`<p class="gm-play-error" role="alert">${t('Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.')}</p>` : nothing}
       ${copying ? copyBlock(copying) : nothing}
@@ -575,6 +599,16 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   }
 
   tab.onShow(() => void load());
+  // «Понятно» on another page of the GM
+  window.addEventListener('storage', (e) => {
+    if (e.key !== WELCOME_KEY || !welcome || !welcomed()) return;
+    welcome = false;
+    paint();
+  });
+  // the steps are marked as they are made, in the other sections too
+  table.store.on(['chars', 'roster'], () => {
+    if (welcome) paint();
+  });
   paint();
   void load();
   return { edit, back: () => void (closed = 'edit') };

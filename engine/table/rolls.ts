@@ -4,9 +4,10 @@
 // over the bottom panel comes with the server's `roll` (ui/roll-toast.ts). A roll changes nothing on the table.
 
 import type { Id } from '../../shared/model.ts';
-import type { RollVis } from '../../shared/protocol.ts';
+import type { RollEvent, RollVis } from '../../shared/protocol.ts';
 import type { Fail } from './state/outbox.ts';
-import { readVis, requestOf, type Adv, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
+import type { JournalFeed } from './state/journal.ts';
+import { damageOfHit, dealtHits, readVis, requestOf, type Adv, type RollChar, type RollMods, type RollSpec } from './state/rolls.ts';
 import type { TableStore, Wire } from './state/store.ts';
 import { errorText } from './ui/errors.ts';
 import { t } from '../../shared/i18n.ts';
@@ -16,6 +17,10 @@ export type RollAck = ({ ok: true; id: Id; t0: number; until: number }) | Fail;
 export interface TableRolls {
   /** Rolls `spec` with the keys held (none when left out) over the tray's visibility. A refusal is told as a toast. `ask`: the GM's request it answers. */
   roll(spec: RollSpec, mods?: RollMods | null, ask?: Id): Promise<RollAck>;
+  /** The damage this viewer may roll after the hit `e`: his own, of an attack of a sheet, not rolled yet; null for any other. */
+  damageOf(e: RollEvent): RollSpec | null;
+  /** Rolls it, seen by those who saw the hit unless the keys held say otherwise. */
+  damage(e: RollEvent, mods?: RollMods | null): Promise<void>;
   /**
    * A roll of the tray: the formula as typed, for the viewer's character (a player's selected own one, else his first);
    * the GM's are free.
@@ -44,10 +49,12 @@ export const visKey = (role: 'player' | 'gm'): string => `dnd3d-roll-vis:${role}
 
 export function createRolls(o: {
   wire: Pick<Wire, 'request'>;
-  store: Pick<TableStore, 'char' | 'charOf' | 'myChars' | 'selection' | 'token' | 'tokensOf'>;
+  store: Pick<TableStore, 'me' | 'char' | 'charOf' | 'myChars' | 'selection' | 'token' | 'tokensOf'>;
   role: 'player' | 'gm';
   prefs: Prefs;
   toast(text: string): void;
+  /** Where the damage rolled before this page was opened stands, and on another page of the same viewer. */
+  journal?: Pick<JournalFeed, 'entries' | 'onChange'>;
 }): TableRolls {
   let vis = readVis(o.prefs.get(visKey(o.role)));
   let next: Adv = null;
@@ -94,8 +101,41 @@ export function createRolls(o: {
     return res;
   }
 
+  /** The hits whose damage was rolled from here: one press, one damage. */
+  const dealt = new Set<Id>();
+  const told = (): void => {
+    for (const fn of [...fns]) fn();
+  };
+  /** The same of the journal, read once after each change of it. */
+  let written: Set<Id> | null = null;
+  o.journal?.onChange(() => {
+    const had = written;
+    written = null;
+    // a damage from another page: the labels of this one let go of their button
+    if (had !== null && fns.size > 0 && inJournal().size !== had.size) told();
+  });
+  const inJournal = (): Set<Id> => (written ??= dealtHits(o.journal?.entries() ?? []));
+  function damageOf(e: RollEvent): RollSpec | null {
+    const me = o.store.me();
+    const own = me.role === 'gm' ? e.role === 'gm' : me.role === 'player' && e.role === 'player' && e.by === me.name;
+    const c = own && e.char && !dealt.has(e.id) && !inJournal().has(e.id) ? charOf(e.char.id) : null;
+    return c ? damageOfHit(e, c) : null;
+  }
+  async function damage(e: RollEvent, mods: RollMods | null = null): Promise<void> {
+    const spec = damageOf(e);
+    if (!spec) return;
+    dealt.add(e.id);
+    told();
+    const res = await roll(spec, mods?.alt || e.vis === 'all' ? mods : { shift: e.vis === 'me', ctrl: false, alt: true });
+    if (res.ok) return;
+    dealt.delete(e.id);
+    told();
+  }
+
   return {
     roll,
+    damageOf,
+    damage,
     free(formula, label) {
       const about = { label, from: { kind: 'free', ref: '' }, char: mine() } as const;
       // the bare d20 of the tray takes the switch of the next d20 as a row of the sheet does

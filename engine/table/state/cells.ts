@@ -10,7 +10,7 @@ import type { BarCell, FeatureSource, FeatureWhen, Id, Item } from '../../../sha
 import { SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
 import type { MagicWords } from './magic.ts';
-import { cellRoll, sheetRoll, STAT_OF, type RollChar, type RollSpec } from './rolls.ts';
+import { attackRoll, cellRoll, sheetRoll, STAT_OF, type RollChar, type RollSpec } from './rolls.ts';
 import { t } from '../../../shared/i18n.ts';
 
 type Sheet = CharSheet | CharGm;
@@ -37,6 +37,8 @@ export interface CellInfo {
   view: AbilityView | null;
   /** What a press rolls: an attack's hit, a row of the sheet, a formula. */
   roll: RollSpec | null;
+  /** An attack's damage, rolled from the detail card; null when it has no dice. */
+  damage: RollSpec | null;
   /** A feature: a press says «применено» and changes nothing. */
   feature: boolean;
   /** The chips of the detail card (the mockup's c, a, r). */
@@ -76,7 +78,7 @@ const v2 = (c: Sheet) => ({
 });
 
 function base(name: string, glyph: string): CellInfo {
-  return { glyph, long: isLong(glyph), icon: null, name, cast: null, view: null, roll: null, feature: false, chips: [], desc: '', missing: null };
+  return { glyph, long: isLong(glyph), icon: null, name, cast: null, view: null, roll: null, damage: null, feature: false, chips: [], desc: '', missing: null };
 }
 const missing = (name: string, why: string): CellInfo => ({ ...base(name, '?'), missing: why });
 
@@ -117,7 +119,7 @@ export function cellInfo(c: Sheet, cell: BarCell, d: CellDeps): CellInfo {
       const name = item ? item.name : at.name;
       const chips = [t`попадание ${sg(roll.mod)}`, t('атака'), ...(at.range ? [at.range] : []), ...(item ? [t('из инвентаря')] : [])];
       const desc = [at.damage ? t`Урон ${at.damage}${at.damage.endsWith('.') ? '' : '.'}` : '', at.note].filter(Boolean).join(' ');
-      return { ...base(name, short(name)), roll, chips, desc };
+      return { ...base(name, short(name)), roll, damage: attackRoll(rollChar(c), cell.id, 'damage'), chips, desc };
     }
     case 'feature': {
       const f = v2(c).features.find((x) => x.id === cell.id);

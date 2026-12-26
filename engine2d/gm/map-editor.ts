@@ -9,7 +9,7 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
 import { openMap, pictureButtons, type PictureSource } from '../../engine/gm/picture-file.ts';
 import { holdScene, sceneLeaving } from '../../engine/net/scene-follow.ts';
-import { postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
+import { markSetUp, postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { field } from '../../engine/table/ui/field.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
@@ -617,7 +617,10 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       saving = true;
       paint();
       const res = await postScenes('map', { id: scene.id, base, carry, ...draftBody(draft) });
-      if (res.ok) return startAnew();
+      if (res.ok) {
+        markSetUp(scene.id);
+        return startAnew();
+      }
       saving = false;
       // half a save (the map without its name) goes on from there; a map of another tab is the GM's choice
       if (res.rev !== undefined && res.status === 409) newer = res.rev;

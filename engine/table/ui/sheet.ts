@@ -214,7 +214,7 @@ export function limitsLine(): string {
   const counters = plural(LIMITS.counters, ['счётчик', 'счётчика', 'счётчиков']); // lang: as is
   const features = plural(LIMITS.features, ['особенность', 'особенности', 'особенностей']); // lang: as is
   const items = plural(LIMITS.items, ['предмет', 'предмета', 'предметов']); // lang: as is
-  return t`Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Пунктир показывает, что можно менять. Пределы: ${LIMITS.counters} ${counters}, ${LIMITS.features} ${features}, ${LIMITS.items} ${items}, ${LIMITS.sections} своих разделов.`;
+  return t`Правка: меняйте базовые числа, добавляйте, перетаскивайте и удаляйте строки и разделы. Всё сохраняется само. Пунктир показывает, что можно менять. Пределы: ${LIMITS.counters} ${counters}, ${LIMITS.features} ${features}, ${LIMITS.items} ${items}, ${LIMITS.sections} своих разделов.`;
 }
 
 const sameTarget = (a: Target | null, b: Target | null): boolean => a?.char === b?.char && (a?.token ?? null) === (b?.token ?? null);

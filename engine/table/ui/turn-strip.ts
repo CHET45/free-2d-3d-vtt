@@ -7,6 +7,7 @@
 import { html, nothing } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { faceNumber } from '../../../shared/encounter.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { KnownFigure } from '../../../shared/view.ts';
@@ -37,11 +38,14 @@ function rollInitiative(table: Table, char: Id, token: Id): void {
   if (spec !== null) void table.rolls.roll({ ...spec, token });
 }
 
+/** The number of one among others alike, on its face: the portraits are the same. The words of the button have it in the name. */
+const faceMark = (n: number | null | undefined): Tpl => (n ? html`<span class="turn-no">${n}</span>` : nothing);
+
 /** One out of sight: a click says so, for a finger that cannot hover. */
 function outOfSight(table: Table, f: KnownFigure, now: boolean): Tpl {
   const said = now ? t`${f.name}: сейчас ходит, вне поля зрения` : t`${f.name}: вне поля зрения`;
   return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, lost: true })} aria-current=${now ? 'step' : nothing}
-    title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}</button>`;
+    title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}${faceMark(f.n)}</button>`;
 }
 
 /**
@@ -118,7 +122,7 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
         aria-current=${now ? 'step' : nothing} title=${told} aria-label=${now ? t`${told}: сейчас ходит` : told} @click=${() => {
           store.select(s.token);
           table.focusToken(s.token);
-        }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
+        }}>${avatar(c, 34, table.assetUrl)}${faceMark(faceNumber(c.name, store.token(s.token)?.label ?? null))}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
     }))}
     ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char, roller.token)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
     ${queue.unseen ? html`<div class="turn-word other" role="status">${t('Ходит тот, кого вы сейчас не видите')}</div>` : said}

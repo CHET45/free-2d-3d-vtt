@@ -17,6 +17,13 @@
 .roll-toast { padding: 6px 14px; border-radius: 99px; background: rgba(10, 11, 14, .92); border: 1px solid var(--line); color: var(--tx); white-space: nowrap; animation: roll-fade 4.5s forwards; }
 /* Another's ability: what happened, quieter than a number */
 .roll-toast-cast { padding: 4px 12px; font-size: 13px; color: var(--mut); max-width: min(calc(90vw / var(--ui, 1)), 420px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+/* One's own hit: its damage is a press away, and the label waits for it */
+.roll-toast-next:not(.roll-toast-critical) { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
+.hud .roll-toast.roll-toast-next { animation-duration: 9s; }
+.roll-toast-next > .sh-btn { pointer-events: auto; border-radius: 99px; }
+.roll-toast-critical.roll-toast-next { grid-template-columns: auto 1fr auto; }
+.hud.sh-clean .roll-toast-next > .sh-btn { display: none; }
+@media (pointer: coarse) { .roll-toast-next > .sh-btn { min-height: 40px; min-width: 56px; } }
 @keyframes roll-fade { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* One strong gold impact at the revealed natural twenty, followed by a readable result. No hidden roll is drawn. */
@@ -76,6 +83,11 @@
 .sheet-body .qp::before { content: '⊕'; }
 .sheet-body .rr:hover .qp, .sheet-body .rr:focus-within .qp { display: inline-grid; }
 .sheet-body .ab .qp { margin-left: 4px; }
+/* no mouse to hover with: it always stands, dim, and the press reaches past it to the edges of the row */
+@media (hover: none) {
+  .sheet-body .qp { display: inline-grid; position: relative; color: var(--mut); }
+  .sheet-body .qp::after { content: ''; position: absolute; inset: -11px -6px; }
+}
 /* the «i» mark of a tile of «Бой» (info-tip.ts) in its upper right corner, beside the tile and not inside it */
 .sheet-body .kv .sheet-tile-box { position: relative; display: flex; }
 .sheet-body .kv .sheet-tile-box > .info-tip { position: absolute; top: -6px; right: -6px; margin: 0; background: var(--bg, rgba(17,19,24,.9)); }

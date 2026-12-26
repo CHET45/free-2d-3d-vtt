@@ -10,11 +10,13 @@ const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
 
-function page({ canSwitch = true, scenes, removed = [], unread, upload, answers = {}, editor, greet, shown = [], note } = {}) {
+function page({ canSwitch = true, scenes, removed = [], unread, upload, answers = {}, editor, greet, shown = [], note, chars = [], roster = [], kits, campaign = 'mine' } = {}) {
+  const heard = [];
   const posts = [];
   const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
   globalThis.fetch = async (url, init) => {
-    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed, unread, versions: [] }) };
+    if (kits && String(url).endsWith('/kits')) return { ok: true, json: async () => kits };
+    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', table: campaign, canSwitch, scenes: list, removed, unread, versions: [] }) };
     const at = String(url).split('/').at(-1);
     posts.push({ at, body: JSON.parse(init.body) });
     const [status, body] = answers[at] ?? [200, { ok: true, id: 'taverna' }];
@@ -24,14 +26,14 @@ function page({ canSwitch = true, scenes, removed = [], unread, upload, answers 
   dom.document.body.appendChild(body);
   const uploads = [];
   const wire = new Map();
-  const table = { slots: {}, store: { wire: { on: (name, fn) => void wire.set(name, fn) } }, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
+  const table = { slots: {}, store: { chars: () => chars, roster: () => roster, on: (_, fn) => void heard.push(fn), wire: { on: (name, fn) => void wire.set(name, fn) } }, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
   const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet, note });
   const pick = (name = 'map.png') => {
     const input = body.querySelector('input[type="file"]');
     input.files = [typeof name === 'string' ? new File(['x'], name) : name];
     input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   };
-  return { body, posts, uploads, tab, pick, hear: (name, what) => wire.get(name)(what), button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
+  return { body, posts, uploads, tab, pick, repaint: () => heard.forEach((fn) => fn()), hear: (name, what) => wire.get(name)(what), button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
 }
 
 beforeEach(() => {
@@ -59,6 +61,90 @@ test('a fresh copy greets its GM with the first steps until «Понятно» o
   assert.deepEqual(shown, ['players']);
   click(p.button('Понятно'));
   assert.doesNotMatch(text(p.body), /С чего начать/);
+});
+
+test('the first steps stay past the first scene of its own, marked as they are made, and go only with «Понятно»', async () => {
+  const kit = [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }];
+  const done = (p) => [...p.body.querySelectorAll('.gm-welcome li')].map((li) => li.querySelector('.gm-step-done') !== null);
+  let greeted = 0;
+  const first = page({ scenes: kit, greet: () => greeted++, chars: [{ kind: 'npc', owner: null }] });
+  await tick();
+  assert.deepEqual(done(first), [false, false, false]);
+  assert.match(text(first.body), /На столе сцена-пример/);
+
+  // the page after «Создать и перейти» and «Сохранить»: a scene of the GM's own is on the table
+  const [chars, roster] = [[], []];
+  const p = page({ scenes: [...kit, { id: 'yard', title: 'Двор', shown: true, kind: '2d' }], greet: () => greeted++, chars, roster });
+  await tick();
+  assert.equal(greeted, 1, 'the console is opened by itself on the examples alone');
+  assert.deepEqual(done(p), [true, false, false]);
+  assert.doesNotMatch(text(p.body), /На столе сцена-пример|Всё готово к игре/);
+  chars.push({ kind: 'pc', owner: null });
+  p.repaint();
+  assert.deepEqual(done(p), [true, true, false]);
+  roster.push({ name: 'Аня', screens: 0 });
+  p.repaint();
+  assert.deepEqual(done(p), [true, true, true]);
+  assert.match(text(p.body), /Всё готово к игре/);
+  const other = page({ scenes: [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }], campaign: 'old' });
+  await tick();
+  assert.equal(other.body.querySelector('.gm-welcome'), null, 'an old campaign opened at the same address is not a new one');
+  const had = window.addEventListener;
+  let stored = null;
+  window.addEventListener = (name, fn) => { if (name === 'storage') stored = fn; };
+  const second = page({ scenes: [...kit, { id: 'yard', title: 'Двор', shown: true, kind: '2d' }] });
+  await tick();
+  window.addEventListener = had;
+  assert.ok(second.body.querySelector('.gm-welcome'));
+  click(p.button('Понятно'));
+  stored({ key: 'dnd3d-welcome-done' });
+  assert.equal(second.body.querySelector('.gm-welcome'), null, 'the other page of the GM puts it away too');
+  const later = page({ scenes: [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }] });
+  await tick();
+  assert.equal(later.body.querySelector('.gm-welcome'), null);
+});
+
+test('after «Сохранить» of the first map the keys are at the card of the first steps, not at the end of the list', async () => {
+  const kit = [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }];
+  page({ scenes: kit });
+  await tick();
+  const p = page({ editor: { open() {} }, scenes: [...kit, { id: 'yard', title: 'Двор', shown: true, kind: '2d' }] });
+  p.tab.back();
+  await tick();
+  assert.equal(document.activeElement, p.body.querySelector('.gm-welcome'));
+});
+
+test('the kits are one folded line of the first steps, with the name of what lies on the table', async () => {
+  const p = page({ scenes: [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }],
+    kits: { fresh: true, kits: [{ id: '5e', name: '5e (SRD 5.1)', about: 'Заклинания.', abilities: 33, library: 41, taken: false, instead: true }] } });
+  await tick();
+  const line = p.body.querySelector('.gm-welcome-kits');
+  assert.equal(line.localName, 'details');
+  assert.equal(line.hasAttribute('open'), false);
+  assert.equal(text(line.querySelector('summary')), 'Набор способностей и вещей: Стартовый набор');
+  assert.ok(line.contains(p.button('Взять вместо стартового')), 'the choice is inside');
+});
+
+test('the form of a new scene is brought into sight whole, not its first field alone', async () => {
+  const p = page();
+  await tick();
+  let proto = Object.getPrototypeOf(p.body);
+  const had = proto.scrollIntoView;
+  const seen = [];
+  proto.scrollIntoView = function () { seen.push(this.getAttribute('aria-label')); };
+  try {
+    click(p.button('Новая сцена из картинки'));
+    await tick();
+    assert.deepEqual(seen, ['Новая сцена']);
+    const kit = page({ scenes: [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }] });
+    await tick();
+    click(kit.button('Сделать сцену'));
+    await tick();
+    assert.equal(seen.length, 2, 'the first step opens it as well');
+  } finally {
+    if (had) proto.scrollIntoView = had;
+    else delete proto.scrollIntoView;
+  }
 });
 
 test('a long list of scenes has a search by name and note; the steps of the order wait until it is empty', async () => {

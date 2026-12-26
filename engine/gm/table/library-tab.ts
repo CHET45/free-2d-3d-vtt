@@ -50,6 +50,10 @@ export function ownerChoices(roster: readonly RosterEntry[], chars: readonly Cha
   return { here, known };
 }
 
+/** The players' characters first: a new one is under the button that made it, not below the templates. */
+export const playersFirst = (chars: readonly CharView[]): CharView[] =>
+  [...chars.filter((c) => c.kind === 'pc'), ...chars.filter((c) => c.kind !== 'pc')];
+
 export function deleteConfirm(name: string, onScene: number): string {
   return onScene > 0 ? t`Удалить «${name}»? Его фигурки на сцене (${onScene}) тоже исчезнут` : t`Удалить «${name}»?`;
 }
@@ -234,7 +238,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
 
   const template = (): Tpl => {
     const off = store.phase() !== 'ready';
-    const chars = store.chars();
+    const chars = playersFirst(store.chars());
     if (menu && !store.char(menu.id)) menu = null;
     follow(chars);
     const long = chars.length >= SEARCH_FROM;

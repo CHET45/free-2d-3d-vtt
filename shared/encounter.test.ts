@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrangement, kept, plainLabel } from './encounter.ts';
+import { arrangement, faceNumber, kept, plainLabel } from './encounter.ts';
 import type { Encounter } from './encounter.ts';
 import type { Vec3 } from './model.ts';
 import { printEncounter } from './stable-json.ts';
@@ -30,6 +30,10 @@ test('without a name of its own a figurine goes by its number when others of its
   assert.equal(plainLabel(goblin, 'Главарь', [null, 'Гоблин 2', 'Гоблин 3'], ['Гоблин 3']), 'Гоблин 1');
   assert.equal(plainLabel(goblin, 'Гоблин 4', ['Гоблин 2'], []), 'Гоблин 4', 'a number they have read already stays');
   assert.equal(plainLabel({ name: 'Рин', unique: true }, 'Тень', [null, 'Рин 2']), null);
+});
+
+test('the number on a face is the one the table gave, never one of the GM\'s own words', () => {
+  assert.deepEqual([null, 'Гоблин', 'Гоблин 3', 'Гоблин 12', 'Одноглазый', 'Пост 12', 'Гоблин 03'].map((l) => faceNumber('Гоблин', l)), [null, null, 3, 12, null, null, null]);
 });
 
 test('who is kept: no player’s character, no summoned one, one of a unique; a number is given anew, a word stays', () => {

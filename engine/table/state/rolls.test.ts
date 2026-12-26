@@ -44,6 +44,7 @@ describe('what a roll is called', () => {
     const said = (label: string, s: RollSaid) => rollName({ label, from: null, said: s });
     assert.equal(said('Fire Bolt: to hit', { kind: 'cast', of: 'Огненный снаряд', part: 'hit' }), 'Огненный снаряд: попадание');
     assert.equal(said('Sword, damage', { kind: 'damage', of: 'Sword' }), 'Sword, урон');
+    assert.equal(said('Sword, damage', { kind: 'damage', of: 'Sword', crit: true }), 'Sword, критический урон');
     assert.equal(said('Construction “Chest”: Intelligence, DC 14', { kind: 'make', thing: 'Сундук', dc: 14 }), 'Созидание «Сундук»: Интеллект, Сл 14');
   });
   test('what a person has named keeps its words, and a roll without a name stays without one', () => {

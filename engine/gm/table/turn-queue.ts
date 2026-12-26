@@ -33,6 +33,29 @@ export async function sendTurn(table: Table, op: TurnOp): Promise<void> {
   if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
 }
 
+/** The figurines in sight that are not in the order, and how many hidden ones there are: those come in by the GM's hand alone. */
+function outside(table: Table): { shown: Id[]; hidden: number } {
+  const { store } = table;
+  const inside = new Set((store.turn()?.queue?.list ?? []).map((s) => s.token));
+  const others = store.tokens().filter((x) => !inside.has(x.id));
+  return { shown: others.filter((x) => !x.hidden).map((x) => x.id), hidden: others.filter((x) => x.hidden).length };
+}
+
+/** Before the first turn: one button for everyone standing in sight, with the initiative of those without a player. The fallen stay out. */
+export function joinOffer(table: Table, cls: string): Tpl {
+  const { store } = table;
+  const queue = store.turn()?.queue;
+  if (!queue || queue.at !== null || queue.spent) return nothing;
+  const { shown, hidden } = outside(table);
+  const tokens = shown.filter((id) => !fallenHere(store, id));
+  if (tokens.length === 0) return nothing;
+  const title = t`В порядок ходов встанут фигурки на виду, их ${tokens.length}, а инициативу стол бросит всем, у кого нет игрока. Игроки бросают себе сами`;
+  return html`<button type="button" class=${`${cls} turn-join`} ?disabled=${store.phase() !== 'ready'} title=${hidden > 0 ? `${title}. ${hiddenNote(hidden)}` : title}
+    @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}>${t('Добавить видимых и бросить инициативу')}</button>`;
+}
+
+const hiddenNote = (n: number): string => t`Скрытых фигурок не в списке: ${n}. Сами они не встанут: добавьте их из меню фигурки`;
+
 /** The list behind «Список», as the shell's popover shows it. */
 function queueBox(table: Table): Tpl {
   const { store } = table;
@@ -42,23 +65,26 @@ function queueBox(table: Table): Tpl {
   const send = (op: TurnOp) => () => void sendTurn(table, op);
   const inList = (id: Id): boolean => queue.list.some((s) => s.token === id);
   const selected = store.selection();
-  const others = store.tokens().filter((x) => !inList(x.id)).map((x) => x.id);
-  const shown = others.filter((id) => store.token(id)?.hidden === false);
+  const { shown, hidden } = outside(table);
   const fallen = fallenOf(table, queue.list.map((s) => s.token));
   return html`<div class="gm-queue"><h6>${t('ПОРЯДОК ХОДОВ')}</h6>
     ${queue.list.length === 0 ? html`<p class="sh-pop-hint">${t('Пока никого. Добавьте фигурки кнопками ниже или из меню фигурки.')}</p>` : html`<div class="gm-queue-list">${repeat(queue.list, (s) => s.token, (s) => {
       const c = store.charOf(s.token);
       const name = store.nameOf(s.token);
+      const tok = store.token(s.token);
+      const hp = tok ? store.hpOf({ char: tok.char, token: tok.id }) : null;
       const now = s.token === queue.at;
       return html`<div class=${`gm-queue-row${now ? ' at' : ''}${fallenHere(store, s.token) ? ' down' : ''}`}>${c ? avatar(c, 26, table.assetUrl) : nothing}
-        <span class="gm-queue-name" title=${name}>${name}${store.token(s.token)?.hidden ? html` <small>${t('скрыта')}</small>` : nothing}</span>
+        <span class="gm-queue-name" title=${name}>${name}${hp || tok?.hidden ? html`<small>${hp ? html`<span class="gm-queue-hp" aria-label=${t('Хиты')}>${hp.hp}/${hp.hpMax}${hp.hpTemp > 0 ? ` +${hp.hpTemp}` : ''}</span>` : nothing}${hp && tok?.hidden ? ' · ' : nothing}${tok?.hidden ? t('скрыта') : nothing}</small>` : nothing}</span>
         <input class="inp" type="text" inputmode="decimal" size="4" placeholder="—" aria-label=${t`Инициатива: ${name}`} ?disabled=${off}
           ${field<number | null>({ value: s.init ?? null, format: written, parse: initiative, commit: (init) => void sendTurn(table, { kind: 'init', token: s.token, init }) })}>
         <button type="button" class="sh-btn" aria-pressed=${String(now)} ?disabled=${off || now} title=${t('Отдать ход этой фигурке')} @click=${send({ kind: 'at', token: s.token })}>${now ? t('Ходит') : t('Ход')}</button>
         <button type="button" class="sh-ib" ?disabled=${off} title=${t('Убрать из порядка ходов')} aria-label=${t`Убрать из порядка: ${name}`} @click=${send({ kind: 'leave', token: s.token })}>${icon('x')}</button></div>`;
     })}</div>
     <p class="sh-pop-hint">${t('Больше число — раньше ход. Ничью решает дробь: 14,5 ходит раньше 14. Бросок инициативы из листа попадает сюда сам.')}</p>`}
+    ${hidden > 0 ? html`<p class="sh-pop-hint gm-queue-hidden">${hiddenNote(hidden)}</p>` : nothing}
     <div class="gm-queue-acts">
+      ${joinOffer(table, 'sh-btn pri')}
       ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
       ${selected !== null && !inList(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
       ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
@@ -97,7 +123,7 @@ export function mountTurnQueue(table: Table): () => void {
       toggle: () => void sendTurn(table, { kind: 'queue', on: !on() }),
     }),
     // the list open over the page follows the table; `refresh` of the buttons draws only a popover of their own
-    store.on(['turn', 'tokens', 'selection', 'phase'], () => {
+    store.on(['turn', 'tokens', 'chars', 'selection', 'phase'], () => {
       table.hudButtons.refresh();
       if (table.ctx.ui.hud.querySelector('.gm-queue')) table.ctx.ui.shell.pop.refresh();
     }),

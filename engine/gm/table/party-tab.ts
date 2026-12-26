@@ -21,6 +21,7 @@ import { hpStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { createRollAsks } from './roll-asks.ts';
+import { joinOffer, sendTurn } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface PartyRow {
@@ -159,12 +160,21 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
     </span>`;
   };
 
+  /** Where a fight by turns begins, the same as «Порядок ходов» of «Инструменты»; it ends on the round bar (fight-end.ts). */
+  const turns = (off: boolean) => {
+    const on = store.turn()?.queue !== undefined;
+    return html`<div class="gm-item pt-turns"><p class="gm-note">${on
+      ? t('Бой идёт по порядку ходов. На полосе раунда «Список» добавляет противников, «Закончить бой» его завершает.')
+      : t('Начинается бой? Включите порядок ходов: фигурки игроков встанут в него сами, остальных на виду добавит одна кнопка.')}</p>
+      ${on ? joinOffer(table, 'btn') : html`<button class="btn" type="button" ?disabled=${off} @click=${() => void sendTurn(table, { kind: 'queue', on: true })}>${t('Включить порядок ходов')}</button>`}</div>`;
+  };
+
   const asks = createRollAsks(table, () => partyRows(store), () => view.refresh());
 
   const view = mountView(tab.body, store, ['roster', 'chars', 'tokens', 'settings', 'campaign', 'phase', 'turn'], () => {
     const off = store.phase() !== 'ready';
     const lines = partyLines(store);
-    if (lines.length === 0) return html`<p class="gm-empty">${t('Игроков пока нет: они появятся, когда зайдут по ссылке или получат персонажа')}</p>`;
+    if (lines.length === 0) return html`<p class="gm-empty">${t('Игроков пока нет: они появятся, когда зайдут по ссылке или получат персонажа')}</p>${turns(off)}`;
     const dash = html`<span class="mut">—</span>`;
     const energy = energyOn(store);
     return html`<table class="pt-table">
@@ -181,7 +191,8 @@ export function mountPartyTab(tab: GmTab, table: Table): { dispose(): void } {
       </tr>`)}
     </table>
     ${asks.block()}
-    <div class="mut sm pt-note">${NOTE}</div>`;
+    ${turns(off)}
+    ${store.turn()?.queue === undefined ? html`<div class="mut sm pt-note">${NOTE}</div>` : nothing}`;
   }, () => visible);
 
   tab.onShow(() => {

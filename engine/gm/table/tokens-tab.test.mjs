@@ -20,6 +20,7 @@ registerHooks({
 
 const { NPC_COLORS, findTemplate, mountFigurines, nextColor, parseQuick, quickRequest, readRowHp, tokenGroups } = await import('./tokens-tab.ts');
 const bench = await import('../../table/ui/bench.mjs');
+const { settle } = bench;
 const { createConsole } = await import('../console.ts');
 const { placeHidden, setPlacer } = await import('./place.ts');
 
@@ -374,6 +375,23 @@ test('«Скрытно» stands beside the ready opponents too: one box in two p
   await placed[0].commit([[1, 0, 0]]);
   assert.deepEqual(boxes().map((x) => x.checked), [false, false]);
   assert.deepEqual(added.map((a) => a.hidden), [true, false]);
+});
+
+test('«Убрать павших» stands in «Фигурки» without any order of turns: the GM’s own at zero leave by one press', async () => {
+  const { b, tab } = section();
+  const at = (hp) => ({ vitals: { hp, hpMax: 7, hpTemp: 0, counters: [], conditions: [] } });
+  const button = () => tab.body.querySelector('.gm-fallen');
+  b.socket.fire('delta', { tokens: [bench.token('g1', 'goblin', at(7)), bench.token('g2', 'goblin', at(0)), bench.token('g3', 'goblin', at(0)), bench.token('r1', 'rin', at(0))] });
+  dom.flush();
+  assert.equal(b.table.store.turn()?.queue, undefined);
+  assert.equal(text(button()), 'Убрать павших (2)');
+  b.socket.answer('token:remove', () => ({ ok: true }));
+  click(button());
+  await settle();
+  assert.deepEqual(b.socket.requests('token:remove').map((r) => r.ids), [['g2', 'g3']], 'the player’s character lies where it fell');
+  b.socket.fire('delta', { tokens: [bench.token('g2', 'goblin', at(3)), bench.token('g3', 'goblin', at(1))] });
+  dom.flush();
+  assert.equal(button(), null);
 });
 
 test('«Скрытно» stands over the characters too; the quick NPC and a template obey it at the click, a player’s character never does', async () => {

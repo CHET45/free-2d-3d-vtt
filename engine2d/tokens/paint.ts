@@ -128,6 +128,21 @@ export function paintTurn(g: CanvasRenderingContext2D, x: number, y: number, r: 
   g.fill();
 }
 
+/** The number of one of several alike, «3» of «Гоблин 3», a small plate centred on (x, y) at the rim of its disc. The digits are of one width: nothing is measured at every picture. */
+export function paintNumber(g: CanvasRenderingContext2D, x: number, y: number, n: number): void {
+  const text = String(n);
+  const w = 6 * text.length + 6;
+  g.fillStyle = 'rgba(14,16,17,0.88)';
+  g.beginPath();
+  g.roundRect(x - w / 2, y - 6.5, w, 13, 6.5);
+  g.fill();
+  g.font = '700 10px system-ui, sans-serif';
+  g.fillStyle = '#f2eee6';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, x, y + 0.5);
+}
+
 /** The mark of a figurine that stands high, «↑30» (feet), a small plate centred on (x, y) at the rim of its disc. */
 export function paintHeight(g: CanvasRenderingContext2D, x: number, y: number, text: string, color: string): void {
   g.font = '700 11px system-ui, sans-serif';

@@ -28,11 +28,11 @@ export function readHeight(text: string): number | undefined {
 
 /** The row «Высота…» in the menu of every figurine this page may move; returns the removal. */
 export function mountHeight(table: Table<TableHost>): () => void {
-  const rest: TableSlots['figurineRows'] = table.slots.figurineRows;
-  table.slots.figurineRows = (id, menu) => html`${heightRow(table, id, menu)}${rest?.(id, menu) ?? nothing}`;
+  const rest: TableSlots['figurineOwn'] = table.slots.figurineOwn;
+  table.slots.figurineOwn = (id, menu) => html`${heightRow(table, id, menu)}${rest?.(id, menu) ?? nothing}`;
   return () => {
-    if (rest) table.slots.figurineRows = rest;
-    else delete table.slots.figurineRows;
+    if (rest) table.slots.figurineOwn = rest;
+    else delete table.slots.figurineOwn;
   };
 }
 

@@ -14,7 +14,7 @@ import { mountReplayEntry } from '../../engine/gm/replay/entry.ts';
 import { replaySession } from '../../engine/gm/replay/run.ts';
 import { keepStorageApart } from '../../engine/gm/replay/storage.ts';
 import { mountUndo } from '../../engine/gm/undo.ts';
-import { isFreshScene, mountScenesTab, postScenes } from '../../engine/gm/scenes-tab.ts';
+import { isFreshScene, isSetUp, mountScenesTab, postScenes } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
 import { mountHeight } from '../../engine/table/height.ts';
@@ -94,7 +94,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   sceneTab.appendChild(playHost);
   const noteHost = el('div', 'gm-scene-note-host');
   sceneTab.appendChild(noteHost);
-  mountPlaySession(playHost, table, {
+  const play = mountPlaySession(playHost, table, {
     open() {
       shell.show('scene');
       ctx.ui.shell.dock.show(CONSOLE_ID);
@@ -157,17 +157,22 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Сцены»: the list, a new scene, and the settings of this one's map
   const scenes = mountScenesTab(shell, table, {
     note: noteHost,
+    known: play.campaign,
     editor: createMapEditor(table, scene, { fogged: () => maskActive(fog.mirror.mask()), reload: () => location.reload() }),
     greet: () => {
       if (new URLSearchParams(location.search).has('debug')) return;
-      shell.show('scenes');
-      ctx.ui.shell.dock.show(CONSOLE_ID);
+      ctx.ui.afterHelp(() => {
+        shell.show('scenes');
+        ctx.ui.shell.dock.show(CONSOLE_ID);
+      });
     },
   });
-  if (isFreshScene(scene.id)) {
+  const [fresh, setUp] = [isFreshScene(scene.id), isSetUp(scene.id)];
+  if (fresh || setUp) {
     shell.show('scenes');
     ctx.ui.shell.dock.show(CONSOLE_ID);
-    scenes.edit();
+    if (fresh) scenes.edit();
+    else scenes.back();
   }
   // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
   attachRound(table, { extra: turnActions(table) });

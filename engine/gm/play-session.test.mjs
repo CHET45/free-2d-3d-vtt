@@ -1,5 +1,5 @@
 import { byText, click, dom, press, text } from '../table/ui/fake-html.mjs';
-import { snapshot, tableBench, settle } from '../table/ui/bench.mjs';
+import { gm, snapshot, tableBench, settle } from '../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
@@ -37,6 +37,71 @@ test('the GM sees paused session controls; no mutation is sent by mount, opening
   assert.equal(b.modal(), null);
   assert.deepEqual(b.requests(), []);
   b.view.dispose();
+});
+
+test('the evening of a table already known begins with one line: the scene, who is there, «Начать сессию»; once a day', async () => {
+  const chars = [{ ...gm('hero', 'Рин', { kind: 'pc', owner: 'Аня' }) }];
+  const at = (o = {}, status = initial, { campaign = 'mine', greeted = false } = {}) => {
+    const b = tableBench({ role: 'gm', name: '' });
+    const name = document.createElement('b');
+    name.className = 'sh-scene-name';
+    name.textContent = 'Двор';
+    b.table.ctx.ui.shell.top.appendChild(name);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = mountPlaySession(host, b.table, { open() {} });
+    const snap = snapshot({ you: { role: 'gm', name: '' }, chars, ...o });
+    b.connect({ ...snap, table: { ...snap.table, turn: o.turn ?? null }, roster: [{ name: 'Аня', screens: 1 }, { name: 'Гром', screens: 0 }], playSession: status });
+    dom.flush();
+    assert.equal(document.querySelector('.gm-evening'), null, 'not before the campaign is known');
+    view.campaign(campaign, greeted);
+    dom.flush();
+    return { ...b, view, line: () => document.querySelector('.gm-evening') };
+  };
+  const next = (b) => b.view.dispose();
+  const forget = (b) => { next(b); localStorage.clear(); };
+
+  localStorage.clear();
+  let b = at({ chars: [] });
+  assert.equal(b.line(), null, 'the first day of a new table');
+  next(b);
+  b = at();
+  assert.equal(b.line(), null, 'the rest of that day too');
+  forget(b);
+
+  b = at();
+  assert.match(text(b.line()), /^Двор · за столом: Аня\s/);
+  click(byText(b.line(), 'button', 'Начать сессию'));
+  assert.match(text(document.querySelector('.gm-play-dialog')), /Начать сессию\?/);
+  assert.deepEqual(b.socket.requests('session:control'), [], 'it asks as the button of «Сцена» does');
+  b.socket.fire('session:state', active);
+  dom.flush();
+  assert.equal(b.line(), null, 'begun: nothing more to say');
+  next(b);
+  b = at();
+  assert.equal(b.line(), null, 'seen today');
+  next(b);
+  b = at({}, initial, { campaign: 'another' });
+  assert.ok(b.line(), 'another campaign at the same address has an evening of its own');
+  forget(b);
+  b = at({}, initial, { greeted: true });
+  assert.equal(b.line(), null, '«С чего начать» greets him already');
+  forget(b);
+
+  b = at();
+  click(b.line().querySelector('.gm-evening-close'));
+  assert.equal(b.line(), null);
+  forget(b);
+
+  for (const [o, status, why] of [
+    [{ turn: { round: 3 } }, initial, 'a fight goes on'],
+    [{}, active, 'the session is recorded'],
+    [{}, { ...active, active: false, stoppedAt: Date.now() }, 'the evening is over'],
+  ]) {
+    b = at(o, status);
+    assert.equal(b.line(), null, why);
+    forget(b);
+  }
 });
 
 test('only a return to the start says what leaves the journal and where it stays', () => {

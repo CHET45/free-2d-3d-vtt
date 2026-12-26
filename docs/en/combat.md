@@ -58,20 +58,23 @@ own.
 ## The order of turns
 
 There is none by default. You switch it on: **Tools** → **Turn order**. A strip of portraits appears under “Round N” on
-every screen: the higher the initiative, the earlier the turn, and the one who goes now has a ring. On the map four
+every screen: the higher the initiative, the earlier the turn, and the one who goes now has a ring. Opponents of
+one kind have their number on the portrait: “3” of “Goblin 3”. On the map four
 wedges point at that figure, for everybody who sees it. The order only shows. Moving, rolling and using abilities is
 possible out of turn as well.
 
 - **Who is in the list.** At first the figures of the players' characters that are not hidden. Add the others from the
   menu of the figure (right click → **Add to the order of turns**) or with the buttons in **List** on the round bar.
-  There you also take a figure out and type its number. A fraction decides a tie: 14.5 goes before 14.
-  A group is quicker: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the
+  There you also take a figure out and type its number, and under each name stand its hit points (the list is yours alone). A fraction decides a tie: 14.5 goes before 14.
+  Before the first turn the round bar has **Add the visible and roll initiative**: every figure in sight but the fallen joins,
+  and the table rolls at once for all who have no player. The hidden ones never join by themselves; **List** says how many are left.
+  Or take a group: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the
   table rolls initiative for each of yours that has no number; if there is no order yet, it is switched on, with the players'
   characters in sight in it. A player's character comes in without a number, chosen or not: the player rolls, and **Roll for
   the others** helps whoever does not. A prepared
   encounter with **Straight into the order of turns** ticked (in its “⋯”) does the same when you place it.
-- **Remove the fallen.** A button in **List** and a row in the menu of a chosen group: your figures at zero hit points
-  leave the scene and the order, and the number beside it says how many. Players' characters and their companions stay.
+- **Remove the fallen.** A button in **List**, a row in the menu of a chosen group and a button in the section **Figures** beside
+  “Others” (there without an order of turns too): your figures at zero hit points leave the scene and the order, and the number beside it says how many. Players' characters and their companions stay.
   Ctrl+Z or “↶” brings them all back at once, to their old places.
 - **Initiative.** A player rolls it with **Roll initiative** under the strip (with several characters the button names the one it rolls
   for) or from the sheet, and the number comes

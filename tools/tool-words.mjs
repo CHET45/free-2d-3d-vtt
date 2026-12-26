@@ -18,10 +18,12 @@ const sentences = (words) => Object.fromEntries(Object.entries(words).filter(([k
  */
 export async function speakHere(lang, more = {}) {
   if (lang !== 'en') return speak(lang);
-  const [{ EN_CHECKS }, { EN }, { EN_GM }] = await Promise.all([
-    import('../shared/lang/checks-en.ts'), import('../shared/lang/en.ts'), import('../engine/gm/lang/en.ts'),
+  const [{ EN_CHECKS }, { EN }, { EN_GM }, { STARTER_EN, STARTER_TITLES }] = await Promise.all([
+    import('../shared/lang/checks-en.ts'), import('../shared/lang/en.ts'), import('../engine/gm/lang/en.ts'), import('../shared/lang/starter-en.ts'),
   ]);
-  return speak('en', { ...sentences(EN), ...sentences(EN_GM), ...EN_CHECKS, ...more });
+  // the example scenes, which the window names by their titles
+  const examples = Object.fromEntries(STARTER_TITLES.map((k) => [k, STARTER_EN[k]]));
+  return speak('en', { ...examples, ...sentences(EN), ...sentences(EN_GM), ...EN_CHECKS, ...more });
 }
 
 /**

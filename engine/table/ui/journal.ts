@@ -21,7 +21,7 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { t } from '../../../shared/i18n.ts';
 import { assetUrl, nameKey, newId, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { SayTo } from '../../../shared/protocol.ts';
+import type { RollEvent, SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
 import { createUnread, isPrivate } from '../state/unread.ts';
@@ -141,11 +141,15 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     refresh();
   });
 
-  function bodyOf(l: Extract<LineView, { kind: 'msg' }>) {
+  /** «Урон» under one's own hit; a replayed evening has nobody who rolls. */
+  const damageButton = (e: RollEvent | null) => (e && news && table.rolls.damageOf(e)
+    ? html`<button type="button" class="jr-reply jr-damage" title=${t('Бросить урон этой атаки')} @click=${(k: MouseEvent) => void table.rolls.damage(e, { shift: k.shiftKey, ctrl: k.ctrlKey, alt: k.altKey })}>${t('Урон')}</button>` : nothing);
+
+  function bodyOf(l: Extract<LineView, { kind: 'msg' }>, roll: RollEvent | null) {
     const b = l.body;
     if (b.type === 'roll') {
       return html`<div class=${b.critical ? 'rl rl-critical' : 'rl'}><span class="tot">${b.total}</span><div>${b.critical
-        ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small></div></div>`;
+        ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small>${damageButton(roll)}</div></div>`;
     }
     if (b.type === 'cast') {
       return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${table.slots.castLine?.(l.id) ?? nothing}`;
@@ -162,12 +166,12 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       : html`<button type="button" class="jr-reply" @click=${() => answer(l.reply!)}>${t('Ответить')}</button>`}`;
   }
 
-  function line(l: LineView, at: number) {
+  function line(l: LineView, at: number, roll: RollEvent | null) {
     const when = `${lineDay(at)}, ${lineTime(at)}`;
     if (l.kind !== 'msg') return html`<div class=${`msg ${l.kind}`} title=${when}>${l.text}</div>`;
     const side = (l.mine ? (gm ? ' gmm' : ' me') : '') + (l.named ? ' named' : '');
     return html`<div class=${`msg${side}`} style=${`--c:${l.color}`}><span class="jr-head"><b class="who">${l.who}</b><time title=${when}>${pick === 'picture' ? shelfDay(at) : lineTime(at)}</time>${gm && pick === 'picture'
-      ? html`<button type="button" class="jr-forget" title=${FORGET} aria-label=${FORGET} @click=${() => void forget(l.id)}>×</button>` : nothing}</span>${bodyOf(l)}</div>`;
+      ? html`<button type="button" class="jr-forget" title=${FORGET} aria-label=${FORGET} @click=${() => void forget(l.id)}>×</button>` : nothing}</span>${bodyOf(l, roll)}</div>`;
   }
 
   function answer(whom: string): void {
@@ -287,10 +291,10 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   };
 
   /** The lines of the picked kind with the words looked for, each with its time. */
-  const shown = (): { long: boolean; list: Array<{ at: number; view: LineView }> } => {
+  const shown = (): { long: boolean; list: Array<{ at: number; view: LineView; roll: RollEvent | null }> } => {
     const entries = journal.entries();
     const views = cache.lines(entries, authors, ctx);
-    const list = entries.flatMap((e, i) => (picked(e, pick) && !isEmpty(views[i]!) ? [{ at: e.at, view: views[i]! }] : []));
+    const list = entries.flatMap((e, i) => (picked(e, pick) && !isEmpty(views[i]!) ? [{ at: e.at, view: views[i]!, roll: e.kind === 'roll' ? e.roll : null }] : []));
     const long = list.length >= SEARCH_FROM;
     return { long, list: long && find ? list.filter((l) => finds(find, [said(l.view)])) : list };
   };
@@ -322,7 +326,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         if (readEnd && !was) look();
       }}>
         ${list.length === 0 ? html`<div class="msg sys jr-empty">${long && find.trim() ? t('Ничего не нашлось.') : pick === 'all' ? EMPTY : NONE}</div>` : nothing}
-        ${repeat(list, (l) => l.view.id, (l) => line(l.view, l.at))}
+        ${repeat(list, (l) => l.view.id, (l) => line(l.view, l.at, l.roll))}
       </div>
       ${slow ? html`<p class="jr-slow" role="status">${t('Отправляю… сервер пока не ответил')}</p>` : nothing}
       ${sayRow()}
@@ -382,6 +386,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     if (l.kind === 'msg' && l.body.type === 'text') pops.show({ who: l.who, color: l.color, note: l.body.note ?? '', text: l.body.text });
   });
   const offWho = store.on(['phase', 'selection'], look);
+  const offRolls = news ? table.rolls.onChange(refresh) : () => {};
   const offRoster = store.on('roster', () => gm && refresh());
   // whether players may write to each other
   const offPolicy = store.on('campaign', () => !gm && refresh());
@@ -412,6 +417,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       offLine();
       offWho();
       offRoster();
+      offRolls();
       offPolicy();
       document.removeEventListener('visibilitychange', look);
       pops?.clear();

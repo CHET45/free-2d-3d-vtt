@@ -246,6 +246,14 @@ test('the help card speaks of figurines', () => {
   assert.doesNotMatch(text, /[Кк]укл/);
 });
 
+test('what is for the keyboard alone is folded: the first page is short', () => {
+  const { root } = stage();
+  const folded = root.querySelector('.help-card details');
+  assert.equal(folded.querySelector('summary').textContent, 'С клавиатуры, без мыши');
+  assert.equal(folded.querySelectorAll('li').length, 2);
+  assert.equal([...root.querySelector('.help-card').querySelectorAll('li')].filter((li) => /без мыши/i.test(li.textContent)).length, 2);
+});
+
 /** Escape pressed on an element, as the browser sends it to the focused one; the event, to see whether it went on. */
 function escapeOn(el) {
   const e = new FakeEvent('keydown', { bubbles: true, key: 'Escape', code: 'Escape' });
@@ -288,6 +296,20 @@ test('help opens from ui.openHelp, and the page has no «?» button of its own',
   assert.equal(hud.querySelector('.help-btn'), null);
   ui.openHelp();
   assert.equal(root.querySelector('.help-overlay').classList.contains('open'), true);
+});
+
+test('what waits for the help card of a first visit comes after it, one time; later at once', () => {
+  const said = [];
+  const { root, ui } = stage({ seenHelp: false });
+  ui.afterHelp(() => said.push('first'));
+  ui.ready();
+  assert.deepEqual(said, []);
+  click(root.querySelector('.help-card .btn.primary'));
+  assert.deepEqual(said, ['first']);
+  ui.openHelp();
+  ui.afterHelp(() => said.push('second'));
+  click(root.querySelector('.help-card .btn.primary'));
+  assert.deepEqual(said, ['first', 'second']);
 });
 
 test('a layer adds a folded list of its own to the help card', () => {

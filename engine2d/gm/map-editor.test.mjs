@@ -90,6 +90,7 @@ test('a cell drawn on the picture sets the size; saving names the version it was
   click(p.button('Сохранить'));
   await tick();
   assert.equal(p.reloads(), 1);
+  assert.equal(sessionStorage.getItem('dnd3d-scene-set-up'), 'yard', 'the page that starts anew comes back to «Сцены»');
   const [body] = p.posts;
   assert.equal(body.id, 'yard');
   assert.equal(body.base, 'r1');

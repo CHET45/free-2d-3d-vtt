@@ -124,6 +124,10 @@ export interface TableSlots {
   vitalsChip?: (t: Target, char: CharView) => TemplateResult | typeof nothing;
   /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`; `at`: where the menu stands, for a popover a row opens in its place. */
   figurineRows?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
+  /** GM layer: the heading of the menu when this figurine is one of several chosen: `figurineRows` are then of all of them and stand first, the one's own rows follow under its name. null: it is alone. */
+  figurineMany?: (tokenId: Id) => string | null;
+  /** Rows of a figurine's menu that are about it alone, also when it is one of several chosen. */
+  figurineOwn?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
   /** GM layer: what stands under a cast's line of the journal; `id`: the line (`JournalEntry.id`). */
   castLine?: (id: string) => TemplateResult;
   /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
@@ -418,7 +422,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     journal,
     picture: mountShownPicture(wire, o.assetUrl ?? assetUrl, storage(() => sessionStorage)),
     sound: mountSound(ctx, wire, { now: () => o.clock.now() }),
-    rolls: createRolls({ wire, store, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
+    rolls: createRolls({ wire, store, journal, role: o.role, prefs: storage(() => localStorage), toast: (text) => o.toast(text) }),
     bar: createBar({ store, grid: shell.grid, toast: (text) => o.toast(text) }),
     slots: {},
     get hudButtons() {
@@ -469,7 +473,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30, badge: () => news });
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
-  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store));
+  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store), o.lobby === false ? null : table.rolls);
   if (o.role === 'player') {
     mountRollAsk(table);
     attachGiven(table);

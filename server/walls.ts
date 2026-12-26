@@ -20,6 +20,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { cellsOf, freeSpot } from '../shared/map-cells.ts';
 import { FLOOR_GAP, FLOOR_SLACK, floorAt, playersPlaces, smallOf, STAIRS_REACH } from '../shared/map2d.ts';
 import type { FloorsView, FloorView, MapLamp, MapWall, StairEnd } from '../shared/map2d.ts';
+import { faceNumber } from '../shared/encounter.ts';
 import { nameKey } from '../shared/ids.ts';
 import type { Character, Id, SceneObject, SceneTime, Token, Vec2, Vec3 } from '../shared/model.ts';
 import { basesOf, objectPoseAt, readerOf } from '../shared/objects/carry.ts';
@@ -275,7 +276,7 @@ interface Met { at: number; text: string }
 const isFigure = (v: unknown): v is KnownFigure & { at: number } => {
   const f = v as Partial<KnownFigure & { at: number }> | null;
   return typeof f === 'object' && f !== null && typeof f.at === 'number' && typeof f.name === 'string' && typeof f.look === 'object' && f.look !== null
-    && (f.portrait === null || typeof f.portrait === 'string');
+    && (f.portrait === null || typeof f.portrait === 'string') && (f.n === undefined || typeof f.n === 'number');
 };
 
 const encode = (bits: Uint8Array): string => Buffer.from(bits.buffer, bits.byteOffset, bits.byteLength).toString('base64');
@@ -339,7 +340,7 @@ export async function openWalls(o: {
   const met = new Map<Id, Map<Id, Met>>();
   const recall = (k: Pick<WallsFile, 'met'>): void => {
     for (const [id, list] of Object.entries(k.met ?? {})) {
-      met.set(id, new Map(Object.entries(list).map(([token, { at: when, name, look: looks, portrait }]) => [token, { at: when, text: JSON.stringify({ name, look: looks, portrait }) }])));
+      met.set(id, new Map(Object.entries(list).map(([token, { at: when, name, look: looks, portrait, n }]) => [token, { at: when, text: JSON.stringify({ name, look: looks, portrait, n }) }])));
     }
   };
   recall(kept);
@@ -823,7 +824,7 @@ export async function openWalls(o: {
           const player: Actor = { role: 'player', name: owner, key: nameKey(owner) };
           // the fog drawn by hand, the carrier of the figurine: what its player's page gets decides
           if (api.unseen(player, t.p, key) || tokenHidden(o.world, player, t)) continue;
-          text ||= JSON.stringify({ name: t.label ?? c.name, look: c.look, portrait: c.portrait } satisfies KnownFigure);
+          text ||= JSON.stringify({ name: t.label ?? c.name, look: c.look, portrait: c.portrait, n: faceNumber(c.name, t.label) ?? undefined } satisfies KnownFigure);
           let list = met.get(e.char);
           if (list === undefined) met.set(e.char, (list = new Map()));
           if (list.get(t.id)?.text !== text) news = true;

@@ -45,7 +45,7 @@ function bench(settings = {}, o = {}) {
     chars: o.chars ?? chars(),
     tokens: [token('t-akira', 'akira', { p: [3, 0, 3] }), token('t-ilya', 'ilya'), token('t-guard', 'guard')],
   });
-  snap.roster = [{ name: 'Baz', screens: 1 }, { name: 'Moonbeam', screens: 1 }, { name: 'Юки', screens: 2 }];
+  snap.roster = o.roster ?? [{ name: 'Baz', screens: 1 }, { name: 'Moonbeam', screens: 1 }, { name: 'Юки', screens: 2 }];
   if (o.turn) snap.table.turn = o.turn;
   b.connect(snap);
   const t = tab();
@@ -63,6 +63,41 @@ test('the table: Персонаж, Хиты, Защ., Воспр., ПЭ; nothing
   assert.deepEqual(b.t.body.querySelectorAll('th').map(text), ['Персонаж', 'Хиты', 'Защ.', 'Воспр.', 'ПЭ']);
   assert.match(text(b.t.body.querySelector('.pt-note')), /Игроки действуют свободно/);
   assert.equal(b.t.body.querySelector('.pt-act'), null);
+});
+
+test('the order of turns is begun from here, and the words follow it', async () => {
+  const b = bench();
+  const block = () => b.t.body.querySelector('.pt-turns');
+  assert.match(text(block()), /Начинается бой\? Включите порядок ходов/);
+  click(block().querySelector('button'));
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set'), [{ op: { kind: 'queue', on: true } }]);
+  b.delta({ turn: { round: 1, queue: { list: [], at: null } } });
+  dom.flush();
+  assert.match(text(block()), /Бой идёт по порядку ходов/);
+  assert.equal(b.t.body.querySelector('.pt-note'), null, '«Следующий раунд» of the note is not on the bar now');
+  const offer = block().querySelector('.turn-join');
+  assert.match(text(offer), /Добавить видимых и бросить инициативу/);
+  click(offer);
+  await settle();
+  const { op } = b.socket.requests('turn:set').at(-1);
+  assert.equal(op.kind, 'join');
+  assert.equal(op.roll, true);
+  assert.equal(op.tokens.some((id) => b.store.token(id).hidden), false);
+  b.delta({ turn: { round: 1, queue: { list: op.tokens.map((token) => ({ token })), at: null } } });
+  dom.flush();
+  assert.equal(block().querySelector('button'), null);
+});
+
+test('a GM who tries a fight alone, with no player\'s character, finds the order of turns here too', async () => {
+  const b = bench({}, { chars: [gm('guard', 'Страж')], roster: [] });
+  assert.match(text(b.t.body), /Игроков пока нет/);
+  click(b.t.body.querySelector('.pt-turns button'));
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set').at(-1).op, { kind: 'queue', on: true });
+  b.delta({ turn: { round: 1, queue: { list: [], at: null } } });
+  dom.flush();
+  assert.equal(text(b.t.body.querySelector('.pt-turns .turn-join')), 'Добавить видимых и бросить инициативу');
 });
 
 test('every player character has a row with its numbers: the player and whether online, hit points, Защита, Восприятие, ПЭ', () => {

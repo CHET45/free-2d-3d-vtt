@@ -1301,7 +1301,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(true));
   process.on('exit', () => table.closeSync());
 
-  say(dev ? `\nСцена «${scene}» запущена в режиме разработки: страницы обновляются при сохранении файлов.` : `\nСцена «${scene}» запущена.`);
+  say(dev ? `\nСцена «${scene}» запущена в режиме разработки: страницы обновляются при сохранении файлов.` : `\nСцена «${scenes.title(scene)}» запущена.`);
   const local = localSite(port, host);
   say(`  Ведущий, никому не давать: ${gmLink(site ?? local, KEY)}`);
   if (site) say(`  Игроки: ${site}`);
@@ -1312,7 +1312,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   for (const u of lan) say(`  Игроки в домашней сети: ${u}`);
   if (lan.length) say('  Дома ссылка не открывается? Разрешите Node.js в брандмауэре этого компьютера для частных сетей.');
   for (const line of table.report()) say(`  ${line}`);
-  say('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
+  if (scenes.kit(scene)) say('\n  Своя карта: по ссылке ведущего — консоль (клавиша G) → «Сцены» → «Новая сцена из картинки».');
   if (tunnel && !dev && !site) {
     tunnelled = startTunnel(port, showLink) !== null;
     missing = !tunnelled;
@@ -1346,7 +1346,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // or killed while this server was starting
     if (!process.connected) orphaned();
   }
-  say('\nОстановить: Ctrl+C\n');
+  say('\nВсё сохраняется само. Закончить: закройте это окно или нажмите Ctrl+C.\n');
 
   return {
     port: server.address().port,

@@ -30,6 +30,8 @@ export interface UIConfig {
   help: Array<[string, string]>;
   /** The controls of the view, before `help`; the 3D camera's by default. */
   baseHelp?: Array<[string, string]>;
+  /** Of them, what is for the keyboard alone: folded under the list. */
+  keysHelp?: Array<[string, string]>;
   /** The page is worked with fingers: the help speaks of them, and has no choice of a scroll device. */
   coarse?: boolean;
   /** The title of the help card. */
@@ -74,6 +76,8 @@ export interface UI {
   flashHint(text: string, ms?: number): void;
   /** The card of the controls; the bottom panel's menu opens it. */
   openHelp(): void;
+  /** Runs `then` once the card of the controls has been closed by whoever opens the page for the first time; at once later. */
+  afterHelp(then: () => void): void;
   /** A folded list more in that card, by its title: [key or place, what it does]. The GM's keys come through here. */
   addHelp(title: string, lines: ReadonlyArray<readonly [string, string]>): void;
   ready(): void;
@@ -113,6 +117,9 @@ const BASE_HELP: Array<[string, string]> = [
   [t('Осмотр места'), t('щелчок или касание по объекту, либо место из меню сцены — кнопка с названием сцены слева вверху')],
   [t('Фигурки'), t('свою фигурку можно перетащить: пока несёте, видно, сколько прошли. Щелчок по фигурке показывает её карточку')],
   [t('Линейка'), t('«Инструменты» на нижней панели или клавиша R: щёлкайте по точкам пути — отрезки складываются. Двойной щелчок заканчивает путь, Backspace убирает последнюю точку, Esc стирает')],
+];
+/** For the keyboard alone: folded, so that the first page is short. */
+const KEYS_HELP: Array<[string, string]> = [
   [t('Без мыши'), t('Tab до сцены, там Tab выбирает свою фигурку; стрелки ведут её шагами по полу, Enter ставит, Esc возвращает. Без выбранной фигурки стрелки двигают камеру, + и − приближают')],
   [t('Способность без мыши'), t('цифра начинает прицеливание; Tab и Shift + Tab перебирают цели в пределах дальности, стрелки тоже, а у способности по месту ведут точку или поворачивают направление; Enter применяет, Esc отменяет')],
 ];
@@ -183,6 +190,11 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     return ul;
   };
   const list = helpList([...(cfg.baseHelp ?? (cfg.coarse ? TOUCH_HELP : BASE_HELP)), ...cfg.help]);
+  const folded = (title: string, lines: ReadonlyArray<readonly [string, string]>): HTMLElement => {
+    const more = el('details', 'help-more');
+    more.append(el('summary', '', title), helpList(lines));
+    return more;
+  };
   // Scroll gestures: detected automatically, with a manual choice when the guess is wrong
   const wheelRow = el('div', 'wheel-row');
   const wheelSeg = el('div', 'seg wheel-seg');
@@ -196,6 +208,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   const wheelNow = el('span', 'muted');
   wheelRow.append(el('b', '', t('Прокрутка')), wheelSeg, wheelNow);
   card.append(list);
+  if (!cfg.coarse) card.append(folded(t('С клавиатуры, без мыши'), cfg.keysHelp ?? KEYS_HELP));
   if (h.onWheelMode && !cfg.coarse) card.append(wheelRow);
   card.append(el('p', 'muted', t('Камера у каждого своя. Фигурки, хиты и приёмы видят все за столом.')));
   const ok = el('button', 'btn primary', t('Понятно'));
@@ -223,12 +236,16 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     help.setAttribute('aria-modal', 'true');
     takeFocus();
   };
+  let waiting: Array<() => void> = [];
   const closeHelp = () => {
     help.classList.remove('open');
     help.removeAttribute('aria-modal');
     writeFlag(HELP_KEY);
     helpBack?.();
     helpBack = null;
+    const now = waiting;
+    waiting = [];
+    for (const then of now) then();
   };
   ok.addEventListener('click', closeHelp);
   help.addEventListener('click', (e) => e.target === help && closeHelp());
@@ -420,10 +437,12 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
       hintTimer = window.setTimeout(() => hint.classList.remove('show'), ms);
     },
     openHelp,
+    afterHelp(then) {
+      if (readFlag(HELP_KEY)) then();
+      else waiting.push(then);
+    },
     addHelp(title, lines) {
-      const more = el('details', 'help-more');
-      more.append(el('summary', '', title), helpList(lines));
-      card.insertBefore(more, list.nextSibling);
+      card.insertBefore(folded(title, lines), list.nextSibling);
     },
     ready() {
       document.body.classList.add('ready');

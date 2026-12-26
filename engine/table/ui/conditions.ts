@@ -163,7 +163,7 @@ export function openConditionPicker(table: Table, at: Element, h: ConditionHolde
       <div class="cond-list">${CONDITIONS.filter((k) => !on.has(k.id)).map((k) => html`<button class="sh-chip cond-pick" type="button" ?disabled=${full}
         @click=${() => put(k.id, term())}>${k.name}</button>`)}</div>
       <div class="cond-own">
-        <input class="inp cond-name" aria-label=${t('Своё состояние')} placeholder=${t('Своё: например, «Горит»')} maxlength=${LIMITS.label}
+        <input class="inp cond-name" aria-label=${t('Своё состояние')} placeholder=${t('Своё: «Горит»')} maxlength=${LIMITS.label}
           @input=${clear} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && own()}
           ${refTo((el) => (name = el))}>
         <button class="sh-btn" type="button" ?disabled=${full} @click=${own}>${t('Добавить')}</button>

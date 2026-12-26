@@ -93,7 +93,7 @@ front of the table hides the visitors' addresses (Docker Desktop does), the tabl
 start it with `--public-url`.
 
 Do not pass the game master's link on to anybody: whoever has opened it is the game master. If it did get out, stop the
-server, delete the file `gm-key` in the folder of the campaign (or `server/.gm-key` if the campaign lies inside the
+server, delete the file `gm-key` in the campaign folder (or `server/.gm-key` if the campaign lies inside the
 program) and start again: the old link stops working. Do not edit the file by hand, a short key is easier to guess.
 
 Open your own link on the computer where the table runs, at the address `localhost`. In a home network pages travel

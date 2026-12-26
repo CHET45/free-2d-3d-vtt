@@ -114,6 +114,8 @@ export interface ScenesApi {
   /** Null: nothing lives at this address. */
   handle(method: string | undefined, at: string, body: unknown): Promise<SceneAnswer | null>;
   title(id: string): string;
+  /** Whether it is an example of the project, not a scene of the GM's. */
+  kit(id: string): boolean;
   /** The folder of a scene. */
   dirOf(id: string): string;
   /** The scenes removed in the console: since when (ms) and where their folders lie. */
@@ -214,8 +216,9 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   const dirOf = (id: string): string => path.join(own(id) ? o.scenesDir : o.kitDir!, id);
   /** A scene of the GM's and one of the project's under one name: neither may stand in for the other. */
   const twice = (id: string): string | null => (o.kitDir !== undefined && existsSync(path.join(o.scenesDir, id)) && existsSync(path.join(o.kitDir, id))
-    ? `Сцена «${id}» есть и в папке данных, и в папке проекта. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта.` : null);
+    ? `Сцена «${id}» есть и в папке кампании, и в папке проекта. Оставьте одну; если вы переносили игру, уберите ту, что в папке проекта.` : null);
   const metaOf = (id: string): Obj => metaIn(dirOf(id));
+  const kit = (id: string): boolean => KIT.has(id) || !own(id);
   const title = (id: string): string => words(metaOf(id).title, LIMITS.title) || id;
 
   /** The GM's choice of the scenes listed, `campaign/scenes.json`; null when there is none yet. */
@@ -801,6 +804,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     createLevel,
     sweep,
     title,
+    kit,
     dirOf,
     removed,
     purge: (ids) => inTurn(() => purge(ids)),
@@ -822,9 +826,10 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         const shown = shownOf(all);
         const scenes = plan.inOrder(all).map((id) => {
           const note = plan.note(id);
-          return { id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) || !own(id), ...(note ? { note } : {}) };
+          return { id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: kit(id), ...(note ? { note } : {}) };
         });
-        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })), going: going.now(), ...(plan.broken() ? { unread: UNREAD[plan.broken()!] } : {}) } };
+        // `table`: which campaign this is, for what a page remembers of it: another folder may answer at the same address
+        return { code: 200, body: { current: o.current, table: sha256(Buffer.from(path.resolve(o.campaignDir))).slice(0, 12), canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })), going: going.now(), ...(plan.broken() ? { unread: UNREAD[plan.broken()!] } : {}) } };
       }
       if (method === 'GET' && at === '/gm/api/scenes/versions') return versions();
       if (method !== 'POST') return null;

@@ -92,7 +92,7 @@ test('one figurine selected alone can be kept too, and a name that is taken is n
 
 test('«Поставить» gives the place mode everyone with his place, and the click sends them all; who cannot stand is told', async () => {
   const b = open({ encounters: [pack({ figures: [...pack().figures, fig('lost', 5)] })], tokens: [TOKENS[0]] });
-  assert.match(text(b.row()), /4 фигурки: Волк ×2, Вожак/);
+  assert.match(text(b.row()), /4 фигурки: Волк ×2, Седой/);
   assert.match(text(b.row()), /Персонаж удалён, не встанет: 1 фигурка/);
   await b.press('Поставить', b.row());
   const [req] = b.placed;
@@ -104,6 +104,12 @@ test('«Поставить» gives the place mode everyone with his place, and t
     { char: 'wolf', ry: 0, label: null, p: [10, 0, 5] }, { char: 'wolf', ry: 0, label: null, p: [11.5, 0, 5] },
     { char: 'chief', ry: 1, label: 'Седой', p: [13, 0.2, 5] }] }]);
   assert.equal(b.toasts.at(-1), '«Стая»: на сцене 3 фигурки, игрокам не видно. Персонаж удалён: 1 фигурка.');
+});
+
+test('its row tells the names the GM gave by hand, whatever number the others have', () => {
+  const said = (...figures) => text(open({ encounters: [pack({ figures })] }).row());
+  assert.match(said(fig('wolf', 0, { label: 'Одноглазый' }), fig('wolf', 1), fig('wolf', 2, { label: 'Волк 7' }), fig('chief')), /4 фигурки: Волк ×2, Одноглазый, Вожак/);
+  assert.match(said(fig('wolf', 0, { label: 'Одноглазый' }), fig('wolf', 1, { label: 'Пост 12' }), fig('wolf', 2, { label: 'Пост 12' })), /3 фигурки: Одноглазый, Пост 12 ×2/);
 });
 
 test('a unique one that stands already stays out, and with nobody left the mode does not start', async () => {

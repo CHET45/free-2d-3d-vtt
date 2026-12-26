@@ -1,0 +1,3 @@
+/* The line at the start of an evening (evening.ts), under the button of the scene, in the box of who waits at the door. */
+.gm-evening-text { min-width: 0; max-width: 300px; overflow-wrap: anywhere; line-height: 1.35; }
+.gm-evening > .btn, .gm-evening > .sh-ib { flex: none; margin: 0; }

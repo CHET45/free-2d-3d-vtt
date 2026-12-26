@@ -34,6 +34,7 @@
 import { createHash } from 'node:crypto';
 import { isDark, litBy, ownRange, seesPoint } from '../shared/dark.ts';
 import type { Lamp } from '../shared/dark.ts';
+import { faceNumber } from '../shared/encounter.ts';
 import type { Character, Id, SceneObject, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, FogEyes, FogGhost, FogStatus, Notice } from '../shared/protocol.ts';
 import { basesOf, objectPoseAt, readerOf, tokenFeet } from '../shared/objects/carry.ts';
@@ -598,7 +599,11 @@ export function openFog(o: {
     if (!('p' in view) || w.masked(view.p)) return seen;
     if (key.startsWith('t:')) {
       const c = w.char((view as TokenView).char);
-      if (c !== undefined) seen.card = { name: (view as TokenView).label ?? c.name, look: structuredClone(c.look), portrait: c.portrait };
+      if (c !== undefined) {
+        const { label } = view as TokenView;
+        const n = faceNumber(c.name, label);
+        seen.card = { name: label ?? c.name, look: structuredClone(c.look), portrait: c.portrait, ...(n === null ? {} : { n }) };
+      }
     } else {
       seen.card = 'thing';
     }

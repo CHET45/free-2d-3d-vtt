@@ -199,6 +199,71 @@ test('medium quality keeps the critical result prominent with a quiet impact', (
   assert.equal(text(banner.querySelector('.roll-critical-total')), '25');
 });
 
+const hit = (o = {}) => shownRoll({ id: 'h1', label: 'Удар кулаком', vis: 'all', from: { kind: 'attack', ref: 'a1' }, formula: '1d20+3',
+  parts: [{ kind: 'dice', sign: 1, sides: 20, faces: [14], kept: [true], keep: null, value: 14 }], ...o });
+const natural = [{ kind: 'dice', sign: 1, sides: 20, faces: [20], kept: [true], keep: null, value: 20 }];
+const damageOn = (b) => b.hud.querySelectorAll('.roll-toast button').filter((x) => text(x) === 'Урон');
+
+test('one\'s own hit has «Урон» on its label and in the journal: one press, one damage, and nobody\'s hit points change', async () => {
+  const b = player();
+  b.app.ctx.ui.shell.dock.show('journal');
+  b.socket.fire('roll', hit());
+  dom.flush();
+  const inJournal = () => byText(b.hud.querySelector('.msgs'), 'button', 'Урон');
+  assert.ok(inJournal());
+  assert.equal(damageOn(b).length, 1);
+  click(damageOn(b)[0]);
+  await settle();
+  dom.flush();
+  assert.deepEqual(rolls(b).map((r) => [r.formula, r.said, r.vis, r.char]), [['1d4+1', { kind: 'damage', of: 'Удар кулаком', hit: 'h1' }, 'all', 'yuli']]);
+  assert.equal(damageOn(b).length, 0);
+  assert.equal(inJournal(), null, 'gone from the journal with it');
+  assert.equal(b.socket.requests('char:patch').length, 0);
+});
+
+test('«Урон» after a natural twenty throws the dice twice and says so; a hidden hit has a hidden damage', async () => {
+  const b = player();
+  b.socket.fire('roll', hit({ parts: natural, vis: 'gm' }));
+  click(damageOn(b)[0]);
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => [r.formula, r.said, r.vis]), [['2d4+1', { kind: 'damage', of: 'Удар кулаком', hit: 'h1', crit: true }, 'gm']]);
+});
+
+test('no «Урон»: another\'s hit, the hit of an ability, a skill, an attack without dice; a refused damage may be rolled again', async () => {
+  const b = player();
+  for (const o of [{ by: 'Боря' }, { by: '', role: 'gm' }, { said: { kind: 'cast', of: 'Вспышка', part: 'hit' } }, { from: { kind: 'skill', ref: 'stealth' } }, { from: { kind: 'attack', ref: 'a2' } }]) {
+    b.socket.fire('roll', hit(o));
+    assert.equal(damageOn(b).length, 0, JSON.stringify(o));
+  }
+  b.socket.answer('roll', () => ({ ok: false, code: 'rate' }));
+  b.socket.fire('roll', hit({ id: 'h2' }));
+  assert.ok(b.table.rolls.damageOf(hit({ id: 'h2' })));
+  await b.table.rolls.damage(hit({ id: 'h2' }));
+  assert.ok(b.table.rolls.damageOf(hit({ id: 'h2' })), 'nothing was rolled');
+});
+
+test('a hit whose damage is in the journal offers no second one: after a reload, from another page, rolled by hand', () => {
+  const dealt = (o) => shownRoll({ id: 'd1', label: 'Удар кулаком, урон', formula: '1d4+1', vis: 'all', from: { kind: 'damage', ref: 'a1' }, ...o });
+  const left = (...list) => {
+    const b = player();
+    b.socket.fire('journal:history', list.map((roll) => ({ id: roll.id, at: roll.t0, kind: 'roll', roll })));
+    return list.filter((e) => b.table.rolls.damageOf(e)).map((e) => e.id);
+  };
+  const said = (id) => ({ kind: 'damage', of: 'Удар кулаком', hit: id });
+  assert.deepEqual(left(hit()), ['h1']);
+  assert.deepEqual(left(hit(), dealt({ said: said('h1') })), []);
+  assert.deepEqual(left(hit(), hit({ id: 'h2' }), dealt({ said: said('h1') })), ['h2'], 'two hits, the damage of the first');
+  assert.deepEqual(left(hit(), dealt()), [], 'rolled from the sheet, or kept by an older table');
+  assert.deepEqual(left(hit(), dealt(), hit({ id: 'h2' })), ['h2'], 'the next hit of that attack');
+  for (const other of [{ from: { kind: 'damage', ref: 'a2' } }, { by: 'Боря' }, { figure: { token: 't9', name: 'Другая' } }]) assert.deepEqual(left(hit(), dealt(other)), ['h1'], JSON.stringify(other));
+
+  const b = player();
+  b.socket.fire('roll', hit());
+  assert.equal(damageOn(b).length, 1);
+  b.socket.fire('roll', dealt({ said: said('h1') }));
+  assert.equal(damageOn(b).length, 0, 'the label lets go of its button when the damage comes from another page');
+});
+
 test('at most three labels at once, the newest at the bottom', () => {
   const b = player();
   for (let i = 1; i <= 5; i++) b.socket.fire('roll', shownRoll({ id: `r${i}`, total: i }));
@@ -407,6 +472,18 @@ test('the GM rolls from the sheet of any character, for that character', async (
   click(row(b.hud.querySelector('.sheet [data-tab="main"]'), 'Скрытность'), { altKey: true });
   await settle();
   assert.deepEqual(rolls(b), [{ formula: '1d20+6', label: 'Скрытность', vis: 'gm', from: { kind: 'skill', ref: 'stealth' }, char: 'yuli' }]);
+});
+
+test('the GM has «Урон» on his own hits alone, and it is for the figurine that struck', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  const c = yuliFile();
+  b.connect(snapshot({ you: { role: 'gm' }, chars: [gm('yuli', 'Юлий', { ...c, view: 'gm', rev: 1, calc: sheetCalc(c, () => true) })] }));
+  b.socket.fire('roll', hit());
+  assert.equal(damageOn(b).length, 0, 'the player rolls his own');
+  b.socket.fire('roll', hit({ id: 'h2', by: '', role: 'gm', figure: { token: 't-2', name: 'Юлий 2' } }));
+  click(damageOn(b)[0]);
+  await settle();
+  assert.deepEqual(rolls(b).map((r) => [r.formula, r.char, r.token]), [['1d4+1', 'yuli', 't-2']]);
 });
 
 test('of several figurines of a sheet the roll names the one the sheet is open for, chosen or not', async () => {

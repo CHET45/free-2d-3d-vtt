@@ -213,3 +213,30 @@ test('the one chosen or in hand moves nobody', () => {
   p.state.drag = { id: 'a', from: [0, 0], to: [0, 3], hand: [0, 3], ry: 0 };
   assert.equal(p.draw(), 'a:- b:under');
 });
+
+test('one of several alike has its number on the disc while the map does not say its name; a name the GM gave has none', () => {
+  const p = page(['a', 0, 0], ['b', 3, 0], ['c', 6, 0], ['d', 9, 0]);
+  const call = (id, name) => { p.state.entries.get(id).d = { ...p.state.entries.get(id).d, monogram: 'Гоблин', name }; };
+  call('a', 'Гоблин');
+  call('b', 'Гоблин 2');
+  call('c', 'Одноглазый');
+  call('d', 'Гоблин 13');
+  const numbers = (scale) => {
+    const said = [];
+    const g = brush();
+    g.fillText = (text) => said.push(text);
+    p.layers.tokens(g, { view: { x: 0, z: 0, scale }, screen: { w: 800, h: 600 }, pad: 0, dpr: 1, moving: false, toScreen: (x, z) => [100 + x * scale, 100 + z * scale] });
+    return said;
+  };
+  assert.deepEqual(numbers(20), ['2', '13'], 'far off: dots alone');
+  assert.deepEqual(numbers(40), [], 'the names are on the plates');
+  assert.deepEqual(numbers(10), [], 'too small for a number');
+  p.select('b');
+  assert.deepEqual(numbers(20), ['13'], 'the chosen one is named');
+  p.select(null);
+  p.table.ctx.state.labels = false;
+  assert.deepEqual(numbers(20), [], 'the names are switched off');
+  p.table.ctx.state.labels = true;
+  p.state.plateHidden = (id) => id === 'd';
+  assert.deepEqual(numbers(20), ['2'], 'under the fog');
+});

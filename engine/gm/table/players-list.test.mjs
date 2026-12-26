@@ -70,6 +70,16 @@ test('what can be given: free player characters first, then the ones others hold
   assert.deepEqual(taken.map((c) => c.id), ['dorin', 'osip']);
 });
 
+test('the field for a name and its button stand first; what personal links change is folded under «Подробнее»', () => {
+  const b = bench();
+  const order = [...b.host.querySelectorAll('.gm-player-add, .gm-player-add-go, .gm-players-more, .gm-player')].map((x) => x.className.split(' ').at(-1));
+  assert.deepEqual(order.slice(0, 4), ['gm-player-add', 'gm-player-add-go', 'gm-players-more', 'gm-player']);
+  const more = b.host.querySelector('.gm-players-more');
+  assert.equal(more.localName, 'details');
+  assert.equal(more.hasAttribute('open'), false);
+  assert.ok(more.contains(b.host.querySelector('.gm-players-mode')));
+});
+
 test('a personal link is the players\' site with the key', () => {
   assert.equal(personalLink('https://x.trycloudflare.com', BAZ), `https://x.trycloudflare.com/#key=${BAZ}`);
   assert.equal(personalLink('https://table.example/', BAZ), `https://table.example/#key=${BAZ}`);
@@ -219,6 +229,20 @@ test('a name typed for the first link while others play is asked about under the
   click(byText(b.host.querySelector('.gm-first-link'), 'button', 'Только игроку Radish42'));
   await settle();
   assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Radish42' } }]);
+  assert.equal(input.value, '');
+});
+
+test('the button «Добавить» does what Enter does, and an empty name marks the field', async () => {
+  const b = bench({ roster: [] });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const input = b.host.querySelector('.gm-player-add');
+  click(b.host.querySelector('.gm-player-add-go'));
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(b.socket.requests('players:set'), []);
+  type(input, 'Аня');
+  click(b.host.querySelector('.gm-player-add-go'));
+  await settle();
+  assert.deepEqual(b.socket.requests('players:set'), [{ op: { kind: 'add', name: 'Аня' } }]);
   assert.equal(input.value, '');
 });
 

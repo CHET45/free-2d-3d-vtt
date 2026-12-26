@@ -397,6 +397,59 @@ test('the GM sees whose records he reads and follows the selection; on an owned 
   assert.deepEqual(items(b)[0].querySelectorAll('.rec-vis button').map((x) => x.disabled === true), [true, false, false]);
 });
 
+test('«Записать» after a figurine got a name asks whether it is the one written down: its card takes the name, or a new one is made', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const goblin = (id, label) => token(id, 'gob', { label });
+  const known = [{ ...RECORDS.people[0], id: 'g3', name: 'Гоблин 3', char: 'gob' }, { ...RECORDS.people[0], id: 'g2', name: 'Гоблин 2', char: 'gob' }];
+  const b = owner({ ...RECORDS, people: known }, {
+    chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), records: { ...RECORDS, people: known } }), card('gob', 'Гоблин')],
+    tokens: [token('t-yuli', 'yuli'), goblin('t2', 'Гоблин 2'), goblin('t3', 'Одноглазый'), goblin('t4', 'Гоблин 4')],
+  });
+  const pop = () => b.hud.querySelector('.sh-pop');
+  const sent = async () => {
+    t.mock.timers.tick(1000);
+    await settle();
+    dom.flush();
+    return ops(b);
+  };
+  b.table.records.write('t3');
+  dom.flush();
+  const [same, fresh, ...rest] = pop().querySelectorAll('button');
+  assert.match(text(same), /Да, это «Гоблин 3» Сессия 4, двор таверны\./);
+  assert.deepEqual([text(fresh).trim(), rest], ['Нет, новая карточка', []]);
+  assert.deepEqual(await sent(), [], 'nothing is written before the answer');
+  click(same);
+  assert.equal(b.toasts.at(-1), 'Карточка «Гоблин 3» теперь «Одноглазый»');
+  const [edit, ...none] = await sent();
+  assert.deepEqual([edit.list, edit.id, edit.set, none], ['people', 'g3', { name: 'Одноглазый' }, []]);
+  assert.equal(items(b).length, 2);
+  const cards = [{ ...known[0], name: 'Одноглазый' }, known[1]];
+  b.delta({ chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), rev: 2, records: { ...RECORDS, people: cards } })] });
+  for (const id of ['t3', 't2']) {
+    b.table.records.write(id);
+    dom.flush();
+    assert.equal(pop().hidden, true, 'the card carries its name');
+  }
+  // one called by hand while a card of another stands without its figurine: a new one, when the author says so
+  b.delta({ tokens: [goblin('t4', 'Стрелок')], gone: { tokens: ['t2'] } });
+  b.table.records.write('t4');
+  dom.flush();
+  click(byText(pop(), 'button', 'Нет, новая карточка'));
+  assert.equal(b.toasts.at(-1), 'Карточка «Стрелок» записана — видите только вы');
+  assert.deepEqual((await sent()).slice(1).map((op) => [op.op, op.item.name]), [['add', 'Стрелок']]);
+});
+
+test('«Записать» on a figurine without a number asks about the cards with one, each with what is in it', () => {
+  const known = [{ ...RECORDS.people[0], id: 'a', name: 'Гоблин 2', char: 'gob', session: 3, met: '', who: '', notes: 'Хромает' }, { ...RECORDS.people[0], id: 'b', name: 'Гоблин 2', char: 'gob', session: 4, met: '', who: '', notes: '' }];
+  const b = owner({ ...RECORDS, people: known }, {
+    chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), records: { ...RECORDS, people: known } }), card('gob', 'Гоблин')],
+    tokens: [token('t-yuli', 'yuli'), token('t1', 'gob')],
+  });
+  b.table.records.write('t1');
+  dom.flush();
+  assert.deepEqual([...b.hud.querySelectorAll('.rec-which button')].map((x) => text(x.querySelector('small'))), ['Сессия 3. Хромает', 'Сессия 4']);
+});
+
 test('the GM’s N writes «только мне» by default and the toast names who reads; picking «ведущему» names the owner', async () => {
   const b = gmBench();
   b.store.select('t-yuli');

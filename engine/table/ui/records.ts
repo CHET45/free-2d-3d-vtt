@@ -34,7 +34,7 @@ import { magicWords, statLabelsOf } from '../state/magic.ts';
 import type { CharEdit } from '../state/patch.ts';
 import { parseText } from '../state/parse.ts';
 import {
-  bonusText, clockTime, entryHead, mentionsOf, newEntry, nextSession, personFor, personLine, personOps, quickOps, readersText,
+  bonusText, clockTime, entryHead, mentionsOf, newEntry, nextSession, personFor, personHints, personLine, personsLeft, personOps, quickOps, readersText,
   sessionNow, splitMentions, type MentionPiece,
 } from '../state/records.ts';
 import type { Table } from '../table.ts';
@@ -224,11 +224,35 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
       return;
     }
     const name = store.nameOf(tokenId) || ch.name;
-    const found = personFor(rec.people, ch.id, name, tok.label !== null);
+    const figure = { char: ch.id, name, labelled: tok.label !== null, of: ch.name, others: store.tokensOf(ch.id).flatMap((x) => (x.id === tokenId ? [] : store.nameOf(x.id))) };
+    const found = personFor(rec.people, figure);
     if (found) {
       show({ person: found.id });
       return;
     }
+    const left = personsLeft(rec.people, figure);
+    if (left.length > 0) askWhich(id, name, left, personHints(left, rec.people), () => writeNew(id, rec, ch, name));
+    else writeNew(id, rec, ch, name);
+  }
+
+  /** The figurine may be one written down under another name: its card takes the new one, or it gets a card of its own. */
+  function askWhich(id: Id, name: string, left: readonly Person[], hints: readonly string[], fresh: () => void): void {
+    const pick = (run: () => void) => (): void => {
+      shell.pop.close();
+      if (canWrite(id)) run();
+    };
+    shell.pop.open(anchor, () => html`<h6>${name.toLocaleUpperCase('ru')}</h6>
+      <p class="sh-pop-hint">${t('В записях уже есть карточка такого существа. Это оно под новым именем?')}</p>
+      <div class="rec-which">${left.map((p, i) => html`<button type="button" class="sh-row" role="menuitem" @click=${pick(() => {
+        const now = name.trim().slice(0, LIMITS.shortText);
+        send(id, patchElement('people', p.id, { name: now }));
+        table.toast(t`Карточка «${p.name}» теперь «${now}»`);
+        show({ person: p.id });
+      })}>${icon('book')}<span>${t`Да, это «${p.name}»`}${hints[i] ? html` <small>${hints[i]}</small>` : nothing}</span></button>`)}</div>
+      <button type="button" class="sh-row" role="menuitem" @click=${pick(fresh)}>${icon('pencil')}${t('Нет, новая карточка')}</button>`, { label: t('Записать') });
+  }
+
+  function writeNew(id: Id, rec: Records, ch: CharView, name: string): void {
     const pid = newId();
     send(id, { ops: personOps({ char: ch.id, name, portrait: ch.portrait }, sessionNow(rec.diary, table.now(), store.campaign().session), pid, gmOf(id) ? gmPick : undefined) });
     table.toast(t`Карточка «${name}» записана — ${readers(id)}`);
@@ -244,17 +268,23 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
     const menu = { at: anchor, close: () => shell.pop.close(), redraw: () => shell.pop.refresh() };
     const charId = store.token(tokenId)!.char;
     const reads = gm || store.myChars().some((c) => c.id === charId);
-    shell.pop.open(anchor, () => html`<h6>${store.nameOf(tokenId).toLocaleUpperCase('ru')}</h6>
+    shell.pop.open(anchor, () => {
+      const many = table.slots.figurineMany?.(tokenId) ?? null;
+      const rows = table.slots.figurineRows?.(tokenId, menu) ?? nothing;
+      return html`${many === null ? nothing : html`<h6>${many.toLocaleUpperCase('ru')}</h6>${rows}`}
+      <h6>${store.nameOf(tokenId).toLocaleUpperCase('ru')}</h6>
       ${reads ? html`<button type="button" class="sh-row" role="menuitem" @click=${() => {
         shell.pop.close();
         store.select(tokenId);
         table.openSheet({ char: charId, token: tokenId });
       }}>${icon('sheet')}${t('Открыть лист')}</button>` : nothing}
-      ${table.slots.figurineRows?.(tokenId, menu) ?? nothing}
+      ${table.slots.figurineOwn?.(tokenId, menu) ?? nothing}
+      ${many === null ? rows : nothing}
       <button type="button" class="sh-row" role="menuitem" title=${t('Карточка в «Люди и существа»: новая или уже записанная')} @click=${() => {
         shell.pop.close();
         write(tokenId);
-      }}>${icon('book')}${t('Записать')}</button>`, { label: t('Фигурка') });
+      }}>${icon('book')}${t('Записать')}</button>`;
+    }, { label: t('Фигурка') });
   }
 
   // ── pieces ──

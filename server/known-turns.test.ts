@@ -66,7 +66,7 @@ describe('the order of turns under the fog of war of a 3D scene', () => {
     writeCampaign(campaignDir, {
       settings: { ...defaultSettings(), fog: true }, chars: chars(),
       table: { scene: 'example', tokens: [
-        makeToken('t-ilya', 'ilya', { p: WEST }), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-guard', 'guard', { p: EAST }), makeToken('t-lurker', 'lurker', { p: [8, 0, 4], hidden: true }),
+        makeToken('t-ilya', 'ilya', { p: WEST }), makeToken('t-rin', 'rin', { p: [9, 0, 1] }), makeToken('t-guard', 'guard', { p: EAST, label: 'Страж 2' }), makeToken('t-lurker', 'lurker', { p: [8, 0, 4], hidden: true }),
       ] },
       files: { 'sight/example.bin': encodeSight({ mesh: buildSolids([twoRooms()]).mesh, origin: [0, 0, 0], frames: [] }) },
     });
@@ -92,9 +92,10 @@ describe('the order of turns under the fog of war of a 3D scene', () => {
       assert.deepEqual((await order(gm, mio)).list, ['t-guard', 't-ilya', 't-rin'], 'in sight: as ever');
       await go(mio, 't-ilya', WEST);
       const lost = await order(gm, mio);
-      assert.deepEqual([lost.at, lost.list], ['t-guard', ['t-guard Страж', 't-ilya', 't-rin Рин']]);
+      assert.deepEqual([lost.at, lost.list], ['t-guard', ['t-guard Страж 2', 't-ilya', 't-rin Рин']]);
       assert.deepEqual(Object.keys(lost.raw!.list[0]).sort(), ['known', 'token'], 'neither a number nor a place');
-      assert.deepEqual(Object.keys(lost.known[0]).sort(), ['look', 'name', 'portrait']);
+      assert.deepEqual(Object.keys(lost.known[0]).sort(), ['look', 'n', 'name', 'portrait']);
+      assert.deepEqual(lost.known.map((k) => k.n), [2, undefined].slice(0, lost.known.length), 'the number that is in the name');
 
       await befall(gm);
       await go(gm, 't-guard', [7, 0, 0.6]);
@@ -149,7 +150,7 @@ describe('the order of turns on a flat map', () => {
   function campaign(name: string) {
     const campaignDir = path.join(scratch(name), 'campaign');
     writeCampaign(campaignDir, { chars: chars(), table: { scene: 'example', tokens: [
-      makeToken('t-ilya', 'ilya', { p: [5, 0, 5] }), makeToken('t-rin', 'rin', { p: [15, 0, 1] }), makeToken('t-guard', 'guard', { p: [15, 0, 5] }), makeToken('t-lurker', 'lurker', { p: [16, 0, 5], hidden: true }),
+      makeToken('t-ilya', 'ilya', { p: [5, 0, 5] }), makeToken('t-rin', 'rin', { p: [15, 0, 1] }), makeToken('t-guard', 'guard', { p: [15, 0, 5], label: 'Страж 2' }), makeToken('t-lurker', 'lurker', { p: [16, 0, 5], hidden: true }),
     ] } });
     return { campaignDir, start: async (map: WallMap) => {
       const t = await startTable({ campaignDir, sceneKind: '2d', chronicle: false, map });
@@ -171,9 +172,10 @@ describe('the order of turns on a flat map', () => {
       assert.deepEqual((await order(gm, mio)).list, ['t-guard', 't-ilya'], 'Рин stands aside of the doorway');
       await door(false);
       const lost = await order(gm, mio);
-      assert.deepEqual([lost.at, lost.list], ['t-guard', ['t-guard Страж', 't-ilya']]);
+      assert.deepEqual([lost.at, lost.list], ['t-guard', ['t-guard Страж 2', 't-ilya']]);
       assert.deepEqual(Object.keys(lost.raw!.list[0]).sort(), ['known', 'token']);
-      assert.deepEqual(Object.keys(lost.known[0]).sort(), ['look', 'name', 'portrait']);
+      assert.deepEqual(Object.keys(lost.known[0]).sort(), ['look', 'n', 'name', 'portrait']);
+      assert.deepEqual(lost.known.map((k) => k.n), [2, undefined].slice(0, lost.known.length), 'the number that is in the name');
 
       await befall(gm);
       await go(gm, 't-guard', [18, 0, 9]);
@@ -200,18 +202,19 @@ describe('the order of turns on a flat map', () => {
       await t.close();
     }
     const file = JSON.parse(fs.readFileSync(path.join(campaignDir, 'walls', 'example.json'), 'utf8')) as { met: Record<string, Record<string, { name: string }>> };
-    assert.deepEqual([Object.keys(file.met.ilya), file.met.ilya['t-guard'].name], [['t-guard'], 'Страж']);
+    assert.deepEqual([Object.keys(file.met.ilya), file.met.ilya['t-guard'].name], [['t-guard'], 'Страж 2']);
 
     ({ t, gm, mio } = await start(MAP));
     const katya = await player(t, 'Катя');
     try {
-      assert.deepEqual((await order(gm, mio)).list, ['t-guard Страж', 't-ilya'], 'over a restart');
+      const kept = await order(gm, mio);
+      assert.deepEqual([kept.list, kept.known[0].n], [['t-guard Страж 2', 't-ilya'], 2], 'over a restart');
       // the character goes to another player with whom it met; what she saw later herself is newer
       assert.deepEqual((await order(gm, katya)).list, ['t-guard', 't-rin']);
       await ok(gm, 'char:patch', { id: 'ilya', set: { owner: 'Катя' } });
       assert.deepEqual((await order(gm, mio)).list, []);
       await ok(gm, 'char:patch', { id: 'ilya', set: { owner: 'Мио' } });
-      assert.deepEqual((await order(gm, mio)).list, ['t-guard Страж', 't-ilya']);
+      assert.deepEqual((await order(gm, mio)).list, ['t-guard Страж 2', 't-ilya']);
       await ok(gm, 'walls:forget', {});
       assert.deepEqual((await order(gm, mio)).list, ['t-ilya']);
       assert.deepEqual((await order(gm, katya)).list, ['t-guard', 't-rin'], 'what is seen now stays');
@@ -232,7 +235,7 @@ describe('the order of turns on a flat map', () => {
       for (const x of [12, 8, 12]) await go(gm, 't-guard', [x, 0, 5], false);
       await go(gm, 't-guard', [15, 0, 5]);
       const lost = await order(gm, mio);
-      assert.deepEqual(lost.list, ['t-guard Страж', 't-ilya']);
+      assert.deepEqual(lost.list, ['t-guard Страж 2', 't-ilya']);
       await befall(gm);
       // comes near under the fog the GM drew: he does not see it, and is told nothing new
       await ok(gm, 'mask:set', { op: { kind: 'add', action: { kind: 'poly', mode: 'close', points: [[6, 4], [9, 4], [9, 6], [6, 6]] } } });
@@ -256,7 +259,7 @@ describe('the order of turns on a flat map', () => {
       await ok(gm, 'token:patch', { id: 't-lurker', hidden: false });
       await go(gm, 't-guard', [15, 3, 5]);
       await begin(gm);
-      assert.deepEqual((await order(gm, mio)).list, ['t-guard Страж', 't-ilya', 't-lurker', 't-rin']);
+      assert.deepEqual((await order(gm, mio)).list, ['t-guard Страж 2', 't-ilya', 't-lurker', 't-rin']);
       const again = await campaign('known-floors-up');
       const file = path.join(again.campaignDir, 'tables', 'example.json');
       const table = JSON.parse(fs.readFileSync(file, 'utf8')) as { tokens: Array<{ id: string; p: Vec3 }> };

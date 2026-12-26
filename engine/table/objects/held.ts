@@ -11,8 +11,8 @@ import type { Table, TableSlots } from '../table.ts';
 /** Adds the rows; `select` opens the card of a thing. Returns the removal. */
 export function mountHeld(table: Table<TableHost>, select: (id: Id) => void): () => void {
   const { store } = table;
-  const rest: TableSlots['figurineRows'] = table.slots.figurineRows;
-  table.slots.figurineRows = (id, menu) => {
+  const rest: TableSlots['figurineOwn'] = table.slots.figurineOwn;
+  table.slots.figurineOwn = (id, menu) => {
     const held = store.objects().flatMap((v) => (v.view !== 'absent' && v.wreck === null && v.body.kind !== 'zone'
       && v.carrier?.kind === 'token' && v.carrier.id === id ? [v] : []));
     return html`${held.map((v) => html`<button type="button" class="sh-row" role="menuitem" @click=${() => {
@@ -21,7 +21,7 @@ export function mountHeld(table: Table<TableHost>, select: (id: Id) => void): ()
     }}>${icon('hand')}${t`В руке: «${v.name}»`}</button>`)}${rest?.(id, menu) ?? nothing}`;
   };
   return () => {
-    if (rest) table.slots.figurineRows = rest;
-    else delete table.slots.figurineRows;
+    if (rest) table.slots.figurineOwn = rest;
+    else delete table.slots.figurineOwn;
   };
 }

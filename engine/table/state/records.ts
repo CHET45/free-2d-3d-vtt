@@ -5,6 +5,7 @@
 // newest one dated today, or one written into within SESSION_GAP_MS (an evening that goes past midnight); a quick line
 // with none of them makes the next entry, numbered after the highest number the viewer gets.
 
+import { faceNumber, numberOf } from '../../../shared/encounter.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { AssetId, Bonus, DiaryEntry, Id, Page, Person, Vis } from '../../../shared/model.ts';
 import type { SheetOp } from '../../../shared/protocol.ts';
@@ -38,6 +39,8 @@ export function clockTime(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** Characters of what tells one card from another of the same name. */
+const HINT = 60;
 const sessionWord = (n: number | null) => (n === null ? '' : t`Сессия ${n}`);
 
 /** «Сессия 4 · 15 ноября»; an own title stands between them. */
@@ -102,12 +105,38 @@ export function quickOps(
   return { ops: [{ op: 'add', list: 'diary', item: newEntry(id, session, now, only) }, { op: 'quick', id, text }], session, entry: id };
 }
 
+/** A figurine as «Записать» looks for its card: `of`: its character's own name; `others`: the names of the other figurines of that character. */
+export interface Written { char: Id; name: string; labelled: boolean; of: string; others: readonly string[] }
+
 /**
- * The card a figurine made: one of its character; for a figurine with a label of its own (one of several figurines of a
- * template) the card of its character that carries its name, so that each such figurine has a card of its own.
+ * The card a figurine made: the one of its character that carries its name. A figurine with no label of its own takes any card
+ * of its character that is not another figurine's: the author may have renamed the card. A name with a number the table gave
+ * («Гоблин 2») is another figurine's too, on the scene or not: such a card is asked about (`personsLeft`), not opened.
  */
-export function personFor(people: readonly Person[], char: Id, name: string, labelled: boolean): Person | null {
-  return people.find((p) => p.char === char && (!labelled || p.name === name)) ?? null;
+export function personFor(people: readonly Person[], f: Written): Person | null {
+  const cards = people.filter((p) => p.char === f.char);
+  return cards.find((p) => p.name === f.name) ?? (f.labelled ? undefined : cards.find((p) => !f.others.includes(p.name) && faceNumber(f.of, p.name) === null)) ?? null;
+}
+
+/**
+ * The cards of its character that no figurine carries the name of: the figurine may have been renamed since it was written
+ * down, and only the author knows. Numbers the table gives do not change into one another: «Гоблин 5» was never «Гоблин 3».
+ */
+export function personsLeft(people: readonly Person[], f: Written): Person[] {
+  const numbered = (name: string): boolean => numberOf(f.of, name === f.of ? null : name) > 0;
+  return people.filter((p) => p.char === f.char && !f.others.includes(p.name) && !(f.labelled && numbered(f.name) && numbered(p.name)));
+}
+
+/** What tells a card from others of the same name, a line per card: where and when met, the first words of its notes; for cards alike in that too, the place in the list. */
+export function personHints(cards: readonly Person[], people: readonly Person[]): string[] {
+  const about = cards.map((p) => {
+    const words = [personLine(p), p.notes.trim().replace(/\s+/g, ' ')].filter(Boolean).join('. ');
+    return words.length > HINT ? `${words.slice(0, HINT).trimEnd()}…` : words;
+  });
+  return cards.map((p, i) => {
+    const same = cards.some((q, j) => j !== i && q.name === p.name && about[j] === about[i]);
+    return same ? [t`${people.indexOf(p) + 1}-я в списке`, about[i]].filter(Boolean).join(' · ') : about[i]!;
+  });
 }
 
 /** The ops of «Записать»: a card with the figurine's name, portrait and character, and the session number. `vis` absent: the server's default. */

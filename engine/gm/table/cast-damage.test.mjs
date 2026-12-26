@@ -302,3 +302,47 @@ test('a player reads the line as ever', async () => {
   assert.match(text(dom.document.body), /Удар → Волк 1/);
   assert.equal(o.button(), null);
 });
+
+test('one at zero with temporary hit points left is a target like the rest: damage has them to take', async () => {
+  const o = await open({
+    journal: [cast('c1', [figure('w1', 'Волк 1'), figure('w2', 'Волк 2')]), rolled(roll('d', 7))],
+    tokens: [token('boss', 'boss'), token('w1', 'wolf', { vitals: { hp: 0, hpMax: 20, hpTemp: 5, counters: [] } }), token('w2', 'wolf', { vitals: { hp: 0, hpMax: 20, hpTemp: 0, counters: [] } })],
+  });
+  click(o.button());
+  assert.deepEqual([chosen(o.row('Волк 1')), chosen(o.row('Волк 2'))], [0, 2]);
+});
+
+test('the fallen stand apart at the bottom and take nothing till the GM gives them a share; healing reaches them', async () => {
+  const targets = [figure('w1', 'Волк 1'), figure('w2', 'Волк 2'), figure('w3', 'Волк 3'), figure('w4', 'Волк 4')];
+  const save = { stat: 1, half: true, dc: 14 };
+  const down = { hp: 0, hpMax: 20, hpTemp: 0, counters: [] };
+  const o = await open({
+    journal: [cast('c1', targets, saving(save)), rolled(roll('d', 7))],
+    tokens: [token('boss', 'boss'), token('w1', 'wolf', { vitals: down }), ...['w2', 'w3', 'w4'].map((id) => token(id, 'wolf', { vitals: own(12) }))],
+  });
+  o.b.socket.answer('cast:saves', () => ({ ok: true, asked: 1, left: [] }));
+  click(o.button());
+  const names = () => [...o.window().querySelectorAll('.gm-hit-list .gm-hit-name')].map((n) => n.getAttribute('title'));
+  assert.deepEqual(names(), ['Волк 2', 'Волк 3', 'Волк 4', 'Волк 1']);
+  assert.match(text(o.window()), /Уже лежат\./);
+  assert.match(text(o.window()), /Всем сразу: 3/);
+  assert.equal(chosen(o.row('Волк 1')), 2);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.deepEqual(asksOf(o), [{ id: 'c1', tokens: ['w2', 'w3', 'w4'] }], 'nobody asks a throw of the fallen');
+  // the GM raises him: he is a target like the rest, and is asked too
+  press(o.row('Волк 1'), 0);
+  assert.equal(chosen(o.row('Волк 1')), 0);
+  click(o.window().querySelector('[data-act="saves"]'));
+  await settle();
+  assert.deepEqual(asksOf(o)[1].tokens.includes('w1'), true);
+  assert.equal(chosen(o.row('Волк 1')), 0, 'the throw he waits for does not send him back to nothing');
+  dom.reset();
+  const heal = await open({
+    journal: [cast('c1', targets.slice(0, 2)), rolled(roll('d', 7))],
+    tokens: [token('boss', 'boss'), token('w1', 'wolf', { vitals: down }), token('w2', 'wolf', { vitals: own(12) })],
+  });
+  click(heal.button());
+  click(heal.window().querySelector('[data-act="heal"]'));
+  assert.deepEqual((await heal.sent()).map(([id, v]) => [id, v.hp]), [['w1', 7], ['w2', 19]]);
+});

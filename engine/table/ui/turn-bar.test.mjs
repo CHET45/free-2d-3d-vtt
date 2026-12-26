@@ -182,6 +182,8 @@ test('the end of the fight, or of the order alone, gives the zoom back; a turn t
 });
 
 test('the map a player has just moved by hand is left to him for a while; a tap and a figurine in the hand are no such move', async () => {
+  // long beside what a busy computer may oversleep in `later(10)`
+  const HOLD = 400;
   const root = document.createElement('div');
   const map = document.createElement('canvas');
   root.append(map);
@@ -189,7 +191,7 @@ test('the map a player has just moved by hand is left to him for a while; a tap 
   let holds = false;
   let rests = 0;
   const went = [];
-  const camera = createTurnCamera(root, { on: () => () => {}, holding: () => holds }, () => true, (id) => went.push(id), 60, () => rests++);
+  const camera = createTurnCamera(root, { on: () => () => {}, holding: () => holds }, () => true, (id) => went.push(id), HOLD, () => rests++);
   const ev = (type, x = 0) => map.dispatchEvent(new FakeEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch', buttons: 1, clientX: x, clientY: 0 }));
   const later = (ms) => new Promise((r) => setTimeout(r, ms));
   ev('pointerdown'); ev('pointermove', 5); ev('pointerup', 5);
@@ -200,24 +202,24 @@ test('the map a player has just moved by hand is left to him for a while; a tap 
   assert.deepEqual(went, ['a', 'b'], 'a figurine');
   ev('pointerdown'); ev('pointermove', 90);
   camera.turn('c');
-  await later(80);
+  await later(HOLD + 40);
   assert.equal(went.length, 2, 'a finger that rests holds it still');
   ev('pointerup', 90);
   await later(10);
   assert.deepEqual(went, ['a', 'b'], 'he looks');
   camera.turn('d');
-  await later(80);
+  await later(HOLD + 40);
   assert.deepEqual(went, ['a', 'b', 'd'], 'then to whose turn it is by now');
   ev('wheel');
   camera.turn('e');
   assert.equal(went.length, 3, 'the wheel is a hand too');
-  await later(80);
+  await later(HOLD + 40);
   camera.looks();
   camera.turn('f');
   assert.deepEqual(went.slice(3), ['e'], 'the keys as well');
   camera.over();
   assert.equal(rests, 0);
-  await later(80);
+  await later(HOLD + 40);
   assert.deepEqual([went.slice(3), rests], [['e'], 1], 'the end takes the place of a turn that waited');
   camera.turn(null);
   await later(5);
@@ -226,7 +228,7 @@ test('the map a player has just moved by hand is left to him for a while; a tap 
   camera.over();
   camera.turn('g');
   camera.dispose();
-  await later(80);
+  await later(HOLD + 40);
   assert.deepEqual([went.length, rests], [4, 1]);
   root.remove();
 });
@@ -343,6 +345,19 @@ test('one met and out of sight stands there grey under the name the player knows
   assert.equal(b.table.store.selection(), before, 'there is nothing to select');
 });
 
+test('of several alike each has its number on its face, the remembered one too; a name of the GM\'s adds nothing', () => {
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({
+    chars: [sheet('yuli', 'Юлий'), card('gob', 'Гоблин', { kind: 'npc', owner: null, hp: null })],
+    tokens: [token('t1', 'yuli'), token('g0', 'gob'), token('g2', 'gob', { label: 'Гоблин 2' }), token('g3', 'gob', { label: 'Одноглазый' })],
+  }));
+  const known = { name: 'Гоблин 4', look: { kind: 'chip', color: '#884422', scale: 1 }, portrait: null, n: 4 };
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: 't1', list: [{ token: 't1', init: 3 }, { token: 'g0' }, { token: 'g2' }, { token: 'g3' }, { token: 'g4', known }] } } });
+  dom.flush();
+  assert.deepEqual(faces(b).map((f) => text(f.querySelector('.turn-no') ?? { textContent: '' })), ['', '', '2', '', '4']);
+});
+
 test('the GM switches it on in «Инструменты», passes turns, writes initiative in «Список»', async () => {
   const b = tableBench({ role: 'gm', name: '' });
   attachRound(b.table, { extra: turnActions(b.table) });
@@ -383,6 +398,41 @@ test('the GM switches it on in «Инструменты», passes turns, writes 
   assert.deepEqual(ops().at(-1), { kind: 'join', tokens: ['x1'] });
 });
 
+test('before the first turn one press brings in everyone in sight and rolls for the opponents; the hidden are counted, never added', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  mountTurnQueue(b.table);
+  const vitals = { hp: 0, hpMax: 10, hpTemp: 0, counters: [], conditions: [] };
+  const chars = [gm('hero', 'Рин', { kind: 'pc', owner: 'Аня' }), gm('goblin', 'Гоблин', { kind: 'npc', unique: false })];
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars,
+    tokens: [token('h1', 'hero'), token('g1', 'goblin'), token('g2', 'goblin'), token('g3', 'goblin', { hidden: true }), token('dead', 'goblin', { vitals })],
+  }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  dom.flush();
+  const offer = () => b.hud.querySelector('.turn-join');
+  const queue = async (q) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 'h1' }], ...q } } });
+    await settle();
+    dom.flush();
+  };
+  assert.equal(offer(), null, 'no order, nothing to offer');
+  await queue({});
+  assert.equal(text(offer()), 'Добавить видимых и бросить инициативу');
+  assert.match(offer().getAttribute('title'), /их 2,/);
+  assert.match(offer().getAttribute('title'), /Скрытых фигурок не в списке: 1/);
+  click(offer());
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set').at(-1).op, { kind: 'join', tokens: ['g1', 'g2'], roll: true });
+  click(b.hud.querySelector('.turn-edit'));
+  dom.flush();
+  assert.match(text(document.querySelector('.gm-queue-hidden')), /Скрытых фигурок не в списке: 1/);
+  await queue({ list: [{ token: 'h1' }, { token: 'g1', init: 4 }, { token: 'g2', init: 3 }] });
+  assert.equal(offer(), null, 'the hidden one and the fallen one do not bring the button back');
+  await queue({ at: 'h1' });
+  assert.equal(offer(), null, 'the fight goes on: who comes later is added by «Список»');
+});
+
 test('after the last of the order has left on its turn the button is still «Следующий ход», and «‹» works in the first round', () => {
   const b = tableBench({ role: 'gm', name: '' });
   attachRound(b.table, { extra: turnActions(b.table) });
@@ -396,6 +446,27 @@ test('after the last of the order has left on its turn the button is still «С�
   dom.flush();
   assert.equal(text(b.hud.querySelector('.turn-pass')).trim(), 'Начать');
   assert.equal(b.hud.querySelector('.turn-back').disabled, true);
+});
+
+test('the GM’s list says how many hit points each has left, and follows them', () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  mountTurnQueue(b.table);
+  const vitals = (hp, hpTemp = 0) => ({ hp, hpMax: 7, hpTemp, counters: [] });
+  const goblin = (id, hp, extra = {}) => token(id, 'goblin', { vitals: vitals(hp), ...extra });
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false }), gm('rin', 'Рин', { kind: 'pc', owner: 'Аня', vitals: { ...gm('rin', 'Рин').vitals, hp: 20, hpMax: 22, hpTemp: 3 } })],
+    tokens: [goblin('g1', 7), goblin('g2', 2, { hidden: true }), token('t1', 'rin')],
+  }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 'g1' }, { token: 'g2' }, { token: 't1' }] } } });
+  dom.flush();
+  click(b.hud.querySelector('.turn-edit'));
+  dom.flush();
+  const said = () => document.querySelectorAll('.gm-queue-name small').map((x) => text(x).replace(/\s+/g, ' ').trim());
+  assert.deepEqual(said(), ['7/7', '2/7 · скрыта', '20/22 +3']);
+  b.socket.fire('delta', { tokens: [goblin('g1', 0)] });
+  dom.flush();
+  assert.equal(said()[0], '0/7');
 });
 
 test('«Убрать павших» of the list takes the GM’s figurines of the order at zero, by fifty in one step; nobody fallen, no button', async () => {

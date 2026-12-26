@@ -57,6 +57,21 @@ test('a house: the floor at zero height, the roof apart, the door an object the 
   assert.deepEqual(door.traits?.control, { who: 'party', may: ['operate'] });
 });
 
+test('the first view and the view from above hold the whole level, both storeys and the roof', async () => {
+  const { def } = await built(levelGlb(TWO_STOREYS));
+  const [w, h, d] = def.bounds!.max;
+  for (const v of def.views) {
+    const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 500);
+    cam.position.set(...v.position);
+    cam.lookAt(...v.target);
+    cam.updateMatrixWorld(true);
+    for (const x of [0, w]) for (const y of [0, h - 1]) for (const z of [0, d]) {
+      const at = new THREE.Vector3(x, y, z).project(cam);
+      assert.ok(Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1, `${v.id}: ${x},${y},${z} is out of the view`);
+    }
+  }
+});
+
 test('figurines enter on the floor of a room, however much stands in it', async () => {
   const chests: Block[] = [[[1, 0, 0.5], [5, 0.8, 2]], [[7, 0, 0.5], [11, 0.8, 2]], [[1, 0, 4], [5, 0.8, 5.5]]];
   for (const pieces of [HOUSE, [...HOUSE, { name: 'Chests', blocks: chests }]]) {

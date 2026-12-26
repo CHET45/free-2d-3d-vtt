@@ -17,7 +17,7 @@ test('a player sets the height of his own figurine from its menu, and has no suc
   b.socket.answer('token:patch', () => ({ ok: true, rev: 2 }));
   const host = document.createElement('div');
   document.body.append(host);
-  const menu = (id) => render(b.table.slots.figurineRows(id, { at: host, close() {}, redraw() {} }), host);
+  const menu = (id) => render(b.table.slots.figurineOwn(id, { at: host, close() {}, redraw() {} }), host);
   menu('w1');
   assert.equal(byText(host, 'button', 'Высота…'), null);
   menu('t-rin');

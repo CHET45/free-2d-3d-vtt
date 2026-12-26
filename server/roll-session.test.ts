@@ -180,6 +180,12 @@ test('what a roll is called comes to the others in parts, and a making is not a 
     await r.p1.request('roll:landed', { id: ack.id });
     await r.p2.sync();
     assert.deepEqual((r.p2.all('roll')[0][0] as RollEvent).said, said);
+    const crit: RollSaid = { kind: 'damage', of: 'Молот', crit: true, hit: ack.id };
+    const hard = await r.p1.request('roll', { formula: '2d6+2', label: 'Молот, урон', said: crit, vis: 'all' });
+    assert.ok(hard.ok);
+    await r.p1.request('roll:landed', { id: hard.id });
+    await r.p2.sync();
+    assert.deepEqual((r.p2.all('roll')[1][0] as RollEvent).said, crit);
     const bad = await r.p1.request('roll', { formula: '1d20', label: '', said: { kind: 'make', thing: 'Меч', dc: 1 }, vis: 'all' } as never);
     assert.equal(bad.ok, false);
   } finally {

@@ -9,6 +9,7 @@ import { WINDOW_EN } from '../server/lang/window-en.ts';
 import { speak, words } from '../server/window.mjs';
 import { wordsProblems } from './lang.mjs';
 import { ROOT } from './paths.mjs';
+import { speakHere } from './tool-words.mjs';
 
 afterEach(() => speak('ru'));
 
@@ -47,6 +48,13 @@ const ELSEWHERE = [
   // server/store/owned.ts, inside the line of a file over its limit; a refused --proxy (proxiesOf)
   '{0} байт при пределе {1}', '--proxy: «{0}» — не адрес и не сеть. Пример: --proxy 172.18.0.1 или --proxy 172.16.0.0/12',
 ];
+
+test('an example scene is named in the language of the window; a scene of the game master stays as he wrote it', async () => {
+  await speakHere('en');
+  assert.equal(words('\nСцена «Постоялый двор у переправы» запущена.'), '\nThe scene “The Inn by the Crossing” is on the table.');
+  assert.equal(words('Сцена «Лесной дом» запущена.'), 'The scene “Лесной дом” is on the table.');
+  assert.equal(words('Таверна «Сонный барсук»'), 'The Sleepy Badger Tavern');
+});
 
 async function spoken() {
   const { default: ts } = await import('typescript');

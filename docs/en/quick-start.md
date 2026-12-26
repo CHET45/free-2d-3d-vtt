@@ -53,7 +53,7 @@ grid, walls and doors with it.
 3. **Add a place** puts a named point on the map. Players read its name and the text under it.
 4. Walls, if you want them: **Room** takes two clicks on opposite corners, **Put a door** two clicks on the edges of the
    opening. With walls each player sees only what their character sees.
-5. **Save**. Every page updates at once.
+5. **Save**. Every page updates at once, and yours comes back to **Scenes**, where the card of first steps marks what is done.
 
 To come back later: **Scenes** → **Set up the map**.
 
@@ -61,7 +61,10 @@ A level made in Blender or downloaded as a `.glb` file becomes a 3D scene the sa
 file**, see [a level from a GLB file](game-master.md#a-level-from-a-glb-file).
 
 For somebody to fight, open **Figures** → **Ready opponents**, press **Place** beside one and click the map. Its sheet has hit
-points, Defense and attacks already.
+points, Defense and attacks already, and the attacks lie on the bottom panel. A press on one rolls to hit; if it hits, press
+**Damage** on the label of the roll or in the log. After a natural 20 the dice of the damage are rolled twice. The hit points of the target are yours to change. To go by initiative, **Party** →
+**Turn on the turn order**: the players' figures join it by themselves, **Add the visible and roll initiative** adds the opponents (never the hidden ones), and
+**End the fight** ends it.
 
 The abilities and things of a new table are the starter set, tied to no system. For D&D there is a ready kit beside it, “5e (SRD 5.1)”:
 33 spells and class features, each with its animation and icon, and 41 things for dungeons, taverns and roads. While
@@ -87,7 +90,7 @@ Copy the players' link from **Players** with **Copy** and send it. A player type
 the table knows them on any device.
 
 When a name already in use comes from a new device, you are asked first: press **Let in**. Or give everyone a
-link of their own: **Players** → **Add a player**. From the first such link on, the table admits only people with a link.
+link of their own: **Players** → **Add a player**, a name and **Add**. From the first such link on, the table admits only people with a link.
 The table asks before it: **Links for everyone playing** gives one to each player who is in. The question names those whose
 pages get the link by themselves and play on, and those you send it to; over the internet you send them all
 ([why](secrets.md)).
