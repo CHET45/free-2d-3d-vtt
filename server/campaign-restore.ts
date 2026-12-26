@@ -339,7 +339,7 @@ async function putIn(ready: Ready, to: RestoreTo, had: boolean, now: Date, halt?
   // only the lock and empty folders
   else await rm(to.campaignDir, { recursive: true, force: true });
   if ((await readdir(to.stateDir).catch(() => [])).length > 0) steps.push([to.stateDir, path.join(copy, 'state')]);
-  else await rm(to.stateDir, { recursive: true, force: true });
+  else if (await there(to.stateDir)) await rm(to.stateDir, { recursive: true, force: true });
   for (const id of ready.scenes) if (await there(path.join(to.scenesDir, id))) steps.push([path.join(to.scenesDir, id), path.join(copy, 'scenes', id)]);
   steps.push([path.join(at, 'campaign'), to.campaignDir], [path.join(at, 'state'), to.stateDir]);
   for (const id of ready.scenes) steps.push([path.join(at, 'scenes', id), path.join(to.scenesDir, id)]);

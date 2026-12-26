@@ -21,7 +21,9 @@ export interface Moves { steps: Move[]; copy: string }
 export const listFile = (base: string): string => path.join(base, ASIDE, LIST);
 
 export const codeOf = (e: unknown): string => (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '');
-export const there = (at: string): Promise<boolean> => stat(at).then(() => true, (e: unknown) => { if (codeOf(e) === 'ENOENT') return false; throw e; });
+/** What stands at no path: under a file Linux and macOS answer ENOTDIR, Windows ENOENT. */
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+export const there = (at: string): Promise<boolean> => stat(at).then(() => true, (e: unknown) => { if (ABSENT.has(codeOf(e))) return false; throw e; });
 
 /** An editor or a virus scanner may hold a file for a moment, and Windows then refuses to move its folder. */
 const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY']);
