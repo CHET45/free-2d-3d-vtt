@@ -75,7 +75,8 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   or the server's `log`, as one template; `tools/window.test.mjs` names a line without its English. The dictionaries of the
   pages come to the window from `tools/tool-words.mjs` (`speakHere`): the server imports nothing of `engine/`.
 - The command line (`tools/campaign.mjs`, `abilities.mjs`, `portable.mjs`, `new-scene.mjs`) begins with `speakFor(argv)`: the
-  language of the campaign it works on, or `VTT_LANG` and the computer's while the campaign names none. Its words are
+  language of the campaign it works on. A campaign that names none speaks `VTT_LANG`, else Russian, as its pages do; only one
+  nobody has played in yet asks the computer. Its words are
   `tools/lang/en.ts`, its help `tools/lang/usage.mjs`. `--json` is for programs and does not change.
 - A module of `shared/` that a page reads makes its texts through `t()` too; under Node it stays Russian.
 - Never through `t()`: names, notes, abilities, anything people wrote. The content that comes with the table (the starter

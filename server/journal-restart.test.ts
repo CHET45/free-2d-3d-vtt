@@ -67,6 +67,17 @@ async function room(name: string) {
       clock.advance(60_000);
       t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), clock: clock.now });
     },
+    /** To another scene, as tools/run.mjs does it: a new server that goes on with the recording. */
+    async move() {
+      assert.ok(t.table.playSession.leave('example', 'Таверна'));
+      for (const c of open) c.close();
+      open = [];
+      await t.close();
+      const carry = t.table.playSession.carried();
+      assert.ok(carry);
+      clock.advance(5_000);
+      t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), clock: clock.now, carry });
+    },
     async done() {
       for (const c of open) c.close();
       await t.close();
@@ -230,6 +241,28 @@ describe('the journal over a restart', () => {
       assert.deepEqual(seen.mio.asked, []);
       // the shelf keeps what was shown before; a picture of this evening is a line of it still
       assert.deepEqual(seen.mio.journal.flatMap((e) => (e.kind === 'picture' ? [[e.title, e.shelf === true]] : [])), [['Вид', true], ['Письмо', false]]);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a move to another scene while the session is recorded keeps the lines and the open requests: the same evening goes on', async () => {
+    const r = await room('journal-move');
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      await r.ok(gm, 'session:control', { action: 'start', rev: gm.snapshot.playSession!.rev });
+      await r.ok(mio, 'say', { text: 'до перехода', to: 'all' });
+      await roll(r, mio, 'Проверка до перехода', 'all', 'rin');
+      await r.ok(gm, 'roll:ask', { to: ['Мио'], what: { kind: 'row', row: 'skill.perception' }, note: '', vis: 'all' });
+      const before = (await look(r)).seen;
+      assert.equal(before.mio.asked.length, 1);
+      await r.move();
+      const { gm: again, seen } = await look(r);
+      assert.equal(again.snapshot.playSession!.active, true);
+      for (const who of ['gm', 'mio', 'katya'] as const) assert.deepEqual(texts(seen[who].journal), texts(before[who].journal), who);
+      assert.deepEqual(seen.mio.asked, before.mio.asked);
+      assert.deepEqual(seen.gm.asks, before.gm.asks);
     } finally {
       await r.done();
     }

@@ -14,15 +14,21 @@ export function languageOf(locale = process.env.VTT_LANG?.trim() || Intl.DateTim
   return RUSSIAN.has(locale.split('-')[0].toLowerCase()) ? 'ru' : 'en';
 }
 
-/** The language of the table in this campaign, before the server has read it: its setting, else the computer's. */
+/**
+ * The language of the table in this campaign, before the server has read it: its setting, else VTT_LANG. A campaign in use
+ * that names none is a Russian one, as its pages are, whatever the computer speaks: the releases before the setting wrote no
+ * language. Only a new campaign asks the computer.
+ */
 export function tableLanguage(campaign) {
+  const file = join(campaign, 'settings.json');
   try {
-    const { lang } = JSON.parse(readFileSync(join(campaign, 'settings.json'), 'utf8'));
+    const { lang } = JSON.parse(readFileSync(file, 'utf8'));
     if (lang === 'ru' || lang === 'en') return lang;
   } catch {
-    // none yet, or not readable: the server says what is wrong with it
+    // none yet, or not readable: the server says what is wrong with it, in the language of the computer
+    if (existsSync(file)) return languageOf();
   }
-  return languageOf();
+  return process.env.VTT_LANG?.trim() || untouched(campaign) ? languageOf() : 'ru';
 }
 
 /** Whether nobody has started a table on this campaign: no settings, characters or figurines on a scene. */

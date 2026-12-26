@@ -134,7 +134,8 @@ export function openPlaySessions(o:{
   relay:{checkpoint():RelayCheckpoint;restore(r:RelayCheckpoint):void};
   /** The doors and what was seen on a map with walls; null on another. */
   walls?():Pick<Walls,'keep'|'restore'>|null;
-  clearRuntime():void;resync():void;
+  /** `goesOn`: the evening of the scene before goes on here, so its journal and open requests stay. */
+  clearRuntime(goesOn:boolean):void;resync():void;
   chronicle?:false|{maxFileBytes?:number;maxFiles?:number};
   /** The record of the session stopped reaching the disk: told to the GM once, while `status().trouble` says so all along. */
   notice?(n:Notice):void;
@@ -218,6 +219,7 @@ export function openPlaySessions(o:{
         if(req.rev!==state.rev) return {ok:false,code:'stale',msg:'Состояние сессии уже изменилось.'};
         // All guarded disk writes and the in-memory commit below are synchronous, so even file pollers cannot interleave.
         const current=bytes(file);
+        const goesOn=carrying!==undefined;
         if((current===null?null:hash(current))!==tag) return {ok:false,code:'stale',msg:'Сохранённый снимок изменён вне стола; действие отменено.'};
         if(req.action==='start') {
           const before=baseline;
@@ -237,7 +239,7 @@ export function openPlaySessions(o:{
           catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;try{persist();}catch{}throw e;}
           // the file holds a start that reads now
           unread=null;
-          clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();o.resync();
+          clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(goesOn);o.resync();
         } else if(req.action==='stop') {
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
           tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
@@ -254,7 +256,7 @@ export function openPlaySessions(o:{
           const fresh=prepareRestore(o.world,checked,o.clock(),o.hooks);
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
           tag=atomic(file,{v:1,scene:o.scene,status:stopped,baseline},tag);
-          chronicle?.close();chronicle=null;state=stopped;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime();
+          chronicle?.close();chronicle=null;state=stopped;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(false);
           for(const c of fresh.chars) o.world.putChar(c);
           putLayout(o.world,fresh);o.world.setSettings(withPause(fresh.settings,o.world.settings));o.relay.restore(fresh.relay);
           if(checked.walls) o.walls?.()?.restore(checked.walls);

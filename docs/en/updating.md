@@ -42,7 +42,8 @@ folder of its own. To save typing, set the environment variable `VTT_DATA` inste
 before everything else, even when there is a `campaign/` in the program's folder.
 
 Without the option two copies of the program open the same campaign, but not at the same time: the second one says that
-the table already runs. Do not open a campaign with a program older than the one that wrote its files.
+the table already runs. Do not open a campaign with a program older than the one that wrote its
+files: [what is lost then](#going-back-to-an-older-program).
 
 If the table says that the data folder does not open, it cannot write there. Name another one with `--data`.
 
@@ -81,6 +82,13 @@ other, for `--data`), and cut these into it, rather than copy:
 | The game master's key | `server/.gm-key` | `gm-key` |
 | What is revealed on the scenes | `server/state/` | `state/` |
 
+If you have already started the new version, it has made an empty campaign in this folder. As long as you have not played in
+it, first delete everything in the folder and only then move yours: otherwise the empty settings and the example scene mix
+with your own.
+
+The abilities and things that come with the table and that you once deleted are back after the move: delete them again. Those
+the old version brought stay as they were in it.
+
 No `campaign/` may be left in the program: while a single file is there, the table plays from it. Leave the scenes
 `example`, `example-2d` and `example-crypt` where they are, they come with the program. 3D scenes stay in the program's
 `scenes/`, because they are built together with it: copy a 3D scene of your own into the new version yourself. None of
@@ -102,6 +110,9 @@ edits alone and does not bring back what you deleted.
 Start the table as usual. If the libraries have changed, `start.cmd` installs them itself. Docker is updated in another
 way: [The table in Docker](docker.md).
 
+The players' personal links stay the same. Whoever kept the page open should reload it: by itself it may
+stay the old one, and it does not say so.
+
 Open the console → **Settings**: the files of the campaign that the new version could not read are listed there. When
 the form of the files changes, the notes of the version say whether there is something to do. You can also check the
 campaign before the game with `node tools/campaign.mjs check`, and turn old files into the new form with
@@ -111,8 +122,24 @@ that way.
 The scenes `example`, `example-2d` and `example-crypt` are updated with the program. Try anything on them, but make a
 scene of your own for the game.
 
+## Going back to an older program
+
+Better not: make a copy of the campaign before you update and open that one with the older program. Versions 0.1.0 and 0.2.0
+do open a newer campaign, name in **Settings** the files they did not read whole, and keep almost everything they do not
+know. But they do not warn you of this:
+
+- **Floors and darkness.** The older program does not know them. On the map the players see the figures of other floors too,
+  and what the darkness hid.
+- **A map with floors.** Saved in the older program, it loses its floors. The new one brings them back: **Set up the map** →
+  **Earlier versions**.
+- **The order of the scenes.** It is lost when you hide or show a scene.
+- **A long sheet.** A character with a sheet over 1 MB is not at the table. The file stays whole, and in the new program the
+  character is there again.
+
 ## What behaves differently
 
+- **The log.** Versions 0.1.0 and 0.2.0 did not keep it between two starts, so it is empty after the update. The recorded
+  sessions are there.
 - **Long sheets.** A sheet now holds twice as much as before. An older version of the program does not read one that does.
 - **The campaign is apart from the program.** A new copy keeps it in a folder of its own, an old copy leaves it where it
   was. The abilities and things that come with the table went from `campaign/` to `starter/`. If you update with

@@ -489,8 +489,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   play = openPlaySessions({
     dir: o.campaignDir, scene: o.scene, title: o.sceneTitle, world: w, hooks: o.hooks, clock, log: o.log, frames, relay,
     chronicle: o.chronicle, notice, changed: () => void io.to('gm').emit('session:state', play!.status()),
-    clearRuntime() {
+    clearRuntime(goesOn) {
       clearRuntime();
+      if (goesOn) return;
       rolls.close(); rollAsks.clear(); journal.clear();
     },
     walls: () => (walls.keeps() ? walls : null), resync,
