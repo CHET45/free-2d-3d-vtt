@@ -8,7 +8,7 @@ import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { OpenArchive } from '../shared/protocol.ts';
 import { writeZip } from '../shared/zip.ts';
 import { finishMoves, Halted, listFile, move, whyStuck } from './campaign-moves.ts';
@@ -156,17 +156,46 @@ test('a change broken off is not ended under a table that runs, here or on anoth
   // the start of the table says it too, and starts nothing
   const lock = await takeLock(t.to.campaignDir, { scene: 'inn' });
   const files = t.list(true);
-  const run = await new Promise<{ code: number | null; out: string }>((resolve) => {
-    const kid = spawn(process.execPath, [fileURLToPath(new URL('../tools/run.mjs', import.meta.url)), '--data', t.base, '--host', '127.0.0.1', '--no-open'], { env: { ...process.env, VTT_LANG: 'ru' } });
-    let out = '';
-    for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { out += d; });
-    kid.once('exit', (code) => resolve({ code, out }));
-  });
+  const run = await start(t.base);
   lock.release();
   assert.match(run.out, /прошлый раз не закончен, а на этой папке сейчас работает стол/);
   assert.deepEqual([run.code, t.list(true), text()], [1, files, 'old']);
   assert.ok(await finishMoves(t.base));
   assert.equal(text(), 'new');
+});
+
+/** `tools/run.mjs` on this folder up to its end, `load`: a module it reads first. */
+const start = (base: string, load?: string) => new Promise<{ code: number | null; out: string }>((resolve) => {
+  const kid = spawn(process.execPath, [...(load ? ['--import', pathToFileURL(load).href] : []), fileURLToPath(new URL('../tools/run.mjs', import.meta.url)), '--data', base, '--host', '127.0.0.1', '--no-open'], { env: { ...process.env, VTT_LANG: 'ru' } });
+  let out = '';
+  for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { out += d; });
+  kid.once('exit', (code) => resolve({ code, out }));
+});
+
+test('a change that sticks half way starts no table on half a campaign: the window says what to do, and the next start ends it', async () => {
+  const t = table('open-stuck');
+  await t.ask('POST', '', zip(FRESH));
+  await t.ask('POST', 'yes');
+  // the new campaign cannot take its place, and the old one cannot go back to it
+  const load = path.join(scratch('open-stuck-load'), 'stuck.mjs');
+  fs.writeFileSync(load, `import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+const { rename } = fs;
+fs.rename = async (from, to) => {
+  if (String(to) === ${JSON.stringify(t.to.campaignDir)}) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+  return rename(from, to);
+};
+syncBuiltinESMExports();
+`);
+  const run = await start(t.base, load);
+  assert.equal(run.code, 1, run.out);
+  assert.match(run.out, /Перенос кампании не закончен, файлы целы.*запустите стол/s);
+  assert.doesNotMatch(run.out, /запущена|осталась прежней/);
+  assert.ok(fs.existsSync(listFile(t.base)));
+  assert.equal(fs.existsSync(t.to.campaignDir), false, 'no new one was made in the empty place');
+  assert.ok((await finishMoves(t.base))?.kept);
+  assert.equal(fs.readFileSync(path.join(t.to.campaignDir, 'settings.json'), 'utf8'), 'new');
+  assert.deepEqual(NEW_FILES.filter((f) => !fs.existsSync(path.join(t.base, f))), []);
 });
 
 test('an archive that waits is there still when the disk does not give the next one its place', async () => {

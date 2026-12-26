@@ -18,6 +18,7 @@ import { createInput, type Input } from '../engine/input.ts';
 import { createLoadingCore } from '../engine/loading/core.ts';
 import { mountLoadingScreen } from '../engine/loading/screen.ts';
 import { listenLoads, trackLoad } from '../engine/loading/track.ts';
+import { curtain, onCurtain } from '../engine/net/scene-curtain.ts';
 import { installShellDebug } from '../engine/shell/debug.ts';
 import { POP_ESCAPE_ORDER } from '../engine/shell/pop.ts';
 import type { KeyValue } from '../engine/shell/prefs.ts';
@@ -516,6 +517,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   }
   function frame(time: number): void {
     raf = 0;
+    // behind the curtain between two scenes nothing is seen: the frame asked for as it goes draws what came meanwhile
+    if (curtain.hides()) {
+      last = 0;
+      return;
+    }
     const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
     last = time;
     let again = false;
@@ -540,6 +546,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     if (again) request();
     else last = 0;
   }
+  onCurtain((up) => { if (!up) request(); });
   const addDraw = (layer: LayerName, draw: Draw, order = 0): (() => void) => {
     const list = layers.get(layer)!.draws;
     const entry = { draw, order };

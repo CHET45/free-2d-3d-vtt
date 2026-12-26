@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
+import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { stopChild } from './run.mjs';
 
 const ROOT = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'run-stop-'));
@@ -185,4 +187,51 @@ test('a fresh parent that nobody started (a container) counts the falls before i
   openFalls(file).clear();
   openFalls(file).clear();
   assert.equal(fs.existsSync(file), false);
+});
+
+test('the next server reads its program while the one before still holds the campaign, and goes when nobody tells it a scene', async (t) => {
+  const scene = `zz-ahead-${process.pid}`;
+  const dist = fileURLToPath(new URL(`../dist/${scene}`, import.meta.url));
+  for (const page of ['player', 'gm']) {
+    fs.mkdirSync(path.join(dist, page), { recursive: true });
+    fs.writeFileSync(path.join(dist, page, 'index.html'), '<!doctype html><title>x</title>');
+  }
+  const work = fs.mkdtempSync(path.join(ROOT, 'ahead-'));
+  const listen = (at) => new Promise((done, no) => { const s = createServer().once('error', no).listen(at, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+  const port = await listen(0);
+  const kids = [];
+  t.after(async () => {
+    for (const k of kids) await stopChild(k, 0);
+    fs.rmSync(dist, { recursive: true, force: true });
+  });
+  const ahead = () => {
+    const kid = fork(fileURLToPath(new URL('./run.mjs', import.meta.url)), ['--port', String(port), '--host', '127.0.0.1', '--data', work], { env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_AHEAD: '1' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+    let out = '';
+    for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { out += d; });
+    kids.push(kid);
+    return { kid, said: () => out, heard: () => new Promise((done) => { kid.once('message', done); kid.once('exit', (code) => done({ code })); }) };
+  };
+  const one = ahead();
+  assert.deepEqual(await one.heard(), { ahead: true }, one.said());
+  assert.deepEqual([fs.readdirSync(work), one.said()], [[], ''], 'nothing of the campaign is touched, nothing is said');
+  assert.equal(await listen(port), port, 'the port is free still');
+  const took = one.heard();
+  one.kid.send({ go: scene, env: { DND3D_RUN: 'r' } });
+  assert.deepEqual(await took, { took: true }, one.said());
+  assert.equal((await one.heard()).ready, true, one.said());
+  assert.ok(fs.existsSync(path.join(work, 'campaign', '.runtime', 'server.lock')));
+  assert.equal(await stopChild(one.kid, 20_000), 'stopped');
+  const two = ahead();
+  await two.heard();
+  const gone = new Promise((done) => two.kid.once('exit', done));
+  two.kid.disconnect();
+  assert.equal(await gone, 0);
+  // the same between the word and the end of the start: nobody would be left to stop it
+  const three = ahead();
+  await three.heard();
+  const left = new Promise((done) => three.kid.once('exit', done));
+  three.kid.once('message', () => three.kid.disconnect());
+  three.kid.send({ go: scene, env: { DND3D_RUN: 'r' } });
+  assert.equal(await Promise.race([left, new Promise((done) => setTimeout(done, 20_000, 'it went on alone').unref())]), 0, three.said());
+  assert.equal(fs.existsSync(path.join(work, 'campaign', '.runtime', 'server.lock')), false);
 });

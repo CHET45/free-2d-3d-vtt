@@ -27,7 +27,7 @@ import { reorderHandle, moveBy } from '../table/ui/reorder.ts';
 
 /** `kit`: comes with the table and is replaced with it, so the GM works on a copy. */
 export interface SceneEntry { id: string; title: string; shown: boolean; kind: '2d' | '3d' | 'level' | null; kit?: boolean; /** The GM's own words about it. */ note?: string }
-export interface ScenesState { current: string; canSwitch: boolean; scenes: SceneEntry[]; removed?: Array<{ id: string; title: string }>; going?: SceneGoing | null }
+export interface ScenesState { current: string; canSwitch: boolean; scenes: SceneEntry[]; removed?: Array<{ id: string; title: string }>; going?: SceneGoing | null; /** The file of the list could not be read: what became of it, in the server's words. */ unread?: string }
 
 /** The settings of the 2D map, or of the level, on the table. */
 export interface SceneEditor {
@@ -180,6 +180,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   /** The order to send: one request at a time, so the last one is the last to arrive. */
   let ordered: string[] | null = null;
   let ordering = false;
+  /** The order as the server has it: another window may have changed it since. */
+  let confirmed: string[] = [];
   /** The scene just moved by «↑» or «↓»: the same button of it is under the keys again. */
   let stepped: { id: string; by: -1 | 1 } | null = null;
   const layouts = layoutsBlock(() => paint());
@@ -292,6 +294,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   async function reorder(ids: string[]): Promise<void> {
     if (!state) return;
     const at = new Map(ids.map((id, i) => [id, i]));
+    if (!ordering) confirmed = state.scenes.map((s) => s.id);
     state.scenes.sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length));
     ordered = ids;
     error = '';
@@ -301,7 +304,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     while (ordered !== null) {
       const next = ordered;
       ordered = null;
-      const res = await postScenes('order', { ids: next });
+      const res = await postScenes('order', { ids: next, was: confirmed });
+      if (res.ok) confirmed = next;
       if (res.ok || ordered !== null) continue;
       await load();
       error = res.error;
@@ -513,6 +517,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
         party = (e.target as HTMLInputElement).checked;
         withParty.set(party);
       }}>${t('С отрядом')}</label>` : nothing}
+      ${state?.unread ? html`<p class="gm-play-error" role="status">${heard(state.unread)}</p>` : nothing}
       ${going.view()}
       <ul class=${showAll ? 'gm-scenes-list gm-scenes-all' : 'gm-scenes-list'}>
         ${shown.map((s) => {

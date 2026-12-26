@@ -29,7 +29,7 @@ import type { SceneData } from './scene-data.ts';
 import { sceneGoing } from './scene-going.ts';
 import type { Trip } from './scene-going.ts';
 import { noteText, openScenePlan, reordered, SCENE_NOTES } from './scene-plan.ts';
-import { replaceGuarded, sha256 } from './store/atomic.ts';
+import { removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** Scenes a campaign may hold before the console makes no more. */
@@ -165,6 +165,12 @@ export function sceneIdFor(title: string, taken: (id: string) => boolean): strin
   if (!taken(base)) return base;
   for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
 }
+
+/** What the GM is told of a `campaign/scenes.json` that is no list. */
+const UNREAD = {
+  now: 'Файл campaign/scenes.json не читается, поэтому порядок и короткий список пока обычные. Первая же правка списка запишет его заново, а прежний ляжет в campaign/backups/scene-list.',
+  kept: 'Файл campaign/scenes.json не читался, порядок и короткий список начаты заново. Прежний файл лежит в campaign/backups/scene-list.',
+};
 
 export function openScenes(o: ScenesOptions): ScenesApi {
   const plan = openScenePlan(o);
@@ -326,8 +332,14 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
   }
 
-  async function order(ids: unknown): Promise<SceneAnswer> {
+  /** `was`: the order the GM's page began from; one that sends none is not checked. */
+  async function order(ids: unknown, was: unknown): Promise<SceneAnswer> {
     if (!Array.isArray(ids)) return refuse(400, 'Нет такой сцены.');
+    if (Array.isArray(was)) {
+      // a scene made or removed meanwhile moves none of the others
+      const both = plan.inOrder(o.list()).filter((id) => was.includes(id));
+      if (both.join('\n') !== was.filter((id) => both.includes(id as string)).join('\n')) return refuse(409, 'Порядок сцен изменили в другом окне. Список обновлён, переставьте ещё раз.');
+    }
     try {
       await plan.save({ order: reordered(everyOne(), ids.filter((x): x is string => typeof x === 'string')) });
     } catch (e) {
@@ -399,7 +411,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         await rm(dir, { recursive: true });
         // a folder of the same name put back by hand owns these files now
         if (!existsSync(dirOf(id))) {
-          await Promise.all(filesOf(id).map((file) => rm(file, { force: true })));
+          await Promise.all(filesOf(id).map(removeFile));
           await Promise.all([...OF_SCENE, 'sight', 'fog', 'scenes', SCENE_NOTES].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
         }
         gone++;
@@ -774,7 +786,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
           const note = plan.note(id);
           return { id, title: title(id), shown: shown.has(id), kind: o.kind(id), kit: KIT.has(id) || !own(id), ...(note ? { note } : {}) };
         });
-        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })), going: going.now() } };
+        return { code: 200, body: { current: o.current, canSwitch: o.canSwitch, scenes, removed: removed().map((s) => ({ id: s.id, title: s.title })), going: going.now(), ...(plan.broken() ? { unread: UNREAD[plan.broken()!] } : {}) } };
       }
       if (method === 'GET' && at === '/gm/api/scenes/versions') return versions();
       if (method !== 'POST') return null;
@@ -801,7 +813,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
           }
           return { code: 200, body: { ok: true } };
         });
-        case '/gm/api/scenes/order': return inTurn(() => order(b.ids));
+        case '/gm/api/scenes/order': return inTurn(() => order(b.ids, b.was));
         case '/gm/api/scenes/note': return inTurn(() => writeNote(b));
         case '/gm/api/scenes/switch': return move(b.to, b.party === true);
         case '/gm/api/scenes/new': return inTurn(() => create(b));

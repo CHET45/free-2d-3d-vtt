@@ -32,6 +32,9 @@ node --test            # the tests alone
 node tools/smoke.mjs   # a short game on the example scenes and on a level from a file in a Chrome with no window, in Russian and in English, a few minutes; --lang ru or en plays one
 ```
 
+On Windows, a test of files can be run as Linux and macOS would answer it:
+`NODE_OPTIONS="--import file:///C:/path/to/tools/like-linux.mjs" node --test server/half-done.test.ts`.
+
 A pull request runs the same checks on Linux and Windows, on the oldest Node.js the table supports and on a current one, on macOS
 in a workflow of its own (it waits long for a machine at times),
 and the game in the browser on Linux, in English and in Russian. Run it yourself after a change of what the pages do (`node tools/check.mjs --smoke` ends with

@@ -23,13 +23,13 @@
 
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { dataFolder, played, prepareData, refreshInside, starterOf } from './data-folder.mjs';
 import { firstLanguage, languageOf, tableLanguage } from './first-language.mjs';
-import { chosen, fresh, keepLast, titleOf, usual } from './last-scene.mjs';
+import { afterArchive, chosen, fresh, keepLast, playedLast, titleOf, usual } from './last-scene.mjs';
 import { isMain } from './main.mjs';
 import { openPage, opensPage } from './open-page.mjs';
 import { DATA_ENV, launcher, places, ROOT, SCENES, usualData } from './paths.mjs';
@@ -47,16 +47,18 @@ if (tooOld) {
   process.exit(1);
 }
 // what loads TypeScript comes only after the word about the version
-const { buildScene, upToDate } = await import('./build.mjs');
+const { buildScene, checkedMark, upToDate } = await import('./build.mjs');
 const { buildApart, plain } = await import('./build-apart.mjs');
 const { findScene, LEVELS, listScenes, samePages } = await import('./config.mjs');
 const { gmLink } = await import('../server/gm-enter.mjs');
-const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, startServer, startTunnel } = await import('../server/server.mjs');
+const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, readAhead, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
+const { nextServer, waitForScene } = await import('./next-server.mjs');
 const { olderCopy, olderLines } = await import('./older-copy.mjs');
 const { proxiesOf } = await import('../server/rate.ts');
 const { finishMoves, listFile } = await import('../server/campaign-moves.ts');
 const { clearAside, openWaiting, takenIn } = await import('../server/campaign-restore.ts');
+const { inOrder } = await import('../server/scene-plan.ts');
 
 /** The scene played last: the answer Enter gives next time. */
 const lastScene = () => join(places().stateDir, 'last.txt');
@@ -138,6 +140,8 @@ const CRASH_WAIT_MS = 1_000;
 let tunnel = null;
 let link = null;
 let current = null;
+/** Parent: starts the servers, the one of the scene to come ahead of its turn. */
+const servers = nextServer({ script: fileURLToPath(import.meta.url) });
 /** Parent: the build of a scene the child asked for, the next one waits for it. Never rejects. */
 let building = Promise.resolve(null);
 /** Parent: the builds asked for and not over yet, of this child and of those before it. `give`: nobody waits for it; `now`: it is ended wherever it is. */
@@ -152,14 +156,20 @@ function hurry(keep) {
 
 /**
  * The parent: makes a scene ready for a switch while the table plays on. A scene that must be built is built in a process
- * of its own, which ends when the GM stays where he is (`signal`). Never rejects.
+ * of its own, which ends when the GM stays where he is (`signal`). `mark`: what was checked (tools/build.mjs
+ * `checkedMark`). Never rejects.
  */
 async function prepareScene(id, { signal, now, onPage }) {
   try {
     if (signal.aborted) return { error: null, dropped: true };
-    if (!upToDate(id)) return await buildApart(id, { signal, now, onPage });
+    const from = checkedMark(id).from;
+    if (!upToDate(id)) {
+      const built = await buildApart(id, { signal, now, onPage });
+      return { ...built, mark: { from, pages: checkedMark(id).pages } };
+    }
+    const mark = { from, pages: checkedMark(id).pages };
     await buildScene(id, { ifNeeded: true });
-    return { error: null, dropped: false };
+    return { error: null, dropped: false, mark };
   } catch (err) {
     return { error: plain(err) || 'ошибка сборки', dropped: false };
   }
@@ -187,6 +197,8 @@ async function pickScene() {
   return chosen(answer, scenes, byEnter);
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 /** For a toast: one line, not a page of it. */
 const short = (text) => {
   const line = text.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\s+/g, ' ').trim();
@@ -207,7 +219,8 @@ const fail = (err) => {
 
 /** The child: one scene's server, as before. */
 async function child() {
-  const { scene, host, publicUrl, proxy } = opts;
+  const { host, publicUrl, proxy } = opts;
+  const scene = process.env.DND3D_AHEAD === '1' ? await waitForScene(readAhead) : opts.scene;
   await speakHere(tableLanguage(places().campaignDir));
   record(openLogFile(places().logFile));
   // the session the scene before was recording, handed down by the parent: recording goes on here;
@@ -222,7 +235,7 @@ async function child() {
   const carry = handed('DND3D_CARRY');
   const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', tunnelMissing: process.env.DND3D_TUNNEL === 'none', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined, good: process.env.DND3D_NOTICE_GOOD === '1', opened: process.env.DND3D_OPENED || undefined, run: process.env.DND3D_RUN || undefined });
   // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
-  process.send?.({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined });
+  if (process.connected) process.send({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined }, () => {});
 }
 
 /**
@@ -354,6 +367,8 @@ async function choosePort() {
 async function openArchive(run) {
   const at = places();
   const to = { base: opts.data ?? ROOT, ...at, taken: takenIn(at.scenesDir, SCENES), starter: starterOf(at) };
+  // the state of the campaign before goes away with it
+  const last = playedLast(lastScene());
   let r;
   try {
     r = await openWaiting(to, { run, waiting: complain });
@@ -366,6 +381,8 @@ async function openArchive(run) {
   if (r === null) return null;
   say(`\nОткрыта кампания из архива: ${at.campaignDir}\nЧто было раньше, лежит в папке ${r.kept}`);
   if (r.privateLeft > 0) say(`Личное игроков из журнала осталось в архиве: строк ${r.privateLeft}.`);
+  /** The scenes the campaign of the archive was played on: only its own files are there yet. */
+  const played = [join(at.campaignDir, 'tables'), at.stateDir].flatMap((d) => (existsSync(d) ? readdirSync(d) : [])).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   // as at any start with this campaign
   if (opts.data) prepareData(opts.data);
   else refreshInside();
@@ -373,8 +390,7 @@ async function openArchive(run) {
   const all = listScenes();
   return {
     notice: opened(r.kept, r.privateLeft),
-    // a table keeps its scene when the archive has it too
-    scene: (now) => (r.scenes.length === 0 || r.scenes.includes(now) ? [now, usual(lastScene(), all)] : r.scenes).find((id) => all.includes(id)) ?? null,
+    scene: (now) => afterArchive({ now: now || last, brought: inOrder(at.campaignDir, r.scenes), played, all, byDefault: usual(lastScene(), all) }),
     back: r.back,
   };
 }
@@ -455,7 +471,10 @@ async function parent() {
     });
   }
   // the last resort when this process ends some other way: a child left behind would hold the port and the campaign
-  process.on('exit', () => current?.kill());
+  process.on('exit', () => {
+    current?.kill();
+    servers.drop();
+  });
   /** The recording the last scene handed over when the GM switched; only the next start takes it. */
   let carry = null;
   /** The players' figurines that go to the next scene; one that does not start gives them back by the old one's own file. */
@@ -498,13 +517,19 @@ async function parent() {
     complain(`\nСервер упал ${CRASHES} раза за ${CRASHES_MS / 60_000} минут. Запущу его снова через ${Math.ceil(rest / 60_000)} мин. Чтобы не ждать, остановите стол и запустите заново.\nЧто было перед этим, записано в ${places().logFile}, ошибки — в ${places().crashLog}`);
     await new Promise((done) => setTimeout(done, rest));
   }
+  /**
+   * The scene checked for the switch that is under way, and its mark: while the table is away it is read and searched again
+   * only when something of it is not as it was then.
+   */
+  let checked = null;
   for (;;) {
     if (!dev) {
       // one that a server gone meanwhile had asked for may still write a page into the same folder
       hurry([scene]);
       await building;
       try {
-        await buildScene(scene, { ifNeeded: true });
+        if (checked?.scene !== scene || !same(checked.mark, checkedMark(scene))) await buildScene(scene, { ifNeeded: true });
+        checked = null;
       } catch (err) {
         if (takeBack) {
           complain(`\nСцена «${scene}» не собралась: ${plain(err)}`);
@@ -524,17 +549,16 @@ async function parent() {
       }
     }
     const handed = carry;
+    const kid = await servers.take(scene, childArgs, {
+      // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
+      DND3D_SERVER_CHILD: '1', DND3D_RUN: run, DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_NOTICE_GOOD: good ? '1' : '', DND3D_OPENED: campaign, DND3D_TUNNEL: tunnel ? '1' : wanted ? 'none' : '', DND3D_OPEN: opening ? '1' : '',
+    });
     const next = await new Promise((resolve) => {
       let asked = null;
       let wantsArchive = false;
       let ready = false;
       /** What the server said as it fell (server/server.mjs `survive`). */
       let why = '';
-      const kid = fork(fileURLToPath(import.meta.url), [scene, ...childArgs], {
-        // DND3D_PREPARE: this process builds a scene the child asks for before it closes (`prepare` below)
-        env: { ...process.env, DND3D_SERVER_CHILD: '1', DND3D_RUN: run, DND3D_PREPARE: '1', DND3D_CARRY: carry ? JSON.stringify(carry) : '', DND3D_PARTY: party.length ? JSON.stringify(party) : '', DND3D_NOTICE: notice, DND3D_NOTICE_GOOD: good ? '1' : '', DND3D_OPENED: campaign, DND3D_TUNNEL: tunnel ? '1' : wanted ? 'none' : '', DND3D_OPEN: opening ? '1' : '' },
-        stdio: 'inherit',
-      });
       current = kid;
       /** The builds this server waits for, by the number it asked with. */
       const asks = new Map();
@@ -573,20 +597,28 @@ async function parent() {
           const onPage = (n, of) => {
             if (kid.connected && !ask.give.signal.aborted) kid.send({ building: m.id, page: n, of });
           };
-          building = building.then(() => prepareScene(m.prepare, { signal: ask.give.signal, now: ask.now.signal, onPage })).then(({ error, dropped }) => {
+          building = building.then(() => prepareScene(m.prepare, { signal: ask.give.signal, now: ask.now.signal, onPage })).then(async ({ error, dropped, mark }) => {
+            if (!error && !dropped && !ask.give.signal.aborted) await servers.ready(m.id, childArgs, { DND3D_SERVER_CHILD: '1' });
             asks.delete(m.id);
             jobs.delete(ask);
+            checked = error || dropped || ask.give.signal.aborted ? null : { scene: m.prepare, mark };
+            if (checked === null) servers.drop(m.id);
             if (dropped) return void say(`\nСборка сцены «${m.prepare}» брошена.`);
             if (error) complain(`\nСцена «${m.prepare}» не собралась:\n${error}`);
             if (kid.connected) kid.send({ prepared: m.prepare, id: m.id, error });
           });
         }
         // the GM stays where he is
-        if (m && typeof m === 'object' && 'drop' in m) asks.get(m.drop)?.give.abort();
+        if (m && typeof m === 'object' && 'drop' in m) {
+          // it may be ready and answered already
+          asks.get(m.drop)?.give.abort();
+          servers.drop(m.drop);
+        }
       });
       kid.on('exit', (code, signal) => {
         current = null;
         for (const ask of asks.values()) ask.give.abort();
+        if (asked === null) servers.drop();
         if (takeBack && !ready && code !== 0 && !stopping) return resolve({ start: home, previous: null, failed: false, takeBack: true });
         const then = afterChild({ code, ready, asked, stopping, scene, previous, dev, crashes });
         then.archive = wantsArchive && 'start' in then;

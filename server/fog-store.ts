@@ -17,7 +17,7 @@ import type { Id, Vec3 } from '../shared/model.ts';
 import type { FileProblem } from '../shared/protocol.ts';
 import type { KnownFigure } from '../shared/view.ts';
 import { packKeys, unpackKeys } from './fog-keys.ts';
-import { DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
+import { absent, DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './store/atomic.ts';
 import type { Flight } from './store/atomic.ts';
 import { pruneOwn } from './store/backups.ts';
 
@@ -527,7 +527,7 @@ export function openFogStore(o: {
         try {
           old = readFileSync(o.file);
         } catch (e) {
-          if ((e as { code?: unknown }).code !== 'ENOENT') {
+          if (!absent(e)) {
             tellOwed(textOf(e));
             return { bytes, why: 'не сохранена копия прежнего файла' };
           }

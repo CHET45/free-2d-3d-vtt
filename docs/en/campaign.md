@@ -169,7 +169,8 @@ this one.
 From the console: **Settings** → **Open a campaign from an archive…**, and choose the file. The table checks it while the
 game goes on, and says what comes, what stays in the archive and which links stop working. Nothing changes until you press
 **Open this campaign**. The campaign then opens at the next start of the table; **Restart the table now** does it at once, in
-a few seconds, and the pages come back by themselves. If the table does not start on the new campaign, it takes the one before
+a few seconds, and the pages come back by themselves. The table stays on its scene when it was played in the campaign of the
+archive too; otherwise the first scene of the archive opens, in your order. If the table does not start on the new campaign, it takes the one before
 again and tells you. Open a large archive on the computer the table runs on: over the internet it takes long. Players cannot
 open an archive.
 

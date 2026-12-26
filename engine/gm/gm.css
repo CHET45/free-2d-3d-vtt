@@ -124,7 +124,7 @@ body.gm-mode .caption {
 .gm-desk-error { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* the hit points of several figurines at once, in their menu (table/figure-group.ts) */
-.gm-group-hp .hpop-in { flex: none; width: 88px; }
+.hpop-row.gm-group-hp .inp.hpop-in { flex: none; width: 88px; }
 /* «Урон целям» at a cast's line of the journal (table/cast-damage.ts) */
 .gm-hits { display: flex; flex-direction: column; gap: 4px; }
 .gm-hits .hpop-row > .sh-btn:disabled { opacity: 0.45; cursor: default; }

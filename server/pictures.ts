@@ -17,6 +17,7 @@ import { openNames } from './names.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer, ScenesApi } from './scenes.ts';
 import { SHOWN_FILE } from './shown.ts';
+import { absent } from './store/atomic.ts';
 
 /** A picture younger than this may be on its way into a sheet or a map somebody has open: it is not cleaned away. */
 const FRESH_MS = 86_400_000;
@@ -75,8 +76,6 @@ export interface PicturesApi {
   spent(id: AssetId): Promise<void>;
   readonly binDir: string;
 }
-
-export const absent = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException | null)?.code ?? '');
 
 /** Every file under a folder; none when the folder is not there. Links are not followed. */
 export async function filesUnder(dir: string): Promise<string[]> {

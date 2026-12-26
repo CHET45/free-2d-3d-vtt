@@ -54,7 +54,7 @@
 .bar.mini { flex: none; width: 9em; margin: 0; }
 .hpop-row, .npop-row { display: flex; gap: 6px; padding: 4px; }
 /* no arrows of the browser: they come under the mouse, cover the end of «Число» and turn it to «Числ» */
-.hpop-in { width: 76px; appearance: textfield; }
+.hpop-row .inp.hpop-in { width: 76px; appearance: textfield; } /* over .inp.num */
 .hpop-in::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .hpop-wide { width: 100%; }
 .hpop-note, .npop-hint { padding: 2px 6px 4px; font-size: 12px; color: var(--mut); white-space: normal; }

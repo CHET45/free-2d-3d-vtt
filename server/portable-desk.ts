@@ -21,7 +21,7 @@ import { printAbility, printCharacter } from '../shared/stable-json.ts';
 import { parseAbilityFile, parseCharacterFile, parseSettingsFile } from '../shared/validate.ts';
 import { exportThings, planImport } from './portable-import.ts';
 import type { ImportPlan } from './portable-import.ts';
-import { removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
+import { absent, removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
 /** What a person may read: why the desk did nothing, or how far it got. */
@@ -73,7 +73,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
   const tags = new Map<string, string>();
   let left: string[] = [];
 
-  const bytesOf = (file: string) => readFile(file).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
+  const bytesOf = (file: string) => readFile(file).catch((e: unknown) => { if (absent(e)) return null; throw e; });
   const exists = (file: string) => stat(file).then(() => true, () => false);
 
   async function all<T>(folder: string, parse: (raw: Record<string, unknown>, id: Id) => Result<T>): Promise<T[]> {

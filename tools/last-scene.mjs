@@ -27,13 +27,26 @@ export function titleOf(scenesDir, id) {
 
 /** The scene Enter takes: the last one played while its folder is there, the example, or the first of the list. */
 export function usual(file, scenes) {
-  let last = '';
+  return [playedLast(file), FIRST].find((id) => scenes.includes(id)) ?? scenes[0];
+}
+
+/** The scene played last, '' when none was. */
+export function playedLast(file) {
   try {
-    last = readFileSync(file, 'utf8').trim();
+    return readFileSync(file, 'utf8').trim();
   } catch {
-    // a fresh copy
+    return '';
   }
-  return [last, FIRST].find((id) => scenes.includes(id)) ?? scenes[0];
+}
+
+/**
+ * The scene after an archive was opened: the one of the table, `now`, when the archive has it (`brought`, in the GM's order) or
+ * has a table of it (`played`); a scene of the program is never in an archive itself. Else the first the archive brought.
+ * Null: `all` has none of them.
+ */
+export function afterArchive({ now, brought, played, all, byDefault }) {
+  const stays = brought.length === 0 || brought.includes(now) || played.includes(now);
+  return [...(stays ? [now] : []), ...brought, byDefault].find((id) => all.includes(id)) ?? null;
 }
 
 /** The scene on the table now; a disk that does not take it costs only the choice by Enter. */

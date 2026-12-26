@@ -2,6 +2,7 @@
 // pieces, and once: what it names is remembered until the file changes.
 
 import { createReadStream } from 'node:fs';
+import { absent } from './store/atomic.ts';
 
 /** A picture or a sound of campaign/assets/, and a picture the console put beside map.json (scenes.ts). */
 const NAMED_RE = /map-[0-9a-f]{8}\.(?:png|jpg|webp)|[0-9a-f]{20}\.(?:png|jpg|webp|mp3|ogg|m4a)/g;
@@ -28,7 +29,7 @@ async function read(file: string): Promise<ReadonlySet<string>> {
       tail = text.slice(-LONGEST);
     }
   } catch (e) {
-    if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException | null)?.code ?? '')) throw e;
+    if (!absent(e)) throw e;
   }
   return names;
 }

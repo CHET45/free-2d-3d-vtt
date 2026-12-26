@@ -105,6 +105,20 @@ export function upToDate(name) {
 }
 
 /**
+ * What the last check of a scene looked at, by size and time: `from`, its own folder and the lists of what players may not
+ * see; `pages`, what was built. The same mark later: that check still holds (tools/run.mjs).
+ */
+export function checkedMark(name) {
+  const kind = kindToBuild(name);
+  // the squeezed copies are made anew after the check
+  const mark = (paths) => paths.flatMap(walk).filter((f) => !/\.(br|gz)$/.test(f)).sort().map((f) => {
+    const { size, mtimeMs } = statSync(f);
+    return [relative(ROOT, f), size, mtimeMs];
+  });
+  return { from: mark([sceneDir(name), ...forbiddenLists()]), pages: mark(pagesOf(kind).map((p) => distDir(kind, name, p))) };
+}
+
+/**
  * A module the players' bundle must not hold, by its id without a `?query` (`?raw`, `?url`): a GM file or folder of
  * `banned`, or the GM's layout of a 2D scene — `tokens.json` (`tokens-<anything>.json` too), `gm.json`, the pictures of
  * `tokens/` (a hidden figurine's picture is a secret until shown; players get figurines' pictures as campaign assets).

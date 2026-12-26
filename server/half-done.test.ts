@@ -45,6 +45,17 @@ test('a server killed between two files finds both as they were; a change that e
   assert.equal(read(killed, 'scenes/house/level.json'), 'small');
 });
 
+test('a file that stands where a folder should is no more in the way than a missing folder', async () => {
+  const root = scratch('half-file');
+  const campaign = path.join(root, 'campaign');
+  fs.mkdirSync(campaign);
+  fs.writeFileSync(path.join(campaign, 'sketches'), 'not a folder');
+  const sketch = path.join(campaign, 'sketches', 'house.json');
+  assert.equal(await undone(campaign, [sketch], async () => 7), 7);
+  await assert.rejects(undone(campaign, [sketch], () => Promise.reject(new Error('no'))), /^Error: no$/);
+  assert.equal(fs.existsSync(path.join(campaign, '.runtime', 'half-done')), false, 'nothing is left for the next start');
+});
+
 test('a change that throws half way leaves the files as they were, at once and not at the next start', async () => {
   const root = scratch('half-thrown');
   const campaign = path.join(root, 'campaign');

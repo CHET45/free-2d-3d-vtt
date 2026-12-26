@@ -223,6 +223,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **You see what a change of scene is doing.** While the table makes the next scene ready, “Scenes” shows the step and the time it
   has taken, on every page of the game master, and **Stay here** calls the change off; the game goes on meanwhile. The
   curtain says whether the scene before is closing or the new one is starting, and counts the seconds when it takes long.
+  The next scene gets ready to start while you still play, so on a slow or busy disk the curtain stays for less time.
 - **From scene to scene in one piece.** While the game master opens another scene, every page shows a calm curtain instead of a
   lost connection and goes there by itself; if the new scene does not start, the curtain goes and everybody is where they were.
   With “With the party” ticked, the players' figures come out at the entrance of the new scene without a press. A game master
@@ -361,7 +362,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   you delete it all the same: [docs/en/updating.md](docs/en/updating.md#updating-with-an-archive).
 - **A campaign from an archive, without the command window.** “Settings” → “Open a campaign from an archive…” checks the file while
   the game goes on, says what comes and what stays out, and opens it when the table starts again, at once if you like. The
-  campaign before stays in a folder beside it, and comes back by itself when the table does not start on the new one. A power cut
+  campaign before stays in a folder beside it. The table stays on its scene when it was played in the archive too, else the first scene in your
+  order opens. The campaign before comes back by itself when the table does not start on the new one. A power cut
   in the middle leaves one campaign or the other, never half of each; the command keeps to that too. Flat scenes of the campaign before
   that the archive does not have stay in the list of scenes, and the page names them before you open it. Another archive chosen
   while one waits takes its place only once it is checked itself.

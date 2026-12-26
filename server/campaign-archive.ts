@@ -9,6 +9,7 @@ import { safeZipName, zipWriter } from '../shared/zip.ts';
 import { BINDS_FILE } from './name-binds.ts';
 import { PLAYERS_FILE } from './player-keys.ts';
 import { filesUnder, sized } from './pictures.ts';
+import { absent } from './store/atomic.ts';
 
 // The note inside the archive has both languages (lang: the whole file as is).
 
@@ -114,7 +115,7 @@ export async function* archiveBytes(files: ArchiveFile[]): AsyncGenerator<Uint8A
   const zip = zipWriter();
   yield* zip.add(README_NAME, new TextEncoder().encode(README));
   for (const f of files) {
-    const bytes = await readFile(f.file).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
+    const bytes = await readFile(f.file).catch((e: unknown) => { if (absent(e)) return null; throw e; });
     if (bytes) yield* zip.add(f.name, bytes);
   }
   yield zip.end();

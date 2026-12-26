@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { replaceGuarded, sha256 } from './store/atomic.ts';
+import { absent, removeFile, replaceGuarded, sha256 } from './store/atomic.ts';
 
 const LIST = 'files.json';
 interface Copied {
@@ -24,8 +24,8 @@ export async function undone<T>(campaignDir: string, files: readonly string[], r
   await mkdir(folder, { recursive: true });
   const list: Copied[] = [];
   for (const [i, file] of files.entries()) {
-    const bytes = await readFile(file).catch((e: NodeJS.ErrnoException) => {
-      if (e.code === 'ENOENT') return null;
+    const bytes = await readFile(file).catch((e: unknown) => {
+      if (absent(e)) return null;
       throw e;
     });
     if (bytes !== null) await writeFile(path.join(folder, String(i)), bytes, { flush: true });
@@ -65,7 +65,7 @@ async function putBack(campaignDir: string, tmpDir: string, list: Copied[]): Pro
     if (x.back) continue;
     const file = path.resolve(campaignDir, x.file);
     try {
-      if (!x.had) await rm(file, { force: true });
+      if (!x.had) await removeFile(file);
       else {
         const [was, now] = [await readFile(path.join(folderOf(campaignDir), String(i))), await readFile(file).catch(() => null)];
         const w = now?.equals(was) ? null : await replaceGuarded(file, was, now ? sha256(now) : null, { tmpDir });

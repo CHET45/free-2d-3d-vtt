@@ -10,11 +10,11 @@ const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
 
-function page({ canSwitch = true, scenes, removed = [], upload, answers = {}, editor, greet, shown = [], note } = {}) {
+function page({ canSwitch = true, scenes, removed = [], unread, upload, answers = {}, editor, greet, shown = [], note } = {}) {
   const posts = [];
   const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
   globalThis.fetch = async (url, init) => {
-    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed }) };
+    if (init?.method !== 'POST') return { ok: true, json: async () => ({ current: 'yard', canSwitch, scenes: list, removed, unread }) };
     const at = String(url).split('/').at(-1);
     posts.push({ at, body: JSON.parse(init.body) });
     const [status, body] = answers[at] ?? [200, { ok: true, id: 'taverna' }];
@@ -255,7 +255,7 @@ test('the scenes change places by the buttons and by the keys on the handle; a r
   click(by('Ниже: A'));
   assert.equal(now(), 'bca');
   await tick();
-  assert.deepEqual(p.posts.at(-1), { at: 'order', body: { ids: ['b', 'c', 'a'] } });
+  assert.deepEqual(p.posts.at(-1), { at: 'order', body: { ids: ['b', 'c', 'a'], was: ['b', 'a', 'c'] } });
   by('Переставить: C').dispatchEvent(new FakeEvent('keydown', { key: 'ArrowUp', bubbles: true }));
   assert.equal(now(), 'cba');
   await tick();
@@ -267,6 +267,9 @@ test('the scenes change places by the buttons and by the keys on the handle; a r
   click([...q.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Ниже: A'));
   await tick();
   assert.match(text(q.body.querySelector('[role="alert"]')), /не сохранился/);
+  const broken = page({ scenes, unread: 'Файл campaign/scenes.json не читался, порядок и короткий список начаты заново. Прежний файл лежит в campaign/backups/scene-list.' });
+  await tick();
+  assert.match(text(broken.body), /не читался.*scene-list/);
 });
 
 test('a note is written in the list and read in «Сцена»; one of another window is shown before it is written over', async () => {

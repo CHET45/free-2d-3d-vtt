@@ -472,6 +472,17 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
 }
 
 /**
+ * Reads the program of the table, some three hundred files, before a server starts: on a slow or busy disk that takes longer
+ * than all the rest of a start, and the players of the scene before play on meanwhile (tools/next-server.mjs). A file
+ * missing here is only read later, by the start itself.
+ */
+export async function readAhead() {
+  for (const file of ['session.ts', 'scenes.ts', 'scene-data.ts', 'level.ts', 'place.ts', 'campaign-open.ts', 'campaign-restore.ts', 'campaign-archive.ts', 'portable-desk.ts', 'desk-http.ts', 'pictures.ts', 'storage.ts', 'kits.ts', 'home-screen.ts', 'new-version.ts', 'chronicle-files.ts', '../shared/source.ts', '../shared/lang/en.ts', '../shared/lang/checks-en.ts', '../engine/gm/lang/en.ts', 'lang/window-en.ts']) {
+    await import(pathToFileURL(join(HERE, file)).href);
+  }
+}
+
+/**
  * @param {{ scene: string, port?: number, host?: string | null, publicUrl?: string | null, tunnel?: boolean, dev?: boolean, campaignDir?: string, scenesDir?: string, distRoot?: string, stateDir?: string, keyFile?: string, carry?: object, party?: object[], notice?: string }} opts
  *   `host`: the address to listen on; by default every address, in dev mode this computer only.
  *   `publicUrl`: the site of the GM's own domain in front of this server (docs/reverse-proxy.md): it is the players'
@@ -655,7 +666,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
       builds.set(id, { answer, page: (n, of) => trip.page(n, of) });
       // the GM stays: the build is given up, and the table does not wait for its end
       trip.signal.addEventListener('abort', () => {
-        giveUp();
+        // said after the answer too: the next server waits for its scene by then (tools/next-server.mjs)
+        if (process.connected) process.send({ drop: id }, () => {});
         answer(null);
       }, { once: true });
       // a channel to tools/run.mjs that is gone fails here, not with a throw
@@ -1201,10 +1213,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // tools/run.mjs was killed: nobody is left to stop this server, and it would hold the port and the campaign for good.
     // Windows ends it together with its parent, and this never comes. A closed terminal sends its signal as well: that one
     // must not cut the save short
-    process.on('disconnect', () => {
+    const orphaned = () => {
       askedAt = Date.now();
       stop(false);
-    });
+    };
+    process.on('disconnect', orphaned);
+    // or killed while this server was starting
+    if (!process.connected) orphaned();
   }
   say('\nОстановить: Ctrl+C\n');
 

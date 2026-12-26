@@ -117,8 +117,8 @@ test('an archive packed again, deflated and one folder deeper, still opens', asy
 
 test('files of other kinds, keys and scenes of the program stay out, and are named', async () => {
   const to = table('restore-kinds');
-  const r = await to.restore(zip({ 'campaign/settings.json': '1', 'campaign/run.exe': 'x', 'campaign/players.json': 'x', 'campaign/.runtime/server.lock': 'x', 'campaign/con.json': 'x', 'campaign/up. /x.json': 'x', 'scenes/inn/scene.ts': 'x', 'scenes/inn/map.json': '1', 'scenes/example/map.json': '1', 'server/server.mjs': 'x', 'server/state/deep/x.json': 'x', 'start.cmd': 'x' }), { taken: ['example'] });
-  assert.deepEqual(r.left.sort(), ['campaign/.runtime/server.lock', 'campaign/con.json', 'campaign/players.json', 'campaign/run.exe', 'campaign/up. /x.json', 'scenes/inn/scene.ts', 'server/server.mjs', 'server/state/deep/x.json', 'start.cmd']);
+  const r = await to.restore(zip({ 'campaign/settings.json': '1', 'campaign/run.exe': 'x', 'campaign/players.json': 'x', 'campaign/Name-Binds.json': 'x', 'campaign/Backups/x.json': 'x', 'campaign/.runtime/server.lock': 'x', 'campaign/con.json': 'x', 'campaign/up. /x.json': 'x', 'scenes/inn/scene.ts': 'x', 'scenes/inn/map.json': '1', 'scenes/example/map.json': '1', 'server/server.mjs': 'x', 'server/state/deep/x.json': 'x', 'start.cmd': 'x' }), { taken: ['example'] });
+  assert.deepEqual(r.left.sort(), ['campaign/.runtime/server.lock', 'campaign/Backups/x.json', 'campaign/Name-Binds.json', 'campaign/con.json', 'campaign/players.json', 'campaign/run.exe', 'campaign/up. /x.json', 'scenes/inn/scene.ts', 'server/server.mjs', 'server/state/deep/x.json', 'start.cmd']);
   assert.deepEqual([r.scenes, r.scenesLeft], [['inn'], ['example']]);
   assert.deepEqual(to.files(), ['campaign/settings.json', 'scenes/inn/map.json']);
 });

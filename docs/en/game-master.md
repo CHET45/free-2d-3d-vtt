@@ -158,6 +158,7 @@ Tick **Edit the list (all scenes)** to put the scenes in the order of the evenin
 under the name, or use the arrow keys on the handle. A new scene goes to the end, one brought back from “Deleted” to its old place.
 **Note** there is your own text about a scene. No page of a player gets it. The list shows its first lines, the section **Scene** all of it
 when that scene is on the table; a copy of the scene has it too, and it goes along with **Download the campaign**.
+The note and the place in the order belong to the name of the scene's folder: rename the folder by hand, and they stay with the old name.
 
 **Set up the map** opens its settings:
 

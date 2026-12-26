@@ -30,6 +30,7 @@ import { BINDS_FILE, NO_PRINT, parseBinds } from './name-binds.ts';
 import { PLAYERS_FILE } from './player-keys.ts';
 import { KIT } from './scenes.ts';
 import { parseShown, printShown, SHOWN_FILE } from './shown.ts';
+import { absent } from './store/atomic.ts';
 import { heldBy, takeLock } from './store/lock.ts';
 import type { LockProbe } from './store/lock.ts';
 
@@ -116,7 +117,7 @@ function sort(items: ZipItem[], taken: RestoreTo['taken']): { wanted: Wanted[]; 
     const sound = KINDS.test(name) && !parts.some((p) => p.startsWith('.') || ODD_PART.test(p));
     const [root, first] = parts;
     if (root === 'scenes' && parts.length > 2 && SCENE_RE.test(first) && taken(first)) scenesLeft.add(first);
-    else if (sound && root === 'campaign' && parts.length > 1 && !LEFT.has(first)) wanted.push({ item, to: name });
+    else if (sound && root === 'campaign' && parts.length > 1 && !LEFT.has(first.toLowerCase())) wanted.push({ item, to: name });
     else if (sound && root === 'scenes' && parts.length > 2 && SCENE_RE.test(first)) {
       scenes.add(first);
       wanted.push({ item, to: name });
@@ -166,7 +167,7 @@ async function settlePrivate(at: string, was: string, put: boolean, said: boolea
   }
   const known = new Set<string>();
   if (sameTable) {
-    if (put) for (const f of [PLAYERS_FILE, BINDS_FILE]) await copyFile(path.join(was, f), path.join(fresh, f)).catch((e: unknown) => { if (codeOf(e) !== 'ENOENT') throw e; });
+    if (put) for (const f of [PLAYERS_FILE, BINDS_FILE]) await copyFile(path.join(was, f), path.join(fresh, f)).catch((e: unknown) => { if (!absent(e)) throw e; });
     const roster = await readKept(path.join(was, PLAYERS_FILE), CAPS.fileBytes.players, parsePlayersFile);
     const binds = await readKept(path.join(was, BINDS_FILE), CAPS.fileBytes.binds, parseBinds);
     for (const p of roster?.players ?? []) known.add(nameKey(p.name));

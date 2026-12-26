@@ -51,11 +51,16 @@ export const DELAYS_MS: readonly number[] = [15, 30, 60, 120, 250, 500];
 const SYNC_DELAYS_MS: readonly number[] = [15, 30, 60];
 /** What Windows answers while an editor, an indexer or an antivirus holds the file. */
 const IN_USE = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 function codeOf(e: unknown): string {
   return typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '';
 }
+
+/** Nothing stands at that path. Under a file Linux and macOS answer ENOTDIR, Windows ENOENT. */
+export const absent = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes(codeOf(e));
+
+/** Takes a file away; one that is not there is no mistake, where `rm` with `force` still rejects under a file. */
+export const removeFile = (file: string): Promise<void> => rm(file, { force: true }).catch((e: unknown) => { if (!absent(e)) throw e; });
 
 /** Why the disk refused, Russian, ready to show. */
 export function reason(e: unknown, doing: 'чтения' | 'записи'): string {
@@ -77,7 +82,7 @@ export async function readCapped(file: string, maxBytes: number, fault?: () => v
     fault?.();
     handle = await open(file, 'r');
   } catch (e) {
-    return ABSENT.has(codeOf(e)) ? { state: 'missing' } : { state: 'busy', error: reason(e, 'чтения') };
+    return absent(e) ? { state: 'missing' } : { state: 'busy', error: reason(e, 'чтения') };
   }
   try {
     const st = await handle.stat();
@@ -113,7 +118,7 @@ async function currentBytes(file: string): Promise<Buffer | null> {
   try {
     return await readFile(file);
   } catch (e) {
-    if (ABSENT.has(codeOf(e))) return null;
+    if (absent(e)) return null;
     throw e;
   }
 }
@@ -122,7 +127,7 @@ function currentBytesSync(file: string): Buffer | null {
   try {
     return fs.readFileSync(file);
   } catch (e) {
-    if (ABSENT.has(codeOf(e))) return null;
+    if (absent(e)) return null;
     throw e;
   }
 }
@@ -373,7 +378,7 @@ export async function removeGuarded(file: string, expect: string, o: RemoveOptio
       await syncDir(path.dirname(file));
       return { state: 'removed' };
     } catch (e) {
-      if (ABSENT.has(codeOf(e))) return { state: 'removed' };
+      if (absent(e)) return { state: 'removed' };
       if (!IN_USE.has(codeOf(e)) || waits >= delays.length) return { state: 'busy', error: reason(e, 'записи') };
       await sleep(delays[waits++]);
     }

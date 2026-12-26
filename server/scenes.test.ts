@@ -531,6 +531,51 @@ describe('the scenes of the console', () => {
     assert.equal((await r.post('order', { ids: 'yard' })).code, 400);
   });
 
+  test('an order another window has changed since is not written over; a scene made meanwhile is no change of it', async () => {
+    const r = room('scenes-order-two');
+    fs.cpSync(r.inn, path.join(r.scenesDir, 'attic'), { recursive: true });
+    const ids = async () => ((await r.api.handle('GET', '/gm/api/scenes', null))!.body.scenes as Array<{ id: string }>).map((s) => s.id);
+    const seen = await ids();
+    assert.equal((await r.post('order', { ids: ['inn', 'attic', 'cave'], was: seen })).code, 200);
+    const late = await r.post('order', { ids: ['cave', 'attic', 'inn'], was: seen });
+    assert.equal(late.code, 409);
+    assert.match(String(late.body.error), /в другом окне/);
+    assert.deepEqual(await ids(), ['inn', 'attic', 'cave']);
+    const was = await ids();
+    assert.equal((await r.post('new', { title: 'Архив', asset: ASSET })).code, 200);
+    assert.equal((await r.post('order', { ids: ['cave', 'inn', 'attic'], was })).code, 200);
+    assert.deepEqual(await ids(), ['cave', 'inn', 'attic', 'arkhiv']);
+    // a page of the version before says nothing of where it began
+    assert.equal((await r.post('order', { ids: ['attic', 'cave', 'inn'] })).code, 200);
+  });
+
+  test('a list of the scenes that does not read is told of, and kept in the backups before a change replaces it', async () => {
+    const r = room('scenes-list-broken');
+    const file = path.join(r.campaignDir, 'scenes.json');
+    const get = async () => (await r.api.handle('GET', '/gm/api/scenes', null))!.body;
+    assert.equal((await get()).unread, undefined);
+    for (const [n, bad] of ['{ "order": ["inn", "cave"', '["inn"]', ''].entries()) {
+      fs.writeFileSync(file, bad);
+      assert.match(String((await get()).unread), /не читается/);
+      assert.equal(fs.readFileSync(file, 'utf8'), bad, 'looking changes nothing');
+      assert.equal((await r.post(n ? 'order' : 'shown', n ? { ids: ['inn', 'cave'] } : { id: 'cave', shown: true })).code, 200);
+      assert.match(String((await get()).unread), /начаты заново.*backups\/scene-list/);
+      const dir = path.join(r.campaignDir, 'backups', 'scene-list', 'scenes');
+      const copies = fs.readdirSync(dir);
+      assert.equal(copies.length, n + 1);
+      assert.ok(copies.some((f) => f.includes('corrupt') && fs.readFileSync(path.join(dir, f), 'utf8') === bad), bad);
+      assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')));
+    }
+    // a good one is not kept each time
+    assert.equal((await r.post('order', { ids: ['cave', 'inn'] })).code, 200);
+    assert.equal(fs.readdirSync(path.join(r.campaignDir, 'backups', 'scene-list', 'scenes')).length, 3);
+    // what is no file of ours at all is not taken for an empty list
+    fs.rmSync(file);
+    fs.mkdirSync(file);
+    assert.equal((await r.post('order', { ids: ['inn', 'cave'] })).code, 500);
+    assert.match(String((await get()).unread), /не читается/);
+  });
+
   test('a note to a scene is the GM\'s: a copy has it, one of another window is not lost, and it goes with the scene for good', async () => {
     const r = room('scenes-note');
     type Row = { id: string; note?: string };
@@ -553,6 +598,13 @@ describe('the scenes of the console', () => {
     await r.post('remove', { id });
     await r.api.purge([id]);
     assert.deepEqual(fs.readdirSync(path.join(r.campaignDir, 'scene-notes')), ['inn.json']);
+    // a file where one of the folders should be keeps nothing back
+    const more = (await r.post('copy', { id: 'inn', title: 'Копия', table: false })).body as { id: string };
+    await r.post('remove', { id: more.id });
+    fs.rmSync(path.join(r.campaignDir, 'masks'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(r.campaignDir, 'masks'), 'x');
+    assert.equal(await r.api.purge([more.id]), 1, r.log.at(-1) ?? '');
+    fs.rmSync(path.join(r.campaignDir, 'masks'));
     assert.equal((await r.post('note', { id: 'inn', text: ' \n', was: 'Другое' })).code, 200);
     assert.equal(await note('inn'), undefined);
     assert.deepEqual(fs.readdirSync(path.join(r.campaignDir, 'scene-notes')), []);

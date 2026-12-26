@@ -25,7 +25,7 @@ import { sniffImage, sniffKind, sniffSound } from '../shared/sniff.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { parseAssetIndex } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
-import { readCapped, removeGuarded } from './store/atomic.ts';
+import { absent, readCapped, removeGuarded } from './store/atomic.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
@@ -145,7 +145,6 @@ const CAME: Record<AssetKind, string> = { image: 'картинка', model: 'м�
 /** The kind of a file by its first bytes. */
 const extOf = (head: Uint8Array): Ext | null => sniffKind(head) ?? sniffSound(head);
 const kindOf = (ext: Ext): AssetKind => assetKind(`.${ext}`);
-const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
 
 const codeOf = (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : '');
 
@@ -735,7 +734,7 @@ export async function openAssets(
     try {
       handle = await open(path.join(assetsDir, id), 'r');
     } catch (e) {
-      if (!ABSENT.has(codeOf(e))) throw e;
+      if (!absent(e)) throw e;
       forget(id);
       return notFound(res);
     }
@@ -807,7 +806,7 @@ export async function openAssets(
         await handle.close();
       }
     } catch (e) {
-      return refused('missing', ABSENT.has(codeOf(e)) ? 'файла нет' : `файл не читается: ${reason(e)}`);
+      return refused('missing', absent(e) ? 'файла нет' : `файл не читается: ${reason(e)}`);
     }
     const ext = extOf(head);
     if (ext === null) return refused('format', NOT_TAKEN);
