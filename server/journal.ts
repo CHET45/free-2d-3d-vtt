@@ -162,6 +162,7 @@ export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: Jou
   if (ev.gm?.range !== undefined) gm.gm.range = ev.gm.range;
   if (missed) gm.gm.missed = true;
   if (c.alone) gm.gm.alone = true;
+  if (c.deals) gm.gm.deals = c.deals;
   if (c.save) gm.gm.save = { ...c.save };
   if (c.also) gm.gm.also = c.also.map(figure);
   if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
@@ -282,6 +283,8 @@ export interface Journal {
   castAt(line: string): JournalCast | null;
   /** The saving throws at a cast's line: `put` stand there from now on, each in the place of what its target had, and those of `off` do not. */
   saves(line: string, put: readonly JournalSave[], off?: readonly Id[]): void;
+  /** One press more (1) or less (-1) that dealt the damage of a cast's line; nothing when there is no such line. */
+  dealt(line: string, by: 1 | -1): void;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
   /** Whether the player of this key has written to `a`, a player: then `a` may answer him. */
@@ -435,6 +438,12 @@ export function createJournal(o: {
 
   const next = () => ++n;
   const castLineAt = (line: string) => main.find((r): r is Extract<JournalRecord, { kind: 'cast' }> => r.kind === 'cast' && r.gm.id === line);
+  /** The GM's part of a cast's line changed: it is kept, and his pages get the line anew. */
+  function setGm(r: Extract<JournalRecord, { kind: 'cast' }>, gm: NonNullable<JournalCast['gm']>): void {
+    r.gm = { ...r.gm, cast: { ...r.gm.cast, gm } };
+    keep();
+    for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:line', r.gm));
+  }
   const head = () => ({ id: `j-${newId()}`, at: o.clock() });
 
   function history(s: TableSocket): JournalEntry[] {
@@ -492,9 +501,15 @@ export function createJournal(o: {
       for (const token of off) now.delete(token);
       for (const s of put) now.set(s.token, s);
       const { saves: _was, ...rest } = gm;
-      r.gm = { ...r.gm, cast: { ...r.gm.cast, gm: { ...rest, ...(now.size > 0 ? { saves: [...now.values()] } : {}) } } };
-      keep();
-      for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:line', r.gm));
+      setGm(r, { ...rest, ...(now.size > 0 ? { saves: [...now.values()] } : {}) });
+    },
+
+    dealt(line, by) {
+      const r = castLineAt(line);
+      const gm = r?.gm.cast.gm;
+      if (!r || !gm) return;
+      const { dealt = 0, ...rest } = gm;
+      setGm(r, { ...rest, ...(dealt + by > 0 ? { dealt: dealt + by } : {}) });
     },
 
     say(s, req) {

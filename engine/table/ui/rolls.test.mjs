@@ -255,6 +255,7 @@ test('a hit whose damage is in the journal offers no second one: after a reload,
   assert.deepEqual(left(hit(), hit({ id: 'h2' }), dealt({ said: said('h1') })), ['h2'], 'two hits, the damage of the first');
   assert.deepEqual(left(hit(), dealt()), [], 'rolled from the sheet, or kept by an older table');
   assert.deepEqual(left(hit(), dealt(), hit({ id: 'h2' })), ['h2'], 'the next hit of that attack');
+  for (const other of [{ by: 'Боря' }, { role: 'gm', by: 'Ведущий' }]) assert.deepEqual(left(hit(), dealt({ said: said('h1'), ...other })), ['h1'], `named by another: ${JSON.stringify(other)}`);
   for (const other of [{ from: { kind: 'damage', ref: 'a2' } }, { by: 'Боря' }, { figure: { token: 't9', name: 'Другая' } }]) assert.deepEqual(left(hit(), dealt(other)), ['h1'], JSON.stringify(other));
 
   const b = player();

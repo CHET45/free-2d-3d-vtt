@@ -145,6 +145,7 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
   const sceneBtn = el('button', 'sh-glass sh-scene');
   sceneBtn.type = 'button';
   sceneBtn.setAttribute('aria-expanded', 'false');
+  sceneBtn.title = cfg.subtitle ? `${cfg.title} · ${cfg.subtitle}` : cfg.title;
   const sceneText = el('span', 'sh-scene-text');
   sceneText.append(el('small', 'eyebrow', cfg.subtitle || t('СЦЕНА')), el('b', 'sh-scene-name', cfg.title));
   sceneBtn.appendChild(sceneText);

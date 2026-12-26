@@ -16,7 +16,7 @@ const strike = parseAbilityFile(JSON.parse(fs.readFileSync(new URL('../../../fix
 assert.ok(strike.ok);
 
 const sheet = (id: string, name: string, unique: boolean, hp: number) =>
-  ({ view: 'gm', rev: 1, id, name, unique, kind: unique ? 'pc' : 'npc', owner: null, look: normalizeLook({}), vitals: { hp, hpMax: 30, hpTemp: 0, counters: [] } });
+  ({ view: 'gm', rev: 1, id, name, unique, kind: unique ? 'pc' : 'npc', owner: null, look: normalizeLook({}), vitals: { hp, hpMax: 30, hpTemp: 0, counters: [] }, conditions: id === 'rin' ? [{ id: 'poisoned', n: null }] : [] });
 
 function base(): Snapshot {
   return {
@@ -53,6 +53,7 @@ describe('a replay played into a page', () => {
     assert.equal(tokens.get('t-curse')?.vitals?.hp, 20, 'a template figurine\'s own hit points');
     const rin = snap.table.chars.find((c) => c.id === 'rin');
     assert.equal(rin && 'vitals' in rin ? rin.vitals.hp : null, 12);
+    assert.deepEqual(rin && 'conditions' in rin ? rin.conditions : null, [], 'the conditions of now were not there then');
     assert.deepEqual(snap.table.turn, { round: 1 });
     assert.deepEqual(snap.casts, []);
     assert.equal(snap.table.env, undefined, 'the things of the scene are not replayed');
@@ -144,6 +145,7 @@ describe('a replay played into a page', () => {
     s.player.seek(s.rtOf(5));
     const line = s.of<Snapshot>('snapshot').at(-1)!.journal.find((j) => j.kind === 'cast');
     assert.ok(line?.kind === 'cast');
+    assert.equal(line.at, lines().find((l) => l.kind === 'cast' && l.n === 4)!.at, 'the hour of that evening');
     assert.deepEqual(line.cast.targets.map((x) => x.token), ['t-curse']);
     assert.deepEqual(line.cast.gm?.unseen.map((x) => x.token), ['t-shade']);
   });

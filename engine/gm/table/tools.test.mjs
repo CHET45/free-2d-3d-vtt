@@ -16,7 +16,7 @@ const { GM_TOOL_ROWS, mountGmTools } = await import('./tools.ts');
 
 beforeEach(() => dom.reset());
 
-function page({ select = null } = {}) {
+function page({ select = null, reveals = true } = {}) {
   const b = bench.tableBench({ role: 'gm', name: '' });
   b.connect(bench.snapshot({
     you: { role: 'gm', name: '' },
@@ -53,6 +53,7 @@ function page({ select = null } = {}) {
   if (select) b.store.select(select);
   const remove = mountGmTools(b.table, {
     shell,
+    reveals,
     showLibrary: () => {
       calls.library++;
       shell.show('objects');
@@ -169,6 +170,13 @@ test('«Раскрыть место» opens «Сцена» at the reveals', () =
   assert.equal(b.app.ctx.ui.shell.dock.current(), 'gm');
   assert.equal(shell.current(), 'scene');
   assert.equal(scrolled, 1);
+});
+
+test('a scene with nothing to reveal, the flat map too, has no row «Раскрыть место»', () => {
+  const { b } = page({ reveals: false });
+  openTools(b);
+  assert.ok(row(b, 'Объект или зона'));
+  assert.equal(revealRow(b), undefined);
 });
 
 test('the rows go when their remover is called', () => {

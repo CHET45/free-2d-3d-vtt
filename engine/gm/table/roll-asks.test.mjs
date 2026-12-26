@@ -8,13 +8,13 @@ import { mountPartyTab } from './party-tab.ts';
 
 beforeEach(() => dom.reset());
 
-function bench(asks) {
+function bench(asks, chars = [gm('yuna', 'Юна', { kind: 'pc', owner: 'Вера' })]) {
   const b = tableBench({ role: 'gm', name: '' });
   const body = document.createElement('div');
   document.body.appendChild(body);
   const shown = [];
   mountPartyTab({ id: 'party', body, setBadge() {}, onShow: (fn) => shown.push(fn), onHide() {} }, b.table);
-  const snap = snapshot({ you: { role: 'gm', name: '' }, chars: [gm('yuna', 'Юна', { kind: 'pc', owner: 'Вера' })] });
+  const snap = snapshot({ you: { role: 'gm', name: '' }, chars });
   snap.roster = [{ name: 'Мио', screens: 1 }, { name: 'Катя', screens: 2 }];
   if (asks) snap.asks = asks;
   b.connect(snap);
@@ -46,6 +46,19 @@ test('nobody chosen: everyone on the line is asked, with the words and the visib
   await settle();
   assert.deepEqual(b.sent(), [{ to: ['Катя', 'Мио'], what: { kind: 'row', row: 'skill.perception' }, note: 'под полом шуршит', vis: 'gm' }]);
   assert.equal(b.body.querySelector('.pt-ask-form'), null, 'the form folds');
+});
+
+test('everyone on the line: who watches without a character is not waited for, but may be picked by name', async () => {
+  const b = bench(null, [gm('yuna', 'Юна', { kind: 'pc', owner: 'Вера' }), gm('rin', 'Рин', { kind: 'pc', owner: 'Мио' })]);
+  b.press('Попросить бросок');
+  b.send();
+  await settle();
+  assert.deepEqual(b.sent().at(-1).to, ['Мио']);
+  b.press('Попросить бросок');
+  b.press('Катя');
+  b.send();
+  await settle();
+  assert.deepEqual(b.sent().at(-1).to, ['Катя']);
 });
 
 test('chosen by name, one who is away too; the choice of a save', async () => {

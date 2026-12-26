@@ -58,6 +58,15 @@ function openRec(b) {
   dom.flush();
 }
 
+test('on a phone or a tablet the quick note line speaks of no key', (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  globalThis.matchMedia = (query) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} });
+  const b = owner();
+  openRec(b);
+  assert.equal(pane(b).children[0].getAttribute('placeholder'), 'Быстрая запись в дневник сессии');
+});
+
 test('«Записи» is the dock tab after «Лист», with the button and the key J; the quick note line on top, four sections, people first', () => {
   const b = owner();
   const tabs = dock(b).root.querySelectorAll('.sh-tab').map(text);

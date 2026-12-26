@@ -1,11 +1,13 @@
 // A player whose figurine is not on a map with walls, or on a 3D scene under the fog of war, sees nothing but darkness:
-// this says why, and lets him put the figurine down where the map has a point for it (`WallsView.enter`). One who watches
+// this says why, and where the map has a point for it (`WallsView.enter`) names the button of the panel below that puts the
+// figurine down. One who watches
 // without a character sees through nobody's eyes (viewerChars of server/fog.ts), and is told so too.
 
 import { html, nothing, render } from 'lit-html';
 import type { FogCover } from '../../shared/protocol.ts';
 import type { Table } from '../table/table.ts';
 import { onStarved, starved } from '../shell/canvas-loss.ts';
+import { enterBlock } from '../table/ui/parts.ts';
 import type { MapSight } from './view.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -38,8 +40,7 @@ export function mountAbsent(table: Table, sight: Pick<MapSight, 'walled' | 'ente
     render(covered !== '' ? html`<span>${covered}</span>`
       : watches ? html`<span>${t('Здесь темно: карту открывают глаза персонажей, а вы смотрите без персонажа.')}</span>
       <button type="button" class="sh-btn" @click=${() => table.openLobby()}>${t('Выбрать персонажа')}</button>`
-      : !out ? nothing : sight.enter() && first ? html`<span>${t('Здесь темно: вашей фигурки нет на карте.')}</span>
-      <button type="button" class="sh-btn pri" @click=${() => void table.enterScene(first.id)}>${t('Выйти на карту')}</button>`
+      : !out ? nothing : sight.enter() && first ? html`<span>${t('Здесь темно: вашей фигурки нет на карте.')}${enterBlock(table, first.id) === null && store.canEnter(first.id) ? ` ${t('Нажмите «Выйти на сцену».')}` : ''}</span>`
       : html`<span>${t('Здесь темно: ведущий ещё не поставил вашу фигурку.')}</span>`, host);
   }
   const offs = [onStarved(paint), sight.onChange(paint), store.on('tokens', paint), store.on('chars', paint), store.on('phase', paint), store.on('selection', paint)];

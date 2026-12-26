@@ -7,8 +7,10 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { AskedRoll, JournalCast, JournalEntry, JournalSave, RollAsk, RollEvent } from '../shared/protocol.ts';
+import type { AskedRoll, JournalCast, JournalEntry, JournalSave, RollAsk, RollEvent, UndoHead } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
+import { castStep } from '../shared/step.ts';
+import type { CharGm } from '../shared/view.ts';
 import { newPlayerKey } from '../shared/validate.ts';
 import { connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient, TestTable } from './testkit.ts';
@@ -395,4 +397,63 @@ describe('the saving throws of a cast', () => {
       await r.done();
     }
   });
+});
+
+describe('the mark of damage dealt at a cast\'s line', () => {
+  /** The mark as a GM's page that comes now gets it. */
+  const fresh = async (r: Room, line: string): Promise<number | undefined> => {
+    const gm = await r.join(null);
+    await gm.sync();
+    const history = gm.snapshot.journal;
+    return gmPart(history.find((e) => e.id === line))?.dealt;
+  };
+  const hurt = async (gm: TestClient, line: string, press: string, hp: number): Promise<void> => {
+    for (const id of ['t-w1', 't-wall']) {
+      const r = await gm.request('char:patch', { id: id === 't-w1' ? 'wolf' : 'wall', set: { vitals: { hp } }, step: castStep(press, line) } as never);
+      assert.ok(r.ok, JSON.stringify(r));
+    }
+  };
+  const undo = async (gm: TestClient, again = false): Promise<void> => {
+    await gm.sync();
+    const top = (gm.all('undo').at(-1)![0] as UndoHead)[again ? 'again' : 'back'];
+    const r = await gm.request('undo:step', { n: top!.n, ...(again ? { again } : {}) });
+    assert.ok(r.ok, JSON.stringify(r));
+  };
+
+  test('every page of the GM has it, a new one and one after a restart too; a player nothing', inRoom(async (r) => {
+    const [gm, other, mio] = [await r.join(null), await r.join(null), await r.join('Мио')];
+    const line = await r.cast(gm);
+    await hurt(gm, line, 'p1', 3);
+    await r.sync();
+    assert.equal(gmPart(lines(other, 'journal:line').at(-1))?.dealt, 1, 'one press, however many it hurt');
+    assert.equal(lines(mio, 'journal:line').length, 0);
+    assert.equal(await fresh(r, line), 1);
+    await r.restart();
+    assert.equal(await fresh(r, line), 1);
+  }));
+
+  test('Ctrl+Z takes off its own press alone, and what is done again puts it back', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const line = await r.cast(gm);
+    await hurt(gm, line, 'p1', 8);
+    await hurt(gm, line, 'p2', 5);
+    await undo(gm);
+    assert.equal(await fresh(r, line), 1, 'the first press still stands');
+    await undo(gm);
+    assert.equal(await fresh(r, line), undefined);
+    await undo(gm, true);
+    assert.equal(await fresh(r, line), 1);
+    await undo(gm);
+    assert.equal(await fresh(r, line), undefined);
+  }));
+
+  test('a press that changed nobody leaves no mark; a mark for a line that is not there is no trouble', inRoom(async (r) => {
+    const gm = await r.join(null);
+    const line = await r.cast(gm);
+    await hurt(gm, line, 'p1', 5);
+    await undo(gm);
+    await hurt(gm, line, 'p2', (gm.snapshot.table.chars.find((c) => c.id === 'wolf') as CharGm).vitals.hp);
+    assert.equal(await fresh(r, line), undefined);
+    await hurt(gm, 'c-gone', 'p3', 4);
+  }));
 });

@@ -362,7 +362,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
   table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
   // the GM's rows after the ruler and the mark: a figurine, on a wall, an object or a zone, a reveal (mockup #tools)
-  mountGmTools(table, { shell, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
+  mountGmTools(table, { shell, reveals: secrets.reveals.length > 0, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
   // a tablet: what Shift, Alt and Escape do, on buttons
   mountTouch(table, { cells: table.slots.snapSpot ? [PLACE_TOKEN_MODE] : null });
   // the acts and states of the selected rig figurine, the scene's buttons

@@ -22,7 +22,7 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 
 ## The map is dark or somebody is not on it
 
-- **The whole map is black to a player.** Their figure is not on it. They press **Enter the map**, or you put the figure
+- **The whole map is black to a player.** Their figure is not on it. They press **Enter the scene**, or you put the figure
   from **Figures**. If the figure stands there and it is still dark, look at “Darkness”: on a flat map in **Set up the
   map**, in a 3D scene in “Settings” → “Fog of war”. “Always” in the second one stays on for every 3D scene until you
   change it.

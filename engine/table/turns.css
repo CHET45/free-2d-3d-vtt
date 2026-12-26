@@ -64,6 +64,8 @@
   border: 1px solid var(--lc, rgba(255, 255, 255, 0.45));
   border-radius: 999px;
   cursor: pointer;
+  /* a drag that begins on a chip over a figurine is the map's */
+  touch-action: none;
 }
 .lc-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .lc-chip[data-kind='condition'] { border-style: dashed; }

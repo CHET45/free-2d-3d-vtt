@@ -4,9 +4,8 @@
 import { drain } from '../core/steps.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { FLOOR_GAP } from '../../shared/map2d.ts';
-
-/** Calls back with the corners of each triangle, world metres; in steps when there are many (engine/core/steps.ts). */
-export type Triangles = (each: (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void) => void | Generator<void, void, void>;
+import { castDown, rayAt } from './raster.ts';
+import type { Triangles } from './raster.ts';
 
 /** A storey, metres over the level's lowest point. */
 export interface Storey {
@@ -31,8 +30,6 @@ export interface Hit { y: number; up: boolean }
 /** Between two rays, metres, and as many of them along a side at most. */
 const STEP = 0.5;
 const SIDE = 96;
-/** Places of the grid looked at in all: a file of huge overlapping triangles ends the search, not the page. */
-const BUDGET = 4_000_000;
 /** A person needs this much height over the floor, metres. */
 const TALL = 1.9;
 /** Heights of one floor, metres. */
@@ -66,30 +63,9 @@ export function* planSteps(triangles: Triangles, w: number, d: number, { cut, fl
   const step = Math.max(STEP, Math.max(w, d) / SIDE);
   const [nx, nz] = [Math.max(1, Math.ceil(w / step)), Math.max(1, Math.ceil(d / step))];
   const columns: Hit[][] = Array.from({ length: nx * nz }, () => []);
-  let budget = BUDGET;
-  // a little off the middle of its place, or a ray would run along the seams of a level drawn by the same step
-  const at = (i: number): number => (i + 0.4871) * step;
-  const from = (v: number): number => Math.max(0, Math.ceil(v / step - 0.4871));
-  const to = (v: number, n: number): number => Math.min(n - 1, Math.floor(v / step - 0.4871));
-  const all = triangles((ax, ay, az, bx, by, bz, cx, cy, cz) => {
-    // twice the area in the plan: below zero the triangle faces the sky; on edge it is no floor and no roof
-    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
-    if (Math.abs(area) < 1e-9 || budget <= 0) return;
-    const [i0, i1] = [from(Math.min(ax, bx, cx)), to(Math.max(ax, bx, cx), nx)];
-    const [k0, k1] = [from(Math.min(az, bz, cz)), to(Math.max(az, bz, cz), nz)];
-    if (i1 < i0 || k1 < k0) return;
-    budget -= (i1 - i0 + 1) * (k1 - k0 + 1);
-    for (let k = k0; k <= k1; k++) {
-      for (let i = i0; i <= i1; i++) {
-        const [x, z] = [at(i), at(k)];
-        const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
-        const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
-        if (b >= 0 && c >= 0 && b + c <= 1) columns[k * nx + i].push({ y: ay + b * (by - ay) + c * (cy - ay), up: area < 0 });
-      }
-    }
-  });
-  if (all) yield* all;
-  if (budget <= 0) return { roof: null, entry: null, storeys: (said ?? []).map((y) => ({ y, under: y - SHEET })) };
+  const at = (i: number): number => rayAt(i, step);
+  const met = yield* castDown(triangles, { x: 0, z: 0, cell: step, nx, nz }, (place, y, up) => { columns[place].push({ y, up }); });
+  if (!met) return { roof: null, entry: null, storeys: (said ?? []).map((y) => ({ y, under: y - SHEET })) };
   for (const [i, c] of columns.entries()) {
     c.sort((a, b) => b.y - a.y);
     if (i % COLUMNS === COLUMNS - 1) yield;

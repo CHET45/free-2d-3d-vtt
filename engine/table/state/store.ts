@@ -16,6 +16,7 @@ import { hpOpened } from '../../../shared/view.ts';
 import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
 import * as can from './can.ts';
 import { emptyMirror, placed, reduce } from './mirror.ts';
+import { castStep } from '../../../shared/step.ts';
 import { storedUp } from '../../../shared/surface.ts';
 import type { Change, Me, MirrorEvent, Topic } from './mirror.ts';
 import { createOutbox } from './outbox.ts';
@@ -132,9 +133,10 @@ export interface TableStore {
   patchVitals(t: Target, edit: VitalsEdit): void;
   /**
    * Every edit, drop and removal `fn` makes is one step of the GM's Ctrl+Z (server/undo.ts): a press that sends a request
-   * for each figurine of a group. A call inside another is a part of it.
+   * for each figurine of a group. A call inside another is a part of it. `line`: the line of the cast whose damage the
+   * press deals; the server marks it (shared/step.ts).
    */
-  asStep<T>(fn: () => T): T;
+  asStep<T>(fn: () => T, line?: string): T;
   /** Edits of this page that the server has not answered yet, of any entity: a step not yet taken down there. */
   unsent(): boolean;
   /** The edits still waiting leave at once (Outbox.sendNow): the page is hidden, or goes (`last`). */
@@ -1029,9 +1031,9 @@ export function createStore(deps: StoreDeps): TableStore {
       if (ownVitals(t) && t.token !== null) patchToken(t.token, edit);
       else patchChar(t.char, edit);
     },
-    asStep(fn) {
+    asStep(fn, line) {
       if (step !== undefined) return fn();
-      step = newId();
+      step = line === undefined ? newId() : castStep(newId(), line);
       try {
         return fn();
       } finally {

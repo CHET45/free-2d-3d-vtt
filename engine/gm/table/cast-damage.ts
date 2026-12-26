@@ -96,7 +96,6 @@ interface Draft {
   raised: Set<Id>;
   /** Whom the table could not ask for a throw: too many requests are open. */
   left: Id[];
-  done: boolean;
 }
 
 /** A figurine of the window; `target` null: it is not on the scene any more. */
@@ -104,6 +103,9 @@ interface Row { token: Id; name: string; target: Target | null; hp: Hp | null }
 
 /** Lies at zero hit points already, with no temporary ones for damage to take: those make him a target like the rest. */
 const fell = (r: Row): boolean => r.hp !== null && r.hp.hpMax > 0 && r.hp.hp <= 0 && r.hp.hpTemp <= 0;
+
+/** What the button at a line of a cast says: what the ability does to its targets, as far as that is known. */
+const wordOf = (c: JournalCast | null): string => (c?.gm?.deals === 'dmg' ? t('Урон целям') : c?.gm?.deals === 'heal' ? t('Лечение целям') : t('Урон или лечение'));
 
 /** Fills `slots.castLine`. */
 export function mountCastDamage(table: Table): void {
@@ -113,7 +115,7 @@ export function mountCastDamage(table: Table): void {
   let open: { id: string; at: Element } | null = null;
   const draftOf = (id: string): Draft => {
     let d = drafts.get(id);
-    if (!d) drafts.set(id, (d = { typed: null, shares: new Map(), added: [], raised: new Set(), left: [], done: false }));
+    if (!d) drafts.set(id, (d = { typed: null, shares: new Map(), added: [], raised: new Set(), left: [] }));
     return d;
   };
   const castOf = (id: string): JournalCast | null => {
@@ -184,17 +186,14 @@ export function mountCastDamage(table: Table): void {
     const c = castOf(id);
     if (!c || n === undefined) return;
     const d = draftOf(id);
-    // one press, one step of Ctrl+Z
+    // one press, one step of Ctrl+Z; the server marks the line with it, and takes the mark off when the step is undone
     store.asStep(() => {
       for (const r of rowsOf(c, d)) {
         const take = shareOf(n, shareNow(c, d, r, act));
         if (r.target && take > 0) changeHp(store, r.target, act, take);
       }
-    });
-    d.done = true;
+    }, id);
     pop.close();
-    // the line of the journal wears the mark
-    table.refresh();
   }
 
   function body(id: string): TemplateResult {
@@ -252,7 +251,7 @@ export function mountCastDamage(table: Table): void {
       </div>
       <div class="hpop-note">${roll && d.typed === null ? t`Из броска «${rollName(roll) || roll.formula}».` : nothing}
         ${n === undefined ? t('Впишите число: стол сам ничего не считает.') : t`Половина — ${shareOf(n, 'half')}.`}
-        ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${c.gm?.saves ? html`<div>${t('Доли по спасброскам — для урона. Лечение получат все целиком, кроме тех, кому долю выбрали вы.')}</div>` : nothing}${d.done ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
+        ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${c.gm?.saves ? html`<div>${t('Доли по спасброскам — для урона. Лечение получат все целиком, кроме тех, кому долю выбрали вы.')}</div>` : nothing}${c.gm?.dealt ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${ask.length > 0 ? html`<div class="hpop-row"><button class="sh-btn" type="button" data-act="saves" ?disabled=${!still} title=${t('Игроков на связи стол попросит бросить, за остальных бросит сам и скрыто. Хиты не изменятся, пока вы не нажмёте «Нанести урон»')}
         @click=${() => void askSaves(id, ask)}>${t('Попросить спасброски')}</button></div>` : nothing}
       ${all.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${all.length}`}</span>${seg(all, t('Всем сразу'), null)}</div>` : nothing}
@@ -272,7 +271,7 @@ export function mountCastDamage(table: Table): void {
   function toggle(id: string, at: Element): void {
     if (pop.isOpen(at)) return pop.close();
     open = { id, at };
-    pop.open(at, () => body(id), { label: t('Урон целям приёма'), width: WIDTH });
+    pop.open(at, () => body(id), { label: wordOf(castOf(id)), width: WIDTH });
     const field = document.querySelector<HTMLInputElement>('.gm-hits input');
     // a number that is there already needs no keyboard over the targets
     if (field?.value === '') field.focus();
@@ -287,5 +286,5 @@ export function mountCastDamage(table: Table): void {
 
   // an ability that takes nobody (a dash, a summons) has no damage to give out
   table.slots.castLine = (id) => (castOf(id)?.gm?.alone ? html`` : html`<button type="button" class="jr-reply gm-hits-open" title=${castOf(id)?.gm?.save ? t('Спасброски, урон или лечение целям этого приёма') : t('Урон или лечение целям этого приёма')}
-    @click=${(e: Event) => toggle(id, e.currentTarget as Element)}>${drafts.get(id)?.done ? t('Урон целям ✓') : t('Урон целям')}</button>`);
+    @click=${(e: Event) => toggle(id, e.currentTarget as Element)}>${wordOf(castOf(id))}${castOf(id)?.gm?.dealt ? ' ✓' : ''}</button>`);
 }

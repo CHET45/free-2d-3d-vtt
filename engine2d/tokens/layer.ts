@@ -16,7 +16,7 @@ import { createFigures } from './figures.ts';
 import { discRadius, pickAt } from './geom.ts';
 import { createHand } from './hand.ts';
 import { bindFigureKeys } from './keys.ts';
-import { createState, inOrder, placeOf, SELECT_COLOR } from './state.ts';
+import { createState, facesIn, inOrder, placeOf, SELECT_COLOR } from './state.ts';
 import type { TokenLayer2d, TokenPose2d } from './types.ts';
 
 export type { TokenLayer2d, TokenPose2d } from './types.ts';
@@ -102,6 +102,10 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
     radius: (id) => entries.get(id)?.r ?? discRadius(1, ctx.map.grid.step),
     lift: (id) => (entries.get(id)?.height ?? 0) * FT,
     facing: (id) => (state.drag?.moved && state.drag.id === id ? state.drag.ry : entries.get(id)?.ry ?? 0),
+    shows(id) {
+      const e = entries.get(id);
+      return e !== undefined && facesIn(state, e);
+    },
     ids: () => [...entries.keys()],
     visual(id, except) {
       const e = entries.get(id);
@@ -139,6 +143,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       drawn.add(fn);
       return () => drawn.delete(fn);
     },
+    platesUnder: () => plates.under(),
     held: () => (state.drag?.moved ? state.drag.id : null),
     heldFrom: () => (state.drag?.moved ? [state.drag.from[0], state.drag.from[1]] : null),
     hidePlates(fn) {

@@ -464,7 +464,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
             @change=${(e: Event) => set((e.target as HTMLInputElement).checked ? (guess.roof === null ? setRoof(draft, h * 0.8) : { ...draft, cut: undefined }) : setRoof(draft, null))}>${t('Снимать крышу')}</label>
           ${roof === null ? nothing : html`<div class="gm-scenes-line">${numberField(t('На высоте от низа уровня, м'), roof, (n) => set(setRoof(draft, n)))}</div>`}
           ${faultOf(t('На высоте от низа уровня, м'))}
-          <p class="gm-note">${roof === null ? t('Уровень под открытым небом: кнопка «Срез» ничего не прячет.') : t('Всё, что выше, прячет кнопка «Срез». Сейчас показано, что останется.')}</p>
+          <p class="gm-note">${roof === null ? t('Уровень под открытым небом: крыши нет, кнопка «Срез» раскрывает только стены перед фигуркой.') : t('Всё, что выше, прячет кнопка «Срез». Сейчас показано, что останется.')}</p>
           ${roof !== null && !draft.floors && h - roof >= FLOOR_GAP ? html`<p class="gm-note">${t('Если выше не крыша, а ещё один этаж, снимите галочку «Снимать крышу» и нажмите «Добавить этаж».')}</p>` : nothing}
         </div>
         ${floorsBlock()}

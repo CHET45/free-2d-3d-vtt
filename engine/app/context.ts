@@ -84,6 +84,12 @@ export interface AppContext {
   pickSpot(clientX: number, clientY: number): THREE.Vector3 | null;
   /** Metres from the camera to the first surface drawn and not looked through (glass, water) under a screen position: the scene, its roof, what `addScreens` gives. Infinity: none. */
   depthAt(clientX: number, clientY: number): number;
+  /** What hides a point from the camera, where the walls that do can be left out (`setHole`), the nearest first; empty: no part of the scene does; null: a floor or a ceiling does. The things of the table do not count: they are never left out. */
+  coversOf(p: THREE.Vector3): THREE.Vector3[] | null;
+  /** The underside of the lowest floor or ceiling the line from the camera to a point goes through, where `counts` says so; Infinity: none. */
+  lidOf(p: THREE.Vector3, counts: (at: THREE.Vector3) => boolean): number;
+  /** Where the loose geometry of a level is not drawn (engine/level3d/hole.ts): the pointer and the camera's turning pass through; null: nowhere. */
+  setHole(fn: ((p: THREE.Vector3) => boolean) | null): void;
   /** The figurine under a point of the screen, for the ruler: on a raised flat map a path begins and ends on one, at its height. */
   setFigureAt(fn: FigureUnder | null): void;
   /** Objects outside the scene's levels that hide what is behind them, asked at every `depthAt`; returns the removal. */

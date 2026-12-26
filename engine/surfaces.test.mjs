@@ -325,14 +325,20 @@ function loose(blocks) {
   scene.updateMatrixWorld(true);
   const camera = new THREE.PerspectiveCamera(40, RECT.width / RECT.height, 0.1, 500);
   const s = createSurfaces({ camera, canvas: { getBoundingClientRect: () => RECT }, standOn: [...built.levels.map((l) => l.group), built.scenery], built, pieces: createScenePieces(built) });
-  const press = (from, [x, y, z]) => {
+  const look = (from) => {
     camera.position.set(...from);
     camera.lookAt(6, 0, 3);
     camera.updateMatrixWorld();
-    const v = new THREE.Vector3(x, y, z).project(camera);
-    return s.pickGround(RECT.left + (v.x * 0.5 + 0.5) * RECT.width, RECT.top + (-v.y * 0.5 + 0.5) * RECT.height, FEET);
   };
-  return { s, press };
+  const at = (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return [RECT.left + (v.x * 0.5 + 0.5) * RECT.width, RECT.top + (-v.y * 0.5 + 0.5) * RECT.height];
+  };
+  const press = (from, on) => {
+    look(from);
+    return s.pickGround(...at(...on), FEET);
+  };
+  return { s, press, look, at, camera, built };
 }
 
 test('a level out of a file: no place on its walls, its rails and its low walls, however thick, nor inside of them', () => {
@@ -349,4 +355,74 @@ test('a level out of a file: no place on its walls, its rails and its low walls,
     }
     for (const on of [[4, 0, 2], [3, 0, 0.15], [7.5, 0.8, 5], [14, 0, 3]]) near(press(from, on), on, `${on} from ${from}`);
   }
+});
+
+test('through the hole in a wall one points at what stands and lies behind it, and nowhere else', () => {
+  // the wall stands along the front edge of the floor
+  const { s, look, at, camera, built } = loose([[[0, -0.2, 0], [12, 0, 6]], [[0, 0, 6], [12, 3, 6.2]]]);
+  const eye = [6, 4, 14];
+  look(eye);
+  const floor = [6, 0, 4];
+  const chest = at(6, 1.1, 4);
+  const far = (x, y, z) => camera.position.distanceTo(new THREE.Vector3(x, y, z));
+  // the wall is crossed this far from the eye
+  const wall = far(6, 1.1, 4) * (14 - 6.2) / 10;
+  assert.equal(s.pickGround(...at(...floor), FEET)?.z > 6.2, false, 'the wall is in the way');
+  assert.ok(Math.abs(s.depthAt(...chest) - wall) < 0.01);
+
+  s.setHole((p) => p.y > 0.99 && Math.abs(p.x - 6) < 1.5);
+  assert.ok(s.depthAt(...chest) > far(6, 1.1, 4), 'the figure is the first thing under the pointer');
+  near(s.pickSpot(...at(6, 0, 3)), [6, 0, 3]);
+  near(s.pickGround(...at(6, 0, 3), FEET), [6, 0, 3]);
+  near(s.pickPoint(...at(6, 0, 3)), [6, 0, 3]);
+  const beside = at(9, 1.1, 4);
+  assert.ok(Math.abs(s.depthAt(...beside) - far(9, 1.1, 4) * 0.78) < 0.01, 'beside the hole the wall is a wall');
+  assert.equal(s.groundBelow(new THREE.Vector3(6, 3, 6.1), 1.2, FEET), null, 'and it is still there for whoever would stand on it');
+  const hits = s.aim(...chest).intersectObjects([built.levels[0].group], true);
+  assert.deepEqual(hits.map(s.accept).slice(0, 1), [false], 'the camera turns about what is seen');
+
+  s.setHole(null);
+  assert.ok(Math.abs(s.depthAt(...chest) - wall) < 0.01);
+});
+
+test('what hides a point: walls are told by their places, a floor or a ceiling by nothing', () => {
+  const { s, look } = loose([[[0, -0.2, 0], [12, 0, 6]], [[0, 0, 6], [12, 3, 6.2]], [[0, 0, 4.8], [5, 3, 5]], [[0, 2.7, 0], [12, 2.9, 2]]]);
+  look([6, 2.5, 14]);
+  const covers = (x, y, z) => s.coversOf(new THREE.Vector3(x, y, z));
+  assert.deepEqual(covers(6, 1.4, 7), [], 'before the wall it is seen');
+  assert.deepEqual(covers(6, 1.4, 3).map((p) => p.z.toFixed(1)), ['6.2']);
+  assert.deepEqual(covers(2, 1.4, 3).map((p) => p.z.toFixed(1)), ['6.2', '5.0'], 'two of them, the nearer first');
+  look([6, 9, 9]);
+  assert.deepEqual(covers(6, 1.4, 5.4).map((p) => p.y.toFixed(1)), ['3.0'], 'the top of a wall is a wall too');
+  look([6, 9, 4]);
+  assert.equal(covers(6, 1.4, 1), null, 'under a gallery');
+  const { s: own, look: from } = hall();
+  from([7, 14, 4]);
+  assert.equal(own.coversOf(new THREE.Vector3(5, 1, 2)), null, 'a scene made of parts opens by itself');
+});
+
+test('a thing of the table laid in a level is no wall: it hides as it did and stays under the pointer', () => {
+  const { s, look, at, camera, built } = loose([[[0, -0.2, 0], [12, 0, 6]], [[0, 0, 6], [12, 3, 6.2]]]);
+  const things = Object.assign(new THREE.Group(), { userData: { [WALKED]: true } });
+  things.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2).translate(6, 1, 5), new THREE.MeshStandardMaterial()));
+  built.levels[0].group.add(things);
+  things.updateMatrixWorld(true);
+  look([6, 2.5, 14]);
+  const chest = new THREE.Vector3(6, 1.4, 3);
+  assert.deepEqual(s.coversOf(chest).map((p) => p.z.toFixed(1)), ['6.2'], 'the wall alone');
+  s.setHole(() => true);
+  const dir = chest.clone().sub(camera.position).normalize();
+  assert.ok(Math.abs(s.depthAt(...at(...chest)) - (5.1 - 14) / dir.z) < 0.01, 'the hole is not in it');
+});
+
+test('the lid over a figure is the underside of a floor the look goes through, not the top of a wall', () => {
+  const { s, look } = loose([[[0, -0.2, 0], [12, 0, 6]], [[0, 0, 6], [12, 3, 6.2]], [[0, 2.7, 0], [12, 2.9, 2]], [[4, 0, 0.9], [8, 2.7, 1.1]]]);
+  const lid = (to, counts = () => true) => s.lidOf(new THREE.Vector3(...to), counts);
+  look([6, 9, 4]);
+  assert.ok(Math.abs(lid([6, 1.4, 0.5]) - 2.7) < 1e-6, 'from above it is met by its top');
+  assert.equal(lid([6, 1.4, 0.5], (p) => p.y < 2.8), Infinity, 'only where it is asked about');
+  look([6, 9, 9]);
+  assert.equal(lid([6, 1.4, 5.4]), Infinity, 'the top of the front wall');
+  look([6, 0.5, 5]);
+  assert.ok(Math.abs(lid([10, 3.6, 0.2]) - 2.7) < 1e-6, 'and from below by its underside');
 });

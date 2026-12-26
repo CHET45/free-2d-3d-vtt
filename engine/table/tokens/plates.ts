@@ -79,6 +79,8 @@ export interface Plates {
   rect(id: Id): { x: number; y: number; w: number; h: number } | null;
   /** Its size, CSS pixels; null while it is not shown. Unlike `rect` it asks nothing of the page once it is known. */
   size(id: Id): { w: number; h: number } | null;
+  /** The plates that hang under their points now, in CSS pixels of the label layer: what stands under a figurine keeps clear of them. */
+  under(): Array<{ id: Id; x: number; y: number; w: number; h: number }>;
   /** Learns `nameSize` and `wordSize` of these: all are put on the page, then all are read, a layout for each of the two. */
   measureNames(ids: Iterable<Id>): void;
   /** The size it has with its name, whatever it shows now; null before `measureNames` and for a figurine without a plate. */
@@ -335,6 +337,16 @@ export function createPlates(layer: HTMLElement): Plates {
       const plate = plates.get(id);
       if (!plate || plate.level === 'off') return null;
       return (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
+    },
+
+    under() {
+      const out = [];
+      for (const [id, plate] of plates) {
+        if (plate.level === 'off' || !plate.under) continue;
+        const { w, h } = (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
+        out.push({ id, x: plate.x - w / 2, y: plate.y, w, h });
+      }
+      return out;
     },
 
     measureNames(ids) {

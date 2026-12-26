@@ -43,6 +43,20 @@ const triangles = (o: THREE.Object3D): number => {
   o.traverse((x) => { if (x instanceof THREE.Mesh) n += (x.geometry.index?.count ?? x.geometry.attributes.position.count) / 3; });
   return n;
 };
+/** What closed surfaces hold, cubic metres. */
+const volume = (o: THREE.Object3D): number => {
+  let sum = 0;
+  o.traverse((x) => {
+    if (!(x instanceof THREE.Mesh)) return;
+    const p = (x.geometry as THREE.BufferGeometry).toNonIndexed().attributes.position;
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i < p.count; i += 3) {
+      for (const [k, v] of [a, b, c].entries()) v.fromBufferAttribute(p, i + k).applyMatrix4(x.matrixWorld);
+      sum += a.dot(b.cross(c)) / 6;
+    }
+  });
+  return sum;
+};
 
 test('a house: the floor at zero height, the roof apart, the door an object the players open', async () => {
   const { def, scene, things } = await built(levelGlb(HOUSE));
@@ -140,11 +154,12 @@ test('the storeys the GM named are levels: the floor of each with what stands on
   assert.equal(def.storeys, true);
   assert.deepEqual(def.levels?.map((l) => [l.id, l.name, Math.round(l.y * 100) / 100]), [['hall', 'Зал', 0.2], ['loft', 'Этаж 2', 3.4]]);
   const [hall, loft] = scene.levels.map((l) => boxOf(l.group));
-  assert.deepEqual(hall, [[0, 0, 0], [12.4, 3.4, 6.4]], 'the steps reach the floor they lead to');
+  assert.deepEqual(hall, [[0, 0, 0], [12.4, 3.2, 6.4]], 'the steps are cut where the next storey begins');
   assert.deepEqual(loft, [[0, 3.2, 0], [12.4, 6.4, 6.4]], 'and the ceiling of the hall is the underside of that floor');
   assert.deepEqual(boxOf(scene.roof), [[0, 6.4, 0], [12.4, 6.6, 6.4]]);
-  const count = TWO_STOREYS.reduce((n, p) => n + p.blocks.length * 12, 0);
-  assert.equal([...scene.levels.map((l) => l.group), scene.roof].reduce((n, o) => n + triangles(o), 0), count, 'nothing is lost, nothing comes twice');
+  const size = TWO_STOREYS.flatMap((p) => p.blocks).reduce((n, [a, b]) => n + (b[0] - a[0]) * (b[1] - a[1]) * (b[2] - a[2]), 0);
+  const got = [...scene.levels.map((l) => l.group), scene.roof].reduce((n, o) => n + volume(o), 0);
+  assert.ok(Math.abs(got - size) < 0.01, `nothing is lost, nothing comes twice, nothing is left open: ${got} of ${size} m³`);
   assert.deepEqual(things.filter((o) => o.door).map((o) => o.level), ['hall', 'loft'], 'a door goes with the storey it stands on');
   assert.equal(Math.round(entranceOf(scene, standables(scene), new THREE.Vector3()).y * 10) / 10, 0.2);
 });

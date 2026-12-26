@@ -8,6 +8,8 @@ import { createActions } from './actions.ts';
 import { hazeWithin } from './air.ts';
 import { createLevels, levelKey } from './levels.ts';
 import { createNotes } from './notes.ts';
+import { hasCutawayOf } from './switches.ts';
+import { LOOSE } from '../surfaces.ts';
 import { createPlaces } from './places.ts';
 import type { PlacesHost } from './places.ts';
 
@@ -20,6 +22,15 @@ const quiet = (fn: () => void): void => {
     console.error = was;
   }
 };
+
+test('the button of the cutaway is there for a roof, for walls and for a level nobody took apart', () => {
+  const level = (loose: boolean) => ({ group: Object.assign(new THREE.Group(), loose ? { userData: { [LOOSE]: Infinity } } : {}) });
+  const scene = (over: object) => ({ roof: new THREE.Group(), walls: [], levels: [level(false)], ...over }) as unknown as BuiltScene;
+  assert.equal(hasCutawayOf(scene({})), false);
+  assert.equal(hasCutawayOf(scene({ roof: new THREE.Group().add(new THREE.Mesh()) })), true);
+  assert.equal(hasCutawayOf(scene({ walls: [{}] })), true);
+  assert.equal(hasCutawayOf(scene({ levels: [level(false), level(true)] })), true);
+});
 
 test('an action plays until it is over, and one that threw starts no more', () => {
   const log: string[] = [];

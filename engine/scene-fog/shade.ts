@@ -52,7 +52,9 @@ int sightIs;
 	int sightFace = sightA.y >= sightA.x && sightA.y >= sightA.z ? ( sightN.y >= 0.0 ? 2 : 3 )
 		: sightA.x >= sightA.z ? ( sightN.x >= 0.0 ? 0 : 1 ) : ( sightN.z >= 0.0 ? 4 : 5 );
 	sightIs = sightState( sightP - sightN * ${OFF.toFixed(3)}, sightFace );
-	if ( sightIs == 0 ) sightIs = sightState( sightP + sightN * ${OFF.toFixed(3)}, sightFace );`}
+	if ( sightIs == 0 ) sightIs = sightState( sightP + sightN * ${OFF.toFixed(3)}, sightFace );
+	// a wall seen from within, where it is cut open (engine/level3d/hole.ts), is as well known as its outer side
+	if ( sightIs == 0 && ! gl_FrontFacing ) sightIs = sightState( sightP + sightN * ${OFF.toFixed(3)}, sightFace ^ 1 );`}
 	if ( sightIs == 1 ) outgoingLight = ${dark};
 	else if ( sightIs == 2 ) outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) ) ), outgoingLight, ${KEEP_COLOR} ) * ${KEEP_LIGHT};
 }

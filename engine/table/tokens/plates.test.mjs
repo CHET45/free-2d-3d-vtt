@@ -29,3 +29,18 @@ test('sizes with the name and with the word alone are learnt once, whatever show
   plates.set('a', { ...data, name: 'Гоблин-стрелок' });
   assert.equal(plates.nameSize('a'), null, 'other words: measured again');
 });
+
+test('the plates under their points are told with their places, the others are not', () => {
+  dom.reset();
+  const layer = document.createElement('div');
+  const plates = createPlates(layer);
+  const data = { name: 'Гоблин', subtitle: '', color: '#fff', portrait: null, hp: null, hidden: false, problem: null };
+  for (const id of ['a', 'b', 'c']) plates.set(id, data);
+  for (const node of layer.querySelectorAll('.tk-plate')) {
+    Object.defineProperty(node, 'offsetWidth', { get: () => 60 });
+    Object.defineProperty(node, 'offsetHeight', { get: () => 24 });
+  }
+  const at = (id, more) => ({ id, x: 50, y: 70, distance: 1, level: 'name', ...more });
+  plates.placeScreen([at('a', { under: true }), at('b', {}), at('c', { under: true, level: 'off' })], 200, 200);
+  assert.deepEqual(plates.under(), [{ id: 'a', x: 20, y: 70, w: 60, h: 24 }]);
+});

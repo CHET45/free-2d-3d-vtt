@@ -17,6 +17,8 @@ export interface SessionInfo {
   files: string[];
   /** The scene of each part, repeats left out. */
   scenes: string[];
+  /** The names of `scenes`, in the same order. */
+  titles: string[];
   /** The name of the first scene. */
   title: string;
   /** ISO time the session started. */
@@ -101,6 +103,7 @@ export async function listSessions(dir: string): Promise<SessionInfo[]> {
       session,
       files: list.map((p) => p.file),
       scenes: [...new Set(list.map((p) => p.scene))],
+      titles: [...new Map(list.map((p) => [p.scene, p.title])).values()],
       title: list[0].title,
       started: list[0].started,
       from: list[0].from,

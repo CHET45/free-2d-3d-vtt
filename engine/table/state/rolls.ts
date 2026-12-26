@@ -303,20 +303,26 @@ export function damageOfHit(e: RollEvent, c: RollChar): RollSpec | null {
 
 /**
  * The hits of the journal whose damage has been rolled, by their ids. A damage rolled by «Урон» names its hit; one rolled
- * from the sheet goes with the last hit before it of the same attack, figurine and roller.
+ * from the sheet goes with the last hit before it of the same attack, figurine and roller. Another's roll that names a hit
+ * says nothing of it: whose button «Урон» is, nobody else puts out.
  */
 export function dealtHits(lines: readonly JournalEntry[]): Set<Id> {
   const dealt = new Set<Id>();
   const last = new Map<string, Id>();
+  const rollers = new Map<Id, string>();
   for (const l of lines) {
     if (l.kind !== 'roll' || !l.roll.from) continue;
     const { id, from, said, role, by, char, figure } = l.roll;
+    const roller = JSON.stringify([role, by]);
     if (said?.kind === 'damage' && said.hit !== undefined) {
-      dealt.add(said.hit);
+      if (rollers.get(said.hit) === roller) dealt.add(said.hit);
       continue;
     }
     const attack = JSON.stringify([role, by, char?.id, figure?.token, from.ref]);
-    if (from.kind === 'attack' && !said) last.set(attack, id);
+    if (from.kind === 'attack' && !said) {
+      last.set(attack, id);
+      rollers.set(id, roller);
+    }
     else if (from.kind === 'damage' && last.has(attack)) dealt.add(last.get(attack)!);
   }
   return dealt;

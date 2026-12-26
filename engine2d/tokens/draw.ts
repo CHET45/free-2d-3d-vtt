@@ -13,7 +13,7 @@ import { clamp, moveLabel, type Over, platePlace } from './geom.ts';
 import { paintDisc, paintHeight, paintNumber, paintRing, paintShadow, paintTurn, rimOf } from './paint.ts';
 import { createPortraits } from './portraits.ts';
 import { partPlates, type Standing } from './sides.ts';
-import { BARE_COLOR, type Drag, type Entry, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
+import { BARE_COLOR, type Drag, type Entry, facesIn, inOrder, type LayerState, placeOf, SELECT_COLOR } from './state.ts';
 import type { TokenPose2d } from './types.ts';
 
 /** A disc this wide on screen (radius, CSS px) reads as near: every plate with its name. */
@@ -138,8 +138,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     return (pose !== undefined && (!pose.chrome || pose.alpha <= 0.01)) || (state.plateHidden?.(e.d.id, e.x, e.z) ?? false);
   };
 
-  /** Its disc is there to be seen, with its letter or face. */
-  const facing = (e: Entry): boolean => (state.poses.get(e.d.id)?.alpha ?? 1) > 0.01 && !(state.plateHidden?.(e.d.id, e.x, e.z) ?? false);
+  const facing = (e: Entry): boolean => facesIn(state, e);
 
   /** The bar of the round over the map, as the shell laid it out last. */
   let over: Over | null = null;

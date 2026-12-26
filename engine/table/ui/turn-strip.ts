@@ -95,7 +95,7 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
       return html`<div class="turn-word now" title=${t`Ваш ход: ${store.nameOf(now)}`}><b>${t('Ваш ход')}</b>
         <button type="button" class="sh-btn pri turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready'} @click=${() => done(turn.round, now)}>${t('Закончил ход')}</button></div>`;
     }
-    if (waitsForGm(table)) return html`<div class="turn-word">${t('Инициатива записана, ждём ведущего')}</div>`;
+    if (waitsForGm(table)) return html`<div class="turn-word" title=${t('Инициатива записана, ждём ведущего')}>${t('Записано, ждём ведущего')}</div>`;
     return next === null ? nothing : html`<div class="turn-word" title=${store.nameOf(next)}>${t('Вы следующий')}</div>`;
   };
 }

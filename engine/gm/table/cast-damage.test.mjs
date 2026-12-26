@@ -119,10 +119,29 @@ test('one press takes the whole, a half and nothing, through the ordinary edits'
   assert.deepEqual(await o.sent(), [['w1', { hp: 6, hpTemp: 0, was: { hp: 10, hpTemp: 3 } }], ['w2', { hp: 9, hpTemp: 0, was: { hp: 12, hpTemp: 0 } }]]);
   const [one, two] = o.steps();
   assert.ok(one !== undefined && one === two, 'one step of Ctrl+Z');
+  assert.equal(one.split('@')[1], 'c1', 'the step names the line, and the server marks it');
   assert.equal(o.window(), null);
+});
+
+test('the mark is the server\'s: it stands on a page that has just come, and goes when the damage is taken back', async () => {
+  const gmPart = (more) => ({ gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...more } });
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')], gmPart({ dealt: 1 }))] });
   assert.equal(text(o.button()), 'Урон целям ✓');
   click(o.button());
   assert.match(text(o.window()), /уже менялись/);
+  o.b.socket.fire('journal:line', cast('c1', [figure('w1', 'Волк 1')], gmPart({})));
+  dom.flush();
+  await settle();
+  assert.equal(text(o.button()), 'Урон целям');
+  assert.doesNotMatch(text(o.window()), /уже менялись/);
+});
+
+test('the button says what the ability does, and both words where that is not known', async () => {
+  for (const [deals, word] of [['dmg', 'Урон целям'], ['heal', 'Лечение целям'], [undefined, 'Урон или лечение']]) {
+    dom.reset();
+    const o = await open({ journal: [cast('c1', [], { gm: { audience: 'all', unseen: [], over: null, ...(deals ? { deals } : {}) } })] });
+    assert.equal(text(o.button()), word);
+  }
 });
 
 test('who stood in the area out of the player\'s sight is named and takes nothing till the GM says so', async () => {

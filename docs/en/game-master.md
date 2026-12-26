@@ -109,7 +109,7 @@ Ctrl+Y or “↷” does it again. The hint of the button names the step, and a 
 
 ## Asking for a roll
 
-**Ask for a roll** under the table of “Party”: pick players or leave **Everyone online**, choose a skill, a save, a check or a
+**Ask for a roll** under the table of “Party”: pick players or leave **Everyone online** (all who have a character), choose a skill, a save, a check or a
 formula, add a few words if you like, and press **Ask**. Each of them gets a button that rolls with their own numbers. The answers
 gather in one list: who rolled what, who has not yet, who is offline. A player answers once; one who reloads or comes later
 sees the request until it is answered or you press **Close**.
@@ -129,9 +129,11 @@ The player whose turn it is has the button **End my turn**, which passes it on a
 them reads “You are next”. If you both press at once, the turn passes once. While a hidden figure goes, the mark stays on the
 one before it, and a player who has just ended a turn may guess why: leave an ambush out of the list until it shows itself.
 
-**Damage the targets** stands under an ability in your log. It opens a small window with the targets of that ability and the
+**Damage the targets** stands under an ability in your log, **Heal the targets** under one that heals, and **Damage or healing**
+where the card does not say which. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
-down) or nothing, then **Deal damage** or **Heal**. The table works out no resistances: that is up to you. Whom the
+down) or nothing, then **Deal damage** or **Heal**. The line then wears a ✓ on every page of yours, after a restart too;
+Ctrl+Z gives the hit points back and takes the mark off. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
 you say otherwise; the player learns nothing of it. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
 damage and no saving throw until you give him a share, while healing raises him like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
@@ -154,7 +156,7 @@ back to where it was taken. You do everything as ever; the sign under the name o
 restart of the server, ends when you take the table to another scene, and does not stop the recording of the session.
 
 **End the fight** on the round bar asks first, then brings the counter back to the first round and clears the order of turns.
-It names what still lasts with a term, conditions with effects and zones; tick what should go, the rest stays as it is. “‹”
+It names what still lasts with a time limit, conditions with effects and zones; tick what should go, the rest stays as it is. “‹”
 does not bring a finished fight back, Ctrl+Z does. It works the same when you only count rounds.
 
 `T` is **Next turn** and `Shift + T` is **Next round**, on any keyboard layout. They rest while you type, while a small window is
@@ -253,7 +255,9 @@ their pages follow by themselves.
 - **Stand it up** is for a level that lies on its side, as a file does whose axis Z points up. Each press turns it by a quarter.
   Move the figures yourself after that.
 - **Take the roof off**: the button **Cutaway** hides everything above this height. A level under the open sky needs none, so
-  clear the box.
+  clear the box. The same button opens the wall that stands before the chosen figure: a round window appears in it, and the foot of
+  the wall stays. Floors, ceilings and stairs stay whole. What is seen does not change: with the fog of war on, a player finds in the
+  window only what his character has seen.
 - **Floors**: when the table sees several floors in the file, it offers **Split into floors**; otherwise take **Add a floor**
   and click one. An open terrace on a roof is never offered: add it the same way. From then on the buttons under the name of
   the scene, or `PageUp` and `PageDown`, choose the floor looked at, and everything over it is hidden. A figure climbs the

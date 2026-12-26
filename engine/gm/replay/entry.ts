@@ -4,9 +4,10 @@ import './replay.css';
 import { html, render } from 'lit-html';
 import { clockText } from './model.ts';
 import { locale, t } from '../../../shared/i18n.ts';
+import { starter } from '../../../shared/starter.ts';
 
 interface SessionRow {
-  session: string; title: string; started: string; scenes: string[]; from: number; to: number; lines: number; casts: number; rounds: number; ended: boolean;
+  session: string; title: string; started: string; scenes: string[]; titles?: string[]; from: number; to: number; lines: number; casts: number; rounds: number; ended: boolean;
 }
 
 /** One line of the list: «Завод · 20.11, 21:02 · 1:40:18 · 22 каста, 8 раундов». */
@@ -15,7 +16,7 @@ export function sessionText(s: SessionRow): string {
   const parts = [`${s.title} · ${day}`, clockText(Math.max(0, s.to - s.from))];
   const counts = [s.casts ? t`приёмов ${s.casts}` : '', s.rounds ? t`раундов ${s.rounds}` : ''].filter(Boolean).join(', ');
   if (counts) parts.push(counts);
-  if (s.scenes.length > 1) parts.push(t`сцены: ${s.scenes.join(', ')}`);
+  if (s.scenes.length > 1) parts.push(t`сцены: ${(s.titles ?? s.scenes).join(', ')}`);
   return parts.join(' · ');
 }
 
@@ -43,7 +44,7 @@ export function mountReplayEntry(host: HTMLElement): void {
     try {
       const res = await fetch('/gm/api/chronicle', { cache: 'no-store' });
       if (!res.ok) throw new Error(t`ответ ${res.status}`);
-      rows = ((await res.json()) as { sessions: SessionRow[] }).sessions.filter((s) => s.lines > 1);
+      rows = starter.fill((await res.json()) as { sessions: SessionRow[] }).sessions.filter((s) => s.lines > 1);
     } catch (e) {
       error = t`Список не загрузился: ${e instanceof Error ? e.message : String(e)}`;
     }

@@ -3,17 +3,18 @@
 import type * as THREE from 'three';
 import { t } from '../../shared/i18n.ts';
 import type { BuiltScene } from '../scene.ts';
+import { LOOSE } from '../surfaces.ts';
 import type { QualityControl } from '../settings/control.ts';
 import { legacyQuality, pageSwitches, type QualitySettings } from '../settings/quality.ts';
 import type { ButtonDef, UI } from '../ui.ts';
 import type { AppOptions } from './context.ts';
 import { levelKey } from './levels.ts';
 
-/** Whether the scene has something the cutaway takes away: a roof or walls. */
-export function hasCutawayOf(built: Pick<BuiltScene, 'roof' | 'walls'>): boolean {
+/** Whether the scene has something the cutaway takes away: a roof or walls, or loose geometry, where a wall is opened before a figurine (engine/level3d/hole.ts). */
+export function hasCutawayOf(built: Pick<BuiltScene, 'roof' | 'walls' | 'levels'>): boolean {
   let roofHasMesh = false;
   built.roof.traverse((o) => (roofHasMesh ||= (o as THREE.Mesh).isMesh === true));
-  return built.walls.length > 0 || roofHasMesh;
+  return built.walls.length > 0 || roofHasMesh || built.levels.some((l) => LOOSE in l.group.userData);
 }
 
 /** The buttons of the menu and the states the page starts with. */

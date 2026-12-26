@@ -8,10 +8,10 @@ import { mountAbsent } from './absent.ts';
 
 beforeEach(() => dom.reset());
 
-function open(state, { walled = true } = {}) {
+function open(state, { walled = true, enter = false } = {}) {
   const b = tableBench();
   let changed = () => {};
-  mountAbsent(b.table, { walled: () => walled, enter: () => false, onChange: (fn) => { changed = fn; return () => {}; } });
+  mountAbsent(b.table, { walled: () => walled, enter: () => enter, onChange: (fn) => { changed = fn; return () => {}; } });
   b.connect(snapshot(state));
   return { ...b, said: () => { const el = document.querySelector('.map-absent'); return el.hidden ? '' : text(el); }, light: () => { walled = false; changed(); } };
 }
@@ -33,6 +33,15 @@ test('a player whose figurine is not placed hears of the figurine; one whose fig
   assert.match(open({ chars: [sheet('yuli', 'Юлий')] }).said(), /ещё не поставил вашу фигурку/);
   dom.reset();
   assert.equal(open({ chars: [sheet('yuli', 'Юлий')], tokens: [token('t1', 'yuli')] }).said(), '');
+});
+
+test('where the map has a point for it the words name the button of the panel, and there is one such button on the page', () => {
+  const b = open({ chars: [sheet('yuli', 'Юлий')] }, { enter: true });
+  assert.match(b.said(), /вашей фигурки нет на карте. Нажмите «Выйти на сцену»/);
+  assert.equal(document.querySelector('.map-absent button'), null);
+  dom.reset();
+  const still = open({ chars: [sheet('yuli', 'Юлий')], settings: { paused: true } }, { enter: true });
+  assert.doesNotMatch(still.said(), /Нажмите/, 'who may not act has no such button');
 });
 
 test('a map without walls hides nothing from the watcher and says nothing', () => {

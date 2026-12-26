@@ -10,12 +10,13 @@ import type { Actor } from '../shared/view.ts';
  * were told, or the cast touches the GM's fog drawn by hand). `own`: a cast that touches that fog (its caster, a target,
  * its aimed point or where it moves the caster closed) goes whole, without the GM part, to the owners of the figurines it
  * involves alone, each his own copy by his name key (what that player sees of its figurines). `tv`: with `own`, the copy
- * of the screen for a television, once any player gets one. `alone`: the ability takes nobody (ops.ts). `also`: who stands
+ * of the screen for a television, once any player gets one. `alone`: the ability takes nobody (ops.ts). `deals`:
+ * whether it hurts or heals, when that is known (cast-deals.ts). `also`: who stands
  * in its area out of the sight of the player who cast it, for the GM's journal alone: no page of a player and no effect
  * learns of them. `save`: what the ability asked of its targets when it was cast, for the same journal. `until`: server
  * clock, ms.
  */
-export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; also?: Id[]; save?: CastSave; until: number }
+export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; deals?: 'dmg' | 'heal'; also?: Id[]; save?: CastSave; until: number }
 
 /**
  * Of a cast to everybody: whom the players' own copies show as targets, though a viewer without a character does not see

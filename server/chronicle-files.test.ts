@@ -31,6 +31,7 @@ test('the sessions of the folder, newest first, each with its parts, scenes, cou
   const two = list[1];
   assert.deepEqual(two.files, ['2026-11-20-1.jsonl', '2026-11-20-2.jsonl']);
   assert.deepEqual(two.scenes, ['harbour', 'example']);
+  assert.deepEqual(two.titles, ['Завод', 'Пример']);
   assert.equal(two.title, 'Завод');
   assert.equal(two.started, '2026-11-20T19:02:17.385Z');
   assert.equal(two.lines, 7);

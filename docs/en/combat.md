@@ -14,9 +14,9 @@ own.
   figures, zones. What has run out goes by itself. There is no fight to begin, the counter simply goes on.
 - **End the fight.** The button comes to the round bar from the second round on, or when the order of turns is switched
   on. It asks before it does anything: the counter goes back to the first round, the order of turns is cleared and
-  switched off, and everybody's log says “The fight is over”. The same window names what still lasts with a term:
+  switched off, and everybody's log says “The fight is over”. The same window names what still lasts with a time limit:
   conditions with effects, and zones. Tick what should go; without a tick it stays with the same term. If you forgot to
-  tick, the button does not go away while something with a term lasts: press it again. “‹” does not bring a finished
+  tick, the button does not go away while something with a time limit lasts: press it again. “‹” does not bring a finished
   fight back. Ctrl+Z or the button “↶” at the top does, all at once: the round, the order of turns, the conditions and
   the zones. Without an order of turns you end the fight with the same button.
 - **Keys.** `T` is **Next turn** while the order of turns is on, `Shift + T` is **Next round**, on any keyboard layout.
@@ -41,7 +41,9 @@ own.
   N”), and as a line “Round N” in the log. Players also hear a short sound if “Sound” is on.
 - **Chips under the figures.** Everything that lasts on a figure, an effect of an ability, a condition, a state an
   ability put on it, is shown under it as a chip: “Name 2/3” (the second round of three is going on) or “Name ∞” (until
-  it is removed). Point at it for the details, click to open them. **Remove** is there for you, for the owner of the
+  it is removed). Point at it for the details, click to open them. On a flat map the chips of neighbours make room for
+  each other; in a dense crowd some still lie over each other, and a closer zoom parts them. Where a chip lies on the face
+  of another figure, a click or a drag there takes that figure. **Remove** is there for you, for the owner of the
   figure (a condition or an effect) and for the owner of whoever used the ability (an effect).
 - **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes, such as a
   glow that stays round the body; of the abilities that come with the table none does. It holds for as many rounds of the table as the file of the ability says, the round

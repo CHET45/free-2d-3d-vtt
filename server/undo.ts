@@ -10,6 +10,7 @@ import type { MaskAction } from '../shared/mask.ts';
 import type { Id, Token, TurnState, UndoStep } from '../shared/model.ts';
 import type { Ack, Requests, UndoHead, UndoLeft, UndoTop } from '../shared/protocol.ts';
 import type { SketchPoint } from '../shared/sketch.ts';
+import { castOfStep } from '../shared/step.ts';
 import { roundOf } from '../shared/turn.ts';
 import { captureWorld } from './chronicle-diff.ts';
 import type { After, Handlers } from './handlers/context.ts';
@@ -50,6 +51,8 @@ interface Step {
   label: string;
   diffs: PlayDiff[];
   others: Other[];
+  /** The line of the cast whose damage the press dealt (shared/step.ts); null: it is another press. */
+  cast: string | null;
   /** The step of the objects' journal it made. */
   journal: Pick<UndoStep, 'at' | 'label'> | null;
 }
@@ -77,6 +80,8 @@ export function createUndo(o: {
   /** Whether a door stands open; null: there is no such door. */
   door(id: Id): boolean | null;
   tell(h: UndoHead): void;
+  /** A press that dealt the damage of a cast's line stands now (1), or stands no more (-1). */
+  dealt(line: string, by: 1 | -1): void;
 }): Undo {
   const { world: w } = o;
   let done: Step[] = [];
@@ -143,11 +148,16 @@ export function createUndo(o: {
   function add(mark: string | null, part: { diff?: PlayDiff | null; other?: Other | null; journal?: UndoStep | null; label?: string }): void {
     let step = mark === null ? undefined : done.find((s) => s.mark === mark);
     if (step === undefined) {
-      step = { id: ++ids, mark, label: '', diffs: [], others: [], journal: null };
+      step = { id: ++ids, mark, label: '', diffs: [], others: [], cast: null, journal: null };
       done.push(step);
       if (done.length > STEPS_KEPT) done.shift();
     }
     if (part.diff && step.diffs.length < PARTS_KEPT) step.diffs.push(part.diff);
+    const cast = part.diff ? castOfStep(mark) : null;
+    if (cast !== null && step.cast === null) {
+      step.cast = cast;
+      o.dealt(cast, 1);
+    }
     if (part.other) step.others.push(part.other);
     if (part.journal) step.journal = { at: part.journal.at, label: part.journal.label };
     step.label = part.label ?? labelOf(step);
@@ -256,10 +266,10 @@ export function createUndo(o: {
     if (at === null || at.n !== req.n) return { ok: false, code: 'stale' };
     const from = again ? undone : done;
     const last = topOf(again ? w.env.redo : w.env.undo);
-    const step: Step = at.step ?? { id: 0, mark: null, label: at.label, diffs: [], others: [], journal: last ?? null };
+    const step: Step = at.step ?? { id: 0, mark: null, label: at.label, diffs: [], others: [], cast: null, journal: last ?? null };
     const left: UndoLeft[] = [];
     const touched = emptyTouched();
-    const turned: Step = { id: ++ids, mark: null, label: step.label, diffs: [], others: [], journal: null };
+    const turned: Step = { id: ++ids, mark: null, label: step.label, diffs: [], others: [], cast: null, journal: null };
     // a round done again ends its zones anew, in a new step of the journal; the one taken back is not put over it
     const round = step.others.some((x) => x.kind === 'round' || x.kind === 'turn');
     const seq = w.env.seq;
@@ -283,7 +293,11 @@ export function createUndo(o: {
       for (const x of back.left) if (!left.some((y) => y.why === x.why && y.who === x.who)) left.push(x);
     }
     const diff = step.diffs.length === 0 ? null : playDiff(before, captureWorld(w));
-    if (diff !== null) turned.diffs.push(diff);
+    if (diff !== null) {
+      turned.diffs.push(diff);
+      turned.cast = step.cast;
+      if (step.cast !== null) o.dealt(step.cast, again ? 1 : -1);
+    }
     for (const x of await Promise.all(turning)) {
       if ('why' in x) left.push(x);
       else turned.others.push(x);

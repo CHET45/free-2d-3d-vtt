@@ -82,6 +82,17 @@ test('the unexplored has no haze of the distance on it', () => {
   }
 });
 
+test('a wall seen from within is known by its outer side', () => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+  const lines = (loose) => {
+    const s = { vertexShader, fragmentShader };
+    patchText(s, loose);
+    return s.fragmentShader;
+  };
+  assert.match(lines(false), /if \( sightIs == 0 && ! gl_FrontFacing \) sightIs = sightState\( .+, sightFace \^ 1 \);\n\tif \( sightIs == 1 \)/);
+  assert.ok(!lines(true).includes('gl_FrontFacing'), 'a point has no sides');
+});
+
 test('a shader without a place for the lines is refused', () => {
   const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
   assert.throws(() => patchText({ vertexShader, fragmentShader: fragmentShader.replace('#include <opaque_fragment>', '') }, false), /no place/);

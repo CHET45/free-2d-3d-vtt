@@ -587,6 +587,27 @@ async function playLevel({ site, key, browser, pages, say }) {
   await rest(gm, eyes, 'the figure that walked through the door', (at) => apart(at, to) < SAME);
   for (const p of pages) await whole(p, eyes);
   say('the player walked through it, the game master sees the figure there');
+
+  // from behind the back wall: what the pointer meets first on the way to his chest, his own depth or that of the wall
+  const chest = `(() => {
+    const { ctx } = __scene;
+    const [x, y, z] = __tokens.where(${JSON.stringify(token)}).feet;
+    const { camera, controls } = ctx.rig;
+    camera.position.set(x + 1, y + 2.4, ${start[2]} - 11);
+    controls.target.set(x, y + 1, z);
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+    ctx.redraw();
+    const far = camera.position.distanceTo(controls.target);
+    const at = controls.target.clone().project(camera);
+    const box = ctx.renderer.domElement.getBoundingClientRect();
+    return far - ctx.depthAt(box.left + (at.x + 1) * box.width / 2, box.top + (1 - at.y) * box.height / 2);
+  })()`;
+  await player.until('the wall before the figure open', `${chest} < 0.5`);
+  await player.run("__scene.ctx.setToggle('cutaway', false)");
+  await player.until('the wall whole again without the cutaway', `${chest} > 2`);
+  await player.run("__scene.ctx.setToggle('cutaway', true)");
+  say('the wall before the figure opens for its player, and closes with the cutaway off');
 }
 
 /** The programs of the run, for an interrupted one: they end, the step in hand fails for it, and the way out is the usual one. */

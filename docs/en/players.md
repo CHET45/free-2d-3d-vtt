@@ -9,7 +9,7 @@ press “English” in the first window, or later “⋯” at the bottom right 
 abilities stay as the people at the table wrote them.
 
 **Your figure.** Drag it to move it; a line shows how far you have gone, and on a flat map a ring shows the cell it would stand on. A figure does not pass walls: lead it through the door
-and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the map”, or ask the game master to place it.
+and around the corner. `Q` and `E` turn it. If the map is dark, your figure is not on it yet: press “Enter the scene”, or ask the game master to place it.
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
 
@@ -29,6 +29,9 @@ you point at the figure, click it or zoom in. A long name cut with “…” in 
 it flies or stands on a balcony. The figure then shows “↑30”, and the ruler and the range of abilities count the difference
 of height. Walls and what your character sees stay as they are. 0 puts it back on the floor, and so do
 stairs. In the 3D view the figure is raised, and the dark spot under it is its place on the floor.
+
+**A wall before your figure.** On a 3D scene made of a GLB file a wall that stands before your figure opens in a round window; in the
+fog of war you see through it only what your character has seen. The switch **Cutaway** in the menu of the scene turns this off.
 
 **Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
 the bottom panel. The floors you have been to are listed under the name of the scene.

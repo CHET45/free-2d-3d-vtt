@@ -86,7 +86,7 @@ Behaviours need not be added by hand. A thing of the library may bring them (`tr
 object made from it has them. The “Door” that comes with the table opens and closes like a door of a scene. **⋯** → **To
 the library** saves an object with its behaviours and its door.
 
-In the list **In the scene** an open or a locked door is marked “open” or “locked”, and a zone with a term “2 of 3
+In the list **In the scene** an open or a locked door is marked “open” or “locked”, and a zone with a time limit “2 of 3
 rounds”.
 
 In **Library** small signs beside a thing name its behaviours: ♥ hit points, 🚪 door, 🎮 players’ control, 🎒 portable,

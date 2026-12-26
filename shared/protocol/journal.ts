@@ -59,6 +59,8 @@ export interface JournalCast {
     save?: CastSave;
     /** The saving throws the GM asked for at this line (`cast:saves`), one of a target; absent before he did. */
     saves?: JournalSave[];
+    /** How many presses of «Урон целям» at this line changed somebody's hit points and were not taken back; absent for none. */
+    dealt?: number;
     /** Targets no player who got the cast sees. */
     unseen: JournalFigure[];
     /** Who stands in the area of a player's cast out of his sight: not among its targets, he has no way to name them. */
@@ -67,6 +69,8 @@ export interface JournalCast {
     missed?: true;
     /** The ability takes nobody, not even its caster: there is no damage and no healing to give out. */
     alone?: true;
+    /** Whether it hurts its targets or heals them, by its dice and its words; absent: it does not say, or both. */
+    deals?: 'dmg' | 'heal';
     /** Feet beyond the range; null within it or without one. */
     over: number | null;
     /** The range it was beyond, feet, as the ability had it then; only with `over`, and none in a line kept from before. */

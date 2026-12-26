@@ -76,6 +76,10 @@ export const createState = (): LayerState => ({
   entries: new Map(), marks: new Map(), drag: null, hovered: null, poses: new Map(), note: null, plateHidden: null, beside: () => null, live: true,
 });
 
+/** Its disc is there to be seen, with its letter or face: no effect made it invisible on this page, and the fog leaves it. */
+export const facesIn = ({ poses, plateHidden }: LayerState, e: Entry): boolean =>
+  (poses.get(e.d.id)?.alpha ?? 1) > 0.01 && !(plateHidden?.(e.d.id, e.x, e.z) ?? false);
+
 /** Where a disc is drawn: under the hand, on its way out of it, else where the figurine stands. */
 export const placeOf = ({ drag }: LayerState, e: Entry): [number, number] =>
   (drag?.id === e.d.id ? [drag.hand[0], drag.hand[1]] : [e.x + e.ox, e.z + e.oz]);

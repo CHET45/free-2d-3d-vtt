@@ -84,7 +84,8 @@ export function viewsOf(full: ReplayState, base: Snapshot, rev: () => number, vi
       ...(was?.states ? { states: was.states } : {}),
     });
   }
-  const sheets = base.table.chars.map((c): CharView => {
+  // the recording has no conditions: those of today would be told of that evening
+  const sheets = base.table.chars.map((c): CharView => ('conditions' in c && c.conditions.length > 0 ? { ...c, conditions: [] } : c)).map((c): CharView => {
     // the numbers of a player's character are everybody's, on its card
     const hp = full.chars.get(c.id);
     if (theirs(c.id) && c.view === 'gm') return viewChar({ ...c, vitals: withHp(c.vitals, hp) } as CharGm, rev(), 'card');

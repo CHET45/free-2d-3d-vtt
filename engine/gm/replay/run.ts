@@ -90,6 +90,7 @@ export interface ReplayPage<Ctx extends TableHost> {
 
 export async function startReplay<Ctx extends TableHost>(ctx: Ctx, session: string, page: ReplayPage<Ctx>): Promise<void> {
   document.body.classList.add('replay-page');
+  const open = document.title;
   document.title = t`Повтор ${session}`;
   const toast = createToasts(ctx.ui.shell.hud.above);
   const host = document.createElement('div');
@@ -267,5 +268,5 @@ export async function startReplay<Ctx extends TableHost>(ctx: Ctx, session: stri
     },
     unknown: () => player.unknown(),
   };
-  if (base.scene !== replay.scenes[0]?.scene && replay.scenes[0]) toast(t`Запись сделана на сцене «${replay.scenes[0].title}», открыта «${base.scene}»`);
+  if (base.scene !== replay.scenes[0]?.scene && replay.scenes[0]) toast(t`Запись сделана на сцене «${replay.scenes[0].title}», открыта «${base.scene === page.scene ? open : base.scene}»`);
 }

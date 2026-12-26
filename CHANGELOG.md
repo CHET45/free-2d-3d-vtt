@@ -19,6 +19,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   downloaded from Sketchfab, up to 100 MB. The table guesses its size, the entrance, the roof and the doors, and “Set up the
   level” corrects them on the scene itself. With the fog of war on, walls and closed doors hide what lies behind them. No code and no restart.
   A level may have several floors: the one looked at hides those above it, and a player's screen follows his figure up the stairs.
+  A wall that stands before the chosen figure opens in a round window; floors, ceilings and stairs stay whole, and the fog of war
+  hides what it hid.
   Named places stand in the scene menu; from the card of a place, on any 3D scene, the game master turns the players' cameras to it or
   brings the party there. On a computer the first view holds the whole level with its storeys.
 - **“With the party” on a 3D scene** no longer waits for the game master's page: a player's figure stands at the entrance as soon as his
@@ -29,10 +31,18 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **“Start the session” leaves the log.** It puts the line “The session has begun” there; before, everything said and rolled
   until then was gone for good. “Return to the start” takes out only the rolls, abilities and messages of the session, which stay in its
   recording; if a part of it did not reach the disk, the log stays whole.
+- **The ✓ at “Damage the targets”** is kept by the table: it stands on every page of the game master, after a reload, a move to another scene
+  and a restart, and Ctrl+Z takes it off with the damage. Before, it was lost with the page, and the damage could be dealt twice.
+  Under an ability that heals the button says “Heal the targets”, and where the card does not tell, “Damage or healing”.
+- “Ask for a roll” for “Everyone online” asks those who have a character: who only watches is no longer waited for.
+- On a dark map a player without a figure sees one button for it, “Enter the scene” on the panel, and no second one, “Enter the map”, over it.
+- After a roll of initiative the bar says “Noted, waiting for the GM”, short enough beside an open panel, and a phone shows a long name of
+  the scene in two lines.
 - **The replay works on a flat map too.** “Scene” → “Replay” plays a recorded evening there: the figures walk, abilities play, hit points and
   rounds change, and the fog drawn by hand is as it was; through the eyes of a player it hides what it hid. The recording does not keep
   walls, things and zones. A button closes the replay, and on a phone its bar is shorter and no longer covers the open log.
-  Through a player's eyes the hit points of others stay hidden, and the lines of the log have the time of that evening.
+  Through a player's eyes the hit points of others stay hidden. The lines of the log have the time of that evening, the scenes their names,
+  and the conditions of today are not shown.
 - A long log has a search over its lines. A long entry of the diary shows its beginning, and “Show all of it” the rest.
 - The log stays at its last line when a phone is turned or the window changes its size. The words “It is dark here” and a request for
   a roll no longer lie over an open panel at the side.
@@ -50,6 +60,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the clock has caught up. After a step of hours the game master is told that the times in the log are wrong until the next start.
 - **Two starts in a row** no longer build the pages over each other: the second window says that the table is already starting, and ends.
 - Long messages on the screen stay long enough to be read, up to 20 seconds.
+- With the fog of war of the 3D scenes on, a flat map no longer warns the game master that everything is hidden: it hides by its walls.
 - While you choose whom to give a thing to, or where to put it or throw it, its card folds to one line with “Cancel”. Before, the card could lie
   over the very figure to click.
 - **A scene that does not open** no longer keeps the game master on it: the card of the error lists the other scenes.
@@ -60,6 +71,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A kit for 5e (SRD 5.1)**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
   roads. A new table offers it in the card of first steps instead of the starter set; later it can be added under “Abilities” →
   “Kits”. A campaign that is there already changes only when you press the button.
+- The conditions and lasting effects under neighbouring figures make room for each other and for the names on the flat map: a row steps
+  aside or goes a line lower, and lets the face of the figure below it be seen as far as it can. In a dense crowd there is not room for
+  all: some rows still lie over each other. A press on a chip that lies on the face of another figure takes that figure.
+- “Reveal a place” stands in the tools only in a scene that has places to reveal. On a flat map it opened “Scene” and nothing more.
+- On a phone and a tablet the line of a quick note no longer speaks of the N key.
+- English words: the place “other” of a thing (it was “my own”), “with a time limit”, and “Off scene” beside the name of a character,
+  which now has room for the name.
 - **The abilities that come with the table** arrive approved, not as drafts for the game master to check.
 - **Saving throws of abilities.** An ability can name the saving throw of its targets; its card and the line of the aim read “8d6 · DEX save,
   DC 14 · half on a success”, with the DC of the caster's sheet. Eleven spells and features of the 5e (SRD 5.1) kit and Fireball of the

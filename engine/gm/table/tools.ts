@@ -32,6 +32,8 @@ export const GM_TOOL_ROWS: ReadonlyArray<{ id: string; label: string; icon: Icon
 const REVEAL_ORDER = -10;
 
 export interface GmToolsDeps {
+  /** Whether the scene has places to reveal (`g.reveal`): without them, as on the flat map, there is no row «Раскрыть место». */
+  reveals?: boolean;
   /** The console, for its sections «Фигурки», «Объекты» and «Сцена». */
   shell: GmShell;
   /** Opens «Объекты» at its library (objects/tab.ts). Without it (a page with no objects yet) there is no row «Объект или зона». */
@@ -106,7 +108,7 @@ export function mountGmTools(table: Table, deps: GmToolsDeps): () => void {
   };
   const rows = GM_TOOL_ROWS.filter((r) => (r.id !== 'gm-wall' || surface) && (r.id !== 'gm-object' || deps.showLibrary));
   const removers = rows.map((r) => table.hudButtons.addTool({ ...r, ...run[r.id] }));
-  removers.push(table.hudButtons.addToolsBlock({
+  if (deps.reveals) removers.push(table.hudButtons.addToolsBlock({
     id: 'gm-reveal',
     order: REVEAL_ORDER,
     render: () => html`<button type="button" class="sh-row" @click=${revealPlace}>${icon('eye')}${t('Раскрыть место')}</button>`,

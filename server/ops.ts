@@ -46,6 +46,7 @@ import type { Readers } from '../shared/validate.ts';
 import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, toldHp, tokenFlagged, tokenHidden, turnFrom, turnStops, viewChar, viewTurn } from '../shared/view.ts';
 import type { Actor, CharGm, CharSheet, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
+import { dealsOf } from './cast-deals.ts';
 import type { LiveCast } from './casts.ts';
 import { clearConditionHistory, dropTermConditions, tickCharConditions } from './conditions.ts';
 import { clearEffectHistory, endEffects, leaveEffects, tickEffects, withoutEffect } from './effects.ts';
@@ -1169,6 +1170,8 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   // it aims at nobody, throws nothing, and what it does is a thing of its own (a dash, a summons, the end of an effect);
   // any other may hurt or heal somebody by its words, its caster too
   if (ab.target.kind !== 'token' && !ab.target.area && !ab.roll && !ab.leaves && (ab.target.relocate || ab.does)) cast.alone = true;
+  const deals = dealsOf(ab);
+  if (deals !== null) cast.deals = deals;
   if (also.length > 0) cast.also = also;
   if (ab.roll?.save) {
     const dc = found.c ? namedDc(found.c.ceAbility, sheetCalc(found.c, () => true).ceDc) : null;

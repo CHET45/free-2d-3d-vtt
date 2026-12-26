@@ -32,6 +32,8 @@ const AT_CUT = 0.05;
 const FEEL = 0.1;
 /** What has its underside so close under its top is laid over something and no wall, metres. */
 const PLANK = 0.6;
+/** The other side of a sheet of no thickness is no nearer than this, metres. */
+const SKIN = 1e-3;
 
 /** How a floor is asked for. */
 export interface GroundAsk {
@@ -87,6 +89,7 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
   const straightUp = new THREE.Vector3(0, 1, 0);
   const screens = new Set<() => readonly THREE.Object3D[]>();
   let walkOf: ((key: string) => boolean | null) | null = null;
+  let holeAt: ((p: THREE.Vector3) => boolean) | null = null;
 
   /** Like shown, but a part the view hides is still there: the camera keeps riding over its floor. */
   const standing = (obj: THREE.Object3D): boolean => {
@@ -111,6 +114,20 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     raycaster.setFromCamera(ndc, camera);
     return raycaster;
   };
+  const opened = (hit: THREE.Intersection): boolean => holeAt !== null && holeAt(hit.point) && looseOf(hit) !== null;
+  /** What a ray of the eye meets, all but what is not drawn before a figurine (`setHole`). */
+  const seen = (targets: THREE.Object3D[]): THREE.Intersection[] => raycaster.intersectObjects(targets, true).filter((h) => !opened(h));
+  /** The surfaces of the scene drawn and not looked through between the camera and a point, the nearest first. */
+  const toward = (p: THREE.Vector3): THREE.Intersection[] => {
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const way = p.clone().sub(eye);
+    rayLayers();
+    raycaster.far = way.length();
+    raycaster.set(eye, way.normalize());
+    const hits = raycaster.intersectObjects(withRoof(), true).filter((h) => solid(h) && !lookedThrough(materialOf(h)) && shown(h.object) && !isLaid(h));
+    raycaster.far = Infinity;
+    return hits;
+  };
   const drop = (x: number, y: number, z: number): THREE.Intersection[] => {
     rayLayers();
     raycaster.set(above.set(x, y, z), straightDown);
@@ -129,6 +146,10 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
     return normal.y > UPWARD;
   };
+
+  /** A floor, a ceiling, the top of a wall. */
+  const isLevel = (hit: THREE.Intersection): boolean =>
+    hit.face != null && Math.abs(normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y) > UPWARD;
 
   // ── What a figurine stands on ─────────────────────────────────────────────
   const uppers = new Map<THREE.Object3D, number>(built.walls.map((w) => [w.upper, w.point.y]));
@@ -184,8 +205,14 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     raycaster.far = Infinity;
     return hit ? y - hit.point.y : Infinity;
   };
-  /** What the cutaway leaves of the loose geometry the hit is of; null: it is of a scene made of parts. */
+  /** A thing the table lets one walk on hangs in the group of its level and is no part of the scene. */
+  const isLaid = (hit: THREE.Intersection): boolean => {
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData[WALKED] === true) return true;
+    return false;
+  };
+  /** What the cutaway leaves of the loose geometry the hit is of; null: it is of a scene made of parts, or a thing of the table. */
   const looseOf = (hit: THREE.Intersection): number | null => {
+    if (isLaid(hit)) return null;
     for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (typeof o.userData[LOOSE] === 'number') return o.userData[LOOSE] as number;
     return null;
   };
@@ -225,7 +252,7 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
   };
   /** The top of a rail, a fence, a low wall: a narrow part with the floor well below on both sides of it. */
   const isLedge = (hit: THREE.Intersection): boolean => {
-    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData[WALKED] === true) return false;
+    if (isLaid(hit)) return false;
     const cut = looseOf(hit);
     if (cut !== null) return isLooseLedge(hit, cut);
     const a = acrossOf(hit);
@@ -345,19 +372,21 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     return false;
   };
   // a shown ceiling is a surface to point at and to hang a figurine on («На стену»); never ground
-  const first = (clientX: number, clientY: number): THREE.Intersection | undefined =>
-    aim(clientX, clientY, true).intersectObjects(standOn, true).find((h) => solid(h) && shown(h.object));
+  const first = (clientX: number, clientY: number): THREE.Intersection | undefined => {
+    aim(clientX, clientY, true);
+    return seen(standOn).find((h) => solid(h) && shown(h.object));
+  };
 
   const pickGround = (clientX: number, clientY: number, ask: GroundAsk = {}): THREE.Vector3 | null => {
     aim(clientX, clientY);
     if (!ask.feet) {
-      const hit = raycaster.intersectObjects(standOn, true).find((h) => solid(h) && facesUp(h) && shown(h.object));
+      const hit = seen(standOn).find((h) => solid(h) && facesUp(h) && shown(h.object));
       return hit ? hit.point.clone() : null;
     }
     // the walls on the lowest floor of a raised map are in no level
     const walls = [...screens].flatMap((list) => list().filter((o) => o.userData[WALL_FOOT] !== undefined));
     const targets = [...withRoof(), ...walls];
-    const hits = raycaster.intersectObjects(targets, true);
+    const hits = seen(targets);
     const roof = built.roof.visible ? hits.findIndex((h) => ofRoof(h.object) && solid(h) && shown(h.object)) : -1;
     const hit = footFloor(roof < 0 ? hits : hits.slice(0, roof), true, true);
     if (hit === null) return null;
@@ -368,7 +397,7 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
   return {
     aim,
     /** What the camera turns about: the first drawn surface, a shown ceiling included. */
-    accept: (hit: THREE.Intersection): boolean => solid(hit) && shown(hit.object),
+    accept: (hit: THREE.Intersection): boolean => solid(hit) && shown(hit.object) && !opened(hit),
     raycaster,
     rayLayers,
     pickPoint: (clientX: number, clientY: number): THREE.Vector3 | null => first(clientX, clientY)?.point.clone() ?? null,
@@ -377,7 +406,8 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
       return hit ? faceOf(hit) : null;
     },
     pickSpot(clientX: number, clientY: number): THREE.Vector3 | null {
-      const hits = aim(clientX, clientY, true).intersectObjects(withRoof(), true);
+      aim(clientX, clientY, true);
+      const hits = seen(withRoof());
       // one points over the walls of a raised map at its floor, as on the flat page
       const hit = hits.find((h) => solid(h) && shown(h.object) && h.object.userData[WALL_FOOT] === undefined);
       if (!hit) return null;
@@ -409,9 +439,32 @@ export function createSurfaces({ camera, canvas, standOn, built, pieces }: Surfa
     depthAt(clientX: number, clientY: number): number {
       const targets = [...withRoof()];
       for (const list of screens) targets.push(...list());
-      const hit = aim(clientX, clientY, true).intersectObjects(targets, true)
-        .find((h) => solid(h) && !lookedThrough(materialOf(h)) && shown(h.object));
+      aim(clientX, clientY, true);
+      const hit = seen(targets).find((h) => solid(h) && !lookedThrough(materialOf(h)) && shown(h.object));
       return hit ? hit.distance : Infinity;
+    },
+    coversOf(p: THREE.Vector3): THREE.Vector3[] | null {
+      const hits = toward(p);
+      return hits.some((h) => looseOf(h) === null || (isLevel(h) && !(facesUp(h) && isLedge(h)))) ? null : hits.map((h) => h.point);
+    },
+    lidOf(p: THREE.Vector3, counts: (at: THREE.Vector3) => boolean): number {
+      let lid = Infinity;
+      for (const h of toward(p)) {
+        if (!isLevel(h) || !counts(h.point)) continue;
+        // no more than a plank thick: the top of a wall has nothing so close under it, nor has a lintel over it
+        const { x, y, z } = h.point;
+        const up = facesUp(h);
+        rayLayers();
+        raycaster.far = PLANK;
+        raycaster.set(above.set(x, up ? y - PLANK : y + PLANK, z), up ? straightUp : straightDown);
+        const other = raycaster.intersectObjects(withRoof(), true).find((o) => solid(o) && shown(o.object) && isLevel(o) && Math.abs(o.point.y - y) > SKIN);
+        raycaster.far = Infinity;
+        if (other) lid = Math.min(lid, y, other.point.y);
+      }
+      return lid;
+    },
+    setHole(fn: ((p: THREE.Vector3) => boolean) | null): void {
+      holeAt = fn;
     },
     addScreens(list: () => readonly THREE.Object3D[]): () => void {
       screens.add(list);

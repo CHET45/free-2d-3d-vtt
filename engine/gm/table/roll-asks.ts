@@ -15,7 +15,14 @@ import { errorText } from '../../table/ui/errors.ts';
 import { rollHow } from '../../table/ui/journal-lines.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 
-export interface AskPlayer { name: string; online: boolean }
+export interface AskPlayer { name: string; online: boolean; chars: readonly unknown[] }
+
+/** Whom «Всех на связи» asks: every player here who has a character, or all who are here while nobody has one: who only watches has nothing to roll with, and the request would wait for him. */
+export function askedAtOnce(all: readonly AskPlayer[]): string[] {
+  const here = all.filter((p) => p.online);
+  const play = here.filter((p) => p.chars.length > 0);
+  return (play.length > 0 ? play : here).map((p) => p.name);
+}
 
 const STATS = [0, 1, 2, 3, 4, 5];
 const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -49,7 +56,7 @@ export function createRollAsks(table: Table, players: () => AskPlayer[], redraw:
 
   async function send(): Promise<void> {
     if (busy) return;
-    const names = to.length > 0 ? to : players().filter((p) => p.online).map((p) => p.name);
+    const names = to.length > 0 ? to : askedAtOnce(players());
     let what: AskWhat = { kind: 'row', row };
     if (row === FORMULA) {
       const parsed = parseFormula(formula);
@@ -95,7 +102,7 @@ export function createRollAsks(table: Table, players: () => AskPlayer[], redraw:
     const nobody = to.length === 0 && !all.some((p) => p.online);
     return html`<div class="pt-ask-form">
       <span class="sh-seg" role="group" aria-label=${t('Кого просим')}>
-        <button type="button" aria-pressed=${String(to.length === 0)} @click=${() => { to = []; redraw(); }}>${t('Всех на связи')}</button>
+        <button type="button" aria-pressed=${String(to.length === 0)} title=${t('Всех, у кого есть персонаж. Кто смотрит без персонажа, того выберите по имени')} @click=${() => { to = []; redraw(); }}>${t('Всех на связи')}</button>
         ${all.map((p) => html`<button type="button" class=${p.online ? '' : 'pt-ask-off'} title=${p.online ? '' : t('Не в сети: увидит просьбу, когда вернётся')}
           aria-pressed=${String(to.some((n) => sameName(n, p.name)))} @click=${() => pick(p.name)}>${p.name}</button>`)}</span>
       <select class="inp" aria-label=${t('Что бросить')} @change=${(e: Event) => { row = (e.currentTarget as HTMLSelectElement).value; problem = null; redraw(); }}>

@@ -16,6 +16,7 @@ export function attachLastingChips(table: Table): LastingChips {
   const rows = mountLastingRows(table, ctx.ui.labelLayer, () => ctx.markDirty());
   const feet = new THREE.Vector3();
   const v = new THREE.Vector3();
+  const side = new THREE.Vector3();
 
   // a stand-in app of a test may have no frames: the chips are then written and never placed
   const offFrame = ctx.addFrame?.({
@@ -28,7 +29,9 @@ export function attachLastingChips(table: Table): LastingChips {
         h.feet(feet);
         v.copy(feet).project(camera);
         if (!(v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05)) return null;
-        return [(v.x * 0.5 + 0.5) * width, (-v.y * 0.5 + 0.5) * height + DROP_PX];
+        // how wide it stands on the screen: a row steps aside by so much at most
+        side.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(h.radius).add(feet).project(camera);
+        return [(v.x * 0.5 + 0.5) * width, (-v.y * 0.5 + 0.5) * height + DROP_PX, Math.abs(side.x - v.x) * 0.5 * width];
       });
     },
     shadows: false,

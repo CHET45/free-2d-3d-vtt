@@ -323,6 +323,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const fog = openFog({
     world: w, sight, file: path.join(o.campaignDir, 'fog', `${o.scene}.bin`), tmpDir: env.tmpDir, log: o.log, notice, clock,
     thread: o.fogThread, tickMs: o.fogTickMs, saveMs: o.fogSaveMs, onProblem: (p) => fileProblem(`fog/${o.scene}.bin`, p),
+    flat: o.sceneKind === '2d',
   });
   // a flat map has its own sight, by its walls: the fog of war is a 3D scene's
   const fogHides = () => o.sceneKind !== '2d' && fog.on();
@@ -386,7 +387,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames, setAside, flat: o.sceneKind === '2d' };
   const undo = createUndo({
     world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
-    tell: (h) => void io.to('gm').emit('undo', h),
+    tell: (h) => void io.to('gm').emit('undo', h), dealt: (line, by) => journal.dealt(line, by),
   });
   let link: PlayersLink = { url: null, reach: 'here' };
   /** The last address of each kind the GM was shown. */

@@ -99,10 +99,10 @@ test('who has rolled initiative reads that the game master is waited for, until 
     return el === null ? null : text(el);
   };
   assert.equal(word(null, {}), null, 'the button asks for his roll');
-  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего');
+  assert.equal(word(null, { init: 12 }), 'Записано, ждём ведущего');
   assert.equal(word(null, { init: 12 }, undefined, 2), null, 'a later round: the fight goes on');
   assert.equal(word('m1', { init: 12 }), 'Вы следующий');
-  assert.equal(word(null, { init: 12 }), 'Инициатива записана, ждём ведущего', 'the game master took the order back');
+  assert.equal(word(null, { init: 12 }), 'Записано, ждём ведущего', 'the game master took the order back');
   assert.equal(word(null, {}, [{ token: 'm1' }]), null, 'he is not in the order');
 });
 
@@ -507,7 +507,7 @@ test('a player hears that he is next, then passes his own turn by one press; the
   const word = () => b.hud.querySelector('.turn-word');
   const done = () => b.hud.querySelector('.turn-done');
   await turn(null);
-  assert.equal(text(word()), 'Инициатива записана, ждём ведущего');
+  assert.equal(text(word()), 'Записано, ждём ведущего');
   await turn('m1');
   assert.equal(word(), null, 'two before him');
   await turn('x1');

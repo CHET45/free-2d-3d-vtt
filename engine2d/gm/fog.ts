@@ -370,8 +370,8 @@ export function mountFogTool2d(table: Table<App2d>, fog: Fog2d): () => void {
         <button type="button" class="sh-btn" @click=${() => ctx.input.press('Backspace')}>${t('Убрать точку')}</button>
         <button type="button" class="sh-btn" ?disabled=${corners.length < 3} @click=${closePoly}>${t('Замкнуть')}</button></span>` : nothing}
       <span class="sh-seg" role="group" aria-label=${t('Закрыть или открыть')}>
-        <button type="button" aria-pressed=${String(mode === 'close')} title=${t('Фигура или кисть закрывает карту туманом (X)')} @click=${() => setMode('close')}>${t('Закрыть')}</button>
-        <button type="button" aria-pressed=${String(mode === 'open')} title=${t('Фигура или кисть стирает туман (X)')} @click=${() => setMode('open')}>${t('Открыть')}</button>
+        <button type="button" aria-pressed=${String(mode === 'close')} title=${t('Фигура или кисть закрывает карту туманом (X)')} @click=${() => setMode('close')}>${t('Закрывать')}</button>
+        <button type="button" aria-pressed=${String(mode === 'open')} title=${t('Фигура или кисть стирает туман (X)')} @click=${() => setMode('open')}>${t('Открывать')}</button>
       </span>
       <span class="fog2d-row" ?inert=${store.phase() !== 'ready'}>
         <button type="button" class="sh-btn" title=${t('Убрать последнее действие тумана (Z)')} ?disabled=${c.actions === 0} @click=${() => void send({ kind: 'undo' }, null)}>${t('Отменить')}</button>

@@ -11,7 +11,7 @@ import type { TokenMove } from '../../shared/protocol.ts';
 import { hintsNow, onHints } from '../../engine/settings/hints.ts';
 import { followMeasure, measureNow } from '../../engine/settings/measure.ts';
 import { mountHpPops } from '../../engine/table/hp-pops.ts';
-import { mountLastingRows } from '../../engine/table/lasting-rows.ts';
+import { mountLastingRows, type Disc } from '../../engine/table/lasting-rows.ts';
 import { hasSheet } from '../../engine/table/state/read.ts';
 import { createStrideLog, speedRing, strideRound } from '../../engine/table/state/stride.ts';
 import type { Table } from '../../engine/table/table.ts';
@@ -47,13 +47,22 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
     return x >= -past && y >= -past && x <= f.screen.w + past && y <= f.screen.h + past;
   };
   const offDraw = tokens.onDraw((f) => {
+    const discs: Disc[] = [];
+    for (const t of store.tokens()) {
+      const at = tokens.at(t.id);
+      // a row that gave way to one that is not to be seen would tell where it stands
+      if (!at || !tokens.shows(t.id)) continue;
+      const [x, y] = f.toScreen(at[0], at[1]);
+      discs.push({ id: t.id, x, y, r: tokens.radius(t.id) * f.view.scale });
+    }
     rows.place((id) => {
       const at = tokens.at(id);
       if (!at) return null;
       const [x, y] = f.toScreen(at[0], at[1]);
-      const yy = y + tokens.radius(id) * f.view.scale + CHIPS_DROP_PX;
-      return near(f, x, yy) ? [x, yy] : null;
-    });
+      const r = tokens.radius(id) * f.view.scale;
+      const yy = y + r + CHIPS_DROP_PX;
+      return near(f, x, yy) ? [x, yy, r] : null;
+    }, tokens.platesUnder(), discs);
     pops.place((id) => {
       const at = tokens.at(id);
       if (!at) return null;

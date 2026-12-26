@@ -22,6 +22,8 @@ export interface TokenLayer2d {
   lift(id: Id): number;
   /** Where a figurine looks now, radians (0: down the picture). */
   facing(id: Id): number;
+  /** Whether its disc is to be seen here now; false of one an effect made invisible or the fog closes: nothing on the map may tell of it. */
+  shows(id: Id): boolean;
   /** Every figurine drawn on this page now. */
   ids(): Id[];
   /** Rings round figurines in a colour (an aim's targets), by the name of who asks; an empty list clears them. */
@@ -42,6 +44,8 @@ export interface TokenLayer2d {
   onDrop(fn: (id: Id, p: Vec3, from: [number, number]) => void): () => void;
   /** After each drawn frame of the figurines (positions may have moved). */
   onDraw(fn: (f: DrawFrame) => void): () => void;
+  /** The plates that stand under their discs on this frame, CSS pixels: the chips of the lasting effects keep clear of them. */
+  platesUnder(): ReadonlyArray<{ id: Id; x: number; y: number; w: number; h: number }>;
   /** The figurine in hand (dragged) now, or null. */
   held(): Id | null;
   /** Where the figurine in hand was taken from, metres. */

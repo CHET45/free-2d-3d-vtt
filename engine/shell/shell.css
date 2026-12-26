@@ -174,6 +174,9 @@ button.sh-chip:hover { background: var(--bg3); }
 /* A phone has room for the status dot beside the scene button */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
   .sh-top { flex-direction: row; }
+  /* a long name beside the dot and the round goes on a second line, in place of the words over it */
+  .sh-scene .eyebrow { display: none; }
+  .sh-scene-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: 13px; line-height: 1.2; }
   /* the dock covers the scene's button and the figures here: nothing may show through its text */
   .sh-dock { background: rgb(17, 19, 24); backdrop-filter: none; -webkit-backdrop-filter: none; }
   /* it has one width and nowhere to float */

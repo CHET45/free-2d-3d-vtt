@@ -20,7 +20,8 @@ export interface UndoRequests {
    * GM only: the newest step of all is taken back, or with `again` the one taken back last is done again. `n` names the
    * step the button showed; refused 'stale' when another one is on top by now. `done` false: nothing of the step was
    * left to take back, and it is forgotten. Any request may carry `step` beside its own members (as `rid`, not part of
-   * the request): the GM's requests with the same one are one step.
+   * the request): the GM's requests with the same one are one step. That of «Урон целям» names the line of the cast
+   * (shared/step.ts `castStep`), which wears `JournalCast.gm.dealt` while the step stands.
    */
   'undo:step': { req: { n: string; again?: boolean }; res: { label: string; done: boolean; left: UndoLeft[] } };
 }

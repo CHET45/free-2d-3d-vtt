@@ -297,8 +297,8 @@ An ability cannot be used on a target out of range: the aim stays amber, and the
 
 Fields for a barrier: `choice.area: 5` makes the radius 5 feet larger for each CE, so the width grows by 10 feet.
 `choice.hp: 10` gives the zone 10 hit points for each CE spent, and `leaves.hp` sets the hit points it starts with. A
-zone with hit points is destroyed at zero with the usual tools of the game master. `leaves.minutes: "ce"` sets a term in
-minutes equal to the caster's CE modifier: a minute is 10 rounds, counted with **Next round**. A number of minutes works
+zone with hit points is destroyed at zero with the usual tools of the game master. `leaves.minutes: "ce"` makes the zone
+last as many minutes as the caster's CE modifier: a minute is 10 rounds, counted with **Next round**. A number of minutes works
 too. `leaves.note` holds the public rules of the zone, such as resistance to damage from inside, vulnerability from
 outside and immunity to psychic damage; the game master applies the amount of damage. `leaves.solid: true` stops anybody
 from crossing the shell of the zone, and the inside stays free.

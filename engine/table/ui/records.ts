@@ -565,7 +565,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab):
   function body(id: Id, char: CharView, rec: Records): Tpl {
     const live = canWrite(id);
     return html`${gm ? html`<div class="rec-who"><span class="mut">${t`Записи: ${char.name}`}</span>${live && gmOf(id) ? pickSeg() : nothing}</div>` : nothing}
-      <input class="rec-f rec-qin" aria-label=${t('Быстрая запись')} placeholder=${t('Быстрая запись в дневник сессии (клавиша N из любого места)')} maxlength=${LIMITS.quickLine}
+      <input class="rec-f rec-qin" aria-label=${t('Быстрая запись')} placeholder=${isTouch() ? t('Быстрая запись в дневник сессии') : t('Быстрая запись в дневник сессии (клавиша N из любого места)')} maxlength=${LIMITS.quickLine}
         ?disabled=${!live} @keydown=${(e: KeyboardEvent) => {
           const input = e.currentTarget as HTMLInputElement;
           if (e.key !== 'Enter' || !input.value.trim()) return;

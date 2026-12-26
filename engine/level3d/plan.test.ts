@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Block, Point } from '../../shared/level-testkit.ts';
 import { planOf } from './plan.ts';
-import type { Triangles } from './plan.ts';
+import type { Triangles } from './raster.ts';
 
 /** The tops and bottoms of the boxes; their sides are on edge and mean nothing here. */
 const boxes = (...blocks: Block[]): Triangles => (each) => {

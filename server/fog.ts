@@ -322,6 +322,8 @@ export function openFog(o: {
   packMs?: number;
   /** How long the fog waits for a geometry before the GM is told there is none, ms (20 000). */
   blindMs?: number;
+  /** A flat map hides by its walls and has no sight geometry: the GM is not told that none comes. */
+  flat?: boolean;
   /** Milliseconds a worker must stay up for its deaths to start counting again (default 30 s). */
   stableMs?: number;
   /** Milliseconds the worker may stay silent while an answer is owed before it is killed and started again (default 15 s). */
@@ -1129,6 +1131,7 @@ export function openFog(o: {
   let blindTimer: ReturnType<typeof setTimeout> | null = null;
   function tellBlind(): void {
     calmBlind();
+    if (o.flat) return;
     blindTimer = setTimeout(() => {
       blindTimer = null;
       if (o.sight.current() !== null) return;
