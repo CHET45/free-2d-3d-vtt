@@ -129,7 +129,7 @@ export const isSetUp = (id: string): boolean => session.take(SET_UP_KEY) === id;
 /** The next page comes back to the button the settings were opened with. */
 export const markSetUp = (id: string): void => session.put(SET_UP_KEY, id);
 
-export type ScenesAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; /** The map as the server has it, when that is what the refusal is about. */ rev?: string; status?: number; /** The note as the server has it, the same way. */ note?: string };
+export type ScenesAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; /** The map as the server has it, when that is what the refusal is about. */ rev?: string; status?: number; /** The note as the server has it, the same way. */ note?: string; /** The one file that is not written: the table goes all the same when asked again with `anyway`. */ stuck?: string };
 
 /** A POST to `/gm/api/scenes/<at>`; the error is Russian, ready to show. */
 export async function postScenes(at: string, body: object): Promise<ScenesAnswer> {
@@ -140,7 +140,7 @@ export async function postScenes(at: string, body: object): Promise<ScenesAnswer
     return { ok: false, error: t('Сервер не ответил. Проверьте, что он запущен, и нажмите ещё раз.') };
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return res.ok ? { ok: true, data } : { ok: false, error: said(typeof data.error === 'string' ? data.error : undefined, res.status), status: res.status, ...(typeof data.rev === 'string' ? { rev: data.rev } : {}), ...(typeof data.note === 'string' ? { note: data.note } : {}) };
+  return res.ok ? { ok: true, data } : { ok: false, error: said(typeof data.error === 'string' ? data.error : undefined, res.status), status: res.status, ...(typeof data.rev === 'string' ? { rev: data.rev } : {}), ...(typeof data.note === 'string' ? { note: data.note } : {}), ...(typeof data.stuck === 'string' ? { stuck: data.stuck } : {}) };
 }
 
 /** `note`: the scene is there, but something about it is left for the GM. */
@@ -158,6 +158,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   let state: ScenesState | null = null;
   let busy: string | null = null;
   let error = '';
+  /** Where the table did not go because of one file that is not written: «Перейти всё равно» stands under the refusal. */
+  let heldTo: string | null = null;
   let done = '';
   let showAll = false;
   let find = '';
@@ -225,15 +227,17 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     paint();
   }
 
-  async function go(id: string): Promise<boolean> {
+  async function go(id: string, anyway = false): Promise<boolean> {
     if (busy || !state || id === state.current) return false;
     busy = id;
     error = '';
+    heldTo = null;
     paint();
     // the page reloads itself once the server serves the other scene (scene-follow)
-    const res = await postScenes('switch', { to: id, party });
+    const res = await postScenes('switch', { to: id, party, ...(anyway ? { anyway } : {}) });
     if (!res.ok) {
       error = res.error;
+      if (res.stuck !== undefined) heldTo = id;
       busy = null;
       paint();
       return false;
@@ -565,6 +569,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       <p class="gm-note">${t('При переходе страницы у всех перезагрузятся сами. Фигурки, объекты и раунд у каждой сцены свои и сохраняются сами.')}</p>
       ${going.to() === null && busy ? html`<p class="gm-note" role="status">${t('Сохраняю и перехожу на другую сцену…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+      ${error && heldTo !== null ? html`<button class="btn" type="button" @click=${() => void go(heldTo!, true)}>${t('Перейти всё равно')}</button>` : nothing}
     </section>`, list);
     follow();
   }

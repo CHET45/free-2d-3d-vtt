@@ -72,8 +72,10 @@ function atRound(t: TurnState | null | undefined, round: number, at: (q: TurnQue
   const known = (cuts ?? []).filter((c) => c.round < round && c.round !== now);
   if (round > now && (jump !== undefined || q.at !== q.list.at(-1)?.token)) known.push({ round: now, at: q.at, ...(jump ? { jump } : {}) });
   const goes = at(q);
-  const cut = round < now ? cuts?.find((c) => c.round === round && c.at === goes) : undefined;
-  return { round, queue: { ...rest, at: goes, ...(goes === null && q.list.length > 0 ? { spent: true as const } : {}), ...(known.length > 0 ? { cuts: known.slice(-CUTS) } : {}), ...(cut?.jump ? { jump: cut.jump } : {}) } };
+  const cut = round < now ? cuts?.find((c) => c.round === round) : undefined;
+  // the one it was cut short at has left: whoever has the turn instead did not come to it by the walk
+  const leap = cut?.at === goes ? cut.jump : cut?.at && goes !== null ? { to: goes, seen: cut.jump?.seen ?? [] } : undefined;
+  return { round, queue: { ...rest, at: goes, ...(goes === null && q.list.length > 0 ? { spent: true as const } : {}), ...(known.length > 0 ? { cuts: known.slice(-CUTS) } : {}), ...(leap ? { jump: leap } : {}) } };
 }
 
 /** «Закончить бой»: the first round again and no order of turns. The same object when neither was begun. */
@@ -189,17 +191,28 @@ export function stepSeen(t: TurnState | null, go: 'next' | 'pass' | 'back', { st
 
 /**
  * Changes the list of the order; the same object when `change` gives the same list, or there is no order. Whom the turn
- * walked over is read off the list, so where the change gives other ones the turn stands as after a leap: nobody is taken
- * to have gone, or not to have, for a number of initiative.
+ * walked over is read off the list, so where the change gives other ones the turn stands as after a leap, in the rounds cut
+ * short too: nobody is taken to have gone, or not to have, for a number of initiative.
  */
 function relist(t: TurnState | null, change: (list: TurnSlot[]) => TurnSlot[], open: Open = () => true): TurnState | null {
   const q = t?.queue;
   if (!t || !q) return t;
   const list = change(q.list);
   if (list === q.list) return t;
-  const on: TurnQueue = { ...q, list: sorted(list) };
-  if (q.at === null || walked(on).join() === walked(q).join()) return { ...t, queue: on };
-  return { ...t, queue: { ...on, jump: { to: q.at, seen: gone(q, open) } } };
+  const order = sorted(list);
+  const held = <T extends { at: Id | null; jump?: TurnJump }>(x: T): T => {
+    const was: TurnQueue = { at: x.at, list: q.list, ...(x.jump ? { jump: x.jump } : {}) };
+    return x.at === null || walked({ ...was, list: order }).join() === walked(was).join() ? x : { ...x, jump: { to: x.at, seen: gone(was, open) } };
+  };
+  const cuts = (q.cuts ?? []).map(held);
+  // the round before ran to the end of the list as it was: kept too where the new list ends or goes another way
+  const last = q.list.at(-1)?.token;
+  const before = roundOf(t) - 1;
+  if (last !== undefined && before >= FIRST_ROUND && (q.at !== null || q.spent) && !cuts.some((c) => c.round === before)) {
+    const whole: TurnCut = held({ round: before, at: last });
+    if (whole.jump || order.at(-1)?.token !== last) cuts.push(whole);
+  }
+  return { ...t, queue: { ...held(q), list: order, ...(cuts.length > 0 ? { cuts: cuts.slice(-CUTS) } : {}) } };
 }
 
 /** The turn given to `token` by hand, wherever it stands in the order. */

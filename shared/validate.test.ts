@@ -1029,6 +1029,7 @@ test('ability saves: pointers into the editable parts only, leaf values only, be
   for (const path of [
     '/id', '/status', '/approvedTag', '/remarks/0/text', '/remarks', '/unknown', 'name', '', '/', '/fx', '/icon', '/target',
     '/name/x', '/range/0', '/fx/__proto__/x', '/fx/blocks/constructor', '/target/prototype', '/fx/a~2b', '/fx/a~',
+    '/roll', '/roll/junk', '/roll/junk/deep', '/roll/save/dc', '/roll/save/stat/0', '/roll/damage/x',
   ]) {
     readBad('ability:save', save({ path, value: 1 }), '/ops/0/path', 'format');
   }

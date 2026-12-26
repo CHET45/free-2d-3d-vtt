@@ -196,11 +196,11 @@ export const abilityRoll: Read<AbilityRoll> = (v, path, out) => readObject(v, pa
 /** The rule `leaves` of an ability file; a file keeps a key it does not know, with a warning. */
 export const zoneLeave: Read<ZoneLeave> = (v, path, out) => readObject(v, path, out, ZONE_LEAVE, 'file');
 
-/** The parts of an ability the inspector may edit: a leaf on its own, or something inside the three objects. */
+/** The parts of an ability the inspector may edit: a leaf on its own, or something inside the four objects. */
 const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
-  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside',
+  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside',
 };
-const SAVE_HINT = '/name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /fx/…';
+const SAVE_HINT = '/name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /roll/…, /fx/…';
 
 const savePath: Read<string> = (v, path, out) => {
   const no = (msg: string) => refuse(out, path, 'format', msg, SAVE_HINT);
@@ -213,6 +213,9 @@ const savePath: Read<string> = (v, path, out) => {
   if (root === undefined) return no(`поле ${JSON.stringify(segments[0])} так не меняется`);
   if (root === 'leaf' && segments.length !== 1) return no('у этого поля нет частей');
   if (root === 'inside' && segments.length < 2) return no('путь ведёт внутрь объекта, например /fx/blocks/0/dur');
+  // a file keeps a key it does not know, the inspector does not bring one in
+  const [, part, rule] = segments;
+  if (segments[0] === 'roll' && !(Object.hasOwn(ABILITY_ROLL, part) && (segments.length === 2 || (segments.length === 3 && part === 'save' && Object.hasOwn(ABILITY_SAVE, rule))))) return no(`поле ${JSON.stringify(segments.slice(0, 3).join('/'))} так не меняется`);
   return v;
 };
 

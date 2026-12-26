@@ -47,8 +47,8 @@ body:not(.gm-mode) [data-gm] { display: none !important; }
 body.gm-mode .label[data-gm] { background: rgba(179, 18, 58, 0.85); border-color: transparent; }
 
 /* Longer captions in GM mode */
+body.gm-mode .hud { --caption: clamp(260px, calc(100% - 2 * var(--gutter) - 220px - var(--sh-dock, 0px)), 430px); }
 body.gm-mode .caption {
-  width: clamp(260px, calc(100% - 2 * var(--gutter) - 220px - var(--sh-dock, 0px)), 430px);
   max-height: calc(100% - 84px - var(--sh-hh, 80px) - 22px);
   overflow-y: auto;
 }

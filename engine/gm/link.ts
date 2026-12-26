@@ -44,7 +44,7 @@ export function linkText({ url, reach, others = [], cloudflared }: PlayersLink):
   switch (reach) {
     case 'web': return '';
     case 'here': return t('Стол открыт только на этом компьютере. Чтобы пустить игроков, запустите его через start.cmd (start.sh).');
-    case 'offline': return t('Компьютер не подключён к сети, игрокам сюда не попасть. Подключитесь и запустите стол заново.');
+    case 'offline': return t('Компьютер не подключён к сети, игрокам сюда не попасть. Подключитесь, и ссылка появится здесь сама.');
     case 'soon': return url === null ? t('Ссылка для интернета готовится и появится здесь сама.')
       : t`Ссылка для интернета готовится и появится здесь сама. Пока вы видите ссылку для домашней сети: через интернет она не откроется.${more}`;
     case 'home': return cloudflared !== undefined

@@ -91,6 +91,30 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 - **“There is a new version of the effects, reload the page”.** The scene was built anew while the page was open. Reload
   it.
 
+- **“The address of the table has changed”.** The router gave the computer another address, or the link through the internet no longer
+  led to the table, for example after the computer slept, and the table made a new one, some minutes
+  later, when it was clear that the old one would not come back. Copy the links again from **Players** and send them. [A permanent address](permanent-address.md) does not change.
+- **The computer of the game master went to sleep.** While it sleeps there is no table for anybody. Wake it, and the pages come
+  back by themselves. Turn sleep off in the power settings for the evening of the game.
+
+## The table is not being saved
+
+The table tells the game master at once, on any of his pages. You can play on: the changes are in memory, and the table writes
+them by itself as soon as it can. Then it says “The table is being saved again”. Until then do not stop it and do not turn the
+computer off. The table does not move to another scene meanwhile, so that nothing is lost. When a single file is not written,
+**Go all the same** stands under the refusal: the last changes of that file then stay in the folder `backups`.
+
+- **“The disk is full”.** Free some space on the disk where the campaign lies. **Settings** → **Disk space** helps too.
+- **“The campaign folder is not where it was”.** A memory stick was pulled out, a network drive went away, or the folder was
+  renamed. Put it back where it was. An empty folder in its place is not the campaign for the table, and nothing is written there.
+- **“The campaign folder is back, but it is another copy”.** An older folder came in place of the one before. The table stays as it is
+  and is written into it, and the files that lay there are kept in `backups`. The pictures and sounds of this evening and the
+  recording of the session may be missing: take them from the folder before.
+- **“Another program holds a file of the campaign”.** Most often an open editor, an antivirus or OneDrive. Close it, or pause
+  the syncing while you play.
+- **The table was closed too early.** The window says that the last changes are not saved. At the next start the table is as it was
+  last written.
+
 ## A file or a map is not accepted
 
 - **The picture is too large.** A map takes up to 40 MB, a sound up to 60 MB, a model of a figure up to 24 MB; players

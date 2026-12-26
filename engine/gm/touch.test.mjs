@@ -101,6 +101,16 @@ test('«Несколько фигурок» holds the Shift, counts, and lets it
   assert.deepEqual(b.chosen.ids(), ['a', 'b'], 'those chosen stay chosen');
 });
 
+test('the aim of an ability has the scene to itself; the dock comes back after it', () => {
+  const b = bench();
+  b.dock.show('console');
+  b.input.enter({ id: 'aim' });
+  assert.equal(b.dock.current(), null);
+  assert.deepEqual(b.strip(), [], 'the aim has buttons of its own');
+  b.input.leave('aim');
+  assert.equal(b.dock.current(), 'console');
+});
+
 test('the console opened by hand, or a mode taken up, ends the choosing', () => {
   const b = bench();
   b.rows().take('Несколько');

@@ -53,6 +53,7 @@ const { findScene, LEVELS, listScenes, samePages } = await import('./config.mjs'
 const { gmLink } = await import('../server/gm-enter.mjs');
 const { LOST_EXIT, SWITCH_EXIT, devAddressProblem, everywhere, localSite, publicOrigin, readAhead, startServer, startTunnel } = await import('../server/server.mjs');
 const { portTaken, settlePort } = await import('./port.mjs');
+const { takeTurn } = await import('./one-at-a-time.mjs');
 const { aheadAllowed, nextServer, waitForScene } = await import('./next-server.mjs');
 const { olderCopy, olderLines } = await import('./older-copy.mjs');
 const { proxiesOf } = await import('../server/rate.ts');
@@ -207,8 +208,13 @@ const short = (text) => {
 
 const takenText = () => words(`Порт ${port} занят другой программой или другим столом. Освободите его или запустите стол на другом: --port ${port + 1}`);
 
+/** Why the table did not start, for its window. */
+export const failText = (err) => (err?.code === 'EADDRINUSE' ? takenText()
+  : err?.code === 'ENOSPC' ? 'Стол не запустился: на диске нет места. Освободите место и запустите стол снова. Всё, что записано раньше, цело.'
+  : plain(err));
+
 const fail = (err) => {
-  complain(`\n${err?.code === 'EADDRINUSE' ? takenText() : plain(err)}`);
+  complain(`\n${failText(err)}`);
   // the pages are built into the program's own folder, and Program Files takes nothing; a campaign inside could be what
   // did not open, and nobody is told to move that one
   if (opts?.data && /EPERM|EACCES|EROFS/.test(err?.code) && String(err.path).startsWith(ROOT)) {
@@ -444,6 +450,16 @@ async function parent() {
     // a scene named on the command line may be one of the campaign before
     if (!listScenes().includes(opts.scene)) opts.scene = null;
   } else if (!archive) await clearAside(opts.data ?? ROOT).catch(() => {});
+  // the lock of the campaign is the server's (server/store/lock.ts), and it comes only once the pages are built: a start
+  // clicked twice would build them under the feet of the first
+  const startMark = join(places().campaignDir, '.runtime', 'starting.json');
+  const started = await takeTurn(startMark);
+  if (!started) {
+    complain('\n  ▶ Этот стол уже запускается в другом окне, второй раз запускать не нужно. Посмотрите в то окно: оно собирает страницы или ждёт ответа.');
+    complain(`  Такого окна нет? Удалите файл ${startMark} и запустите стол снова.\n`);
+    process.exitCode = 1;
+    return;
+  }
   // an update by an archive: what the old folder beside still holds
   const older = dev ? null : olderCopy({ root: ROOT, campaign: places().campaignDir, flat: places().scenesDir });
   if (older) say(`${olderLines(older, { root: ROOT, flat: places().scenesDir }).join('\n')}\n`);
@@ -581,6 +597,7 @@ async function parent() {
         }
         if (m && typeof m === 'object' && m.ready) {
           ready = true;
+          started();
           takeBack = null;
           keepLast(lastScene(), scene);
           if (link) tell(kid, { link });

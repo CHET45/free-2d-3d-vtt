@@ -62,11 +62,21 @@ export const absent = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes(co
 /** Takes a file away; one that is not there is no mistake, where `rm` with `force` still rejects under a file. */
 export const removeFile = (file: string): Promise<void> => rm(file, { force: true }).catch((e: unknown) => { if (!absent(e)) throw e; });
 
+const FULL = 'нет места на диске';
+const GONE = 'папки кампании нет на прежнем месте';
+const HELD = 'файл занят другой программой';
+/** The words for a GM whose table is not written; `msg`: what the problem of the file says, with a `reason` in it. */
+export const unwrittenText = (msg: string): string => (msg.includes(FULL) ? 'Стол не сохраняется: нет места на диске. Освободите место там, где лежит кампания, и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
+  : msg.includes(GONE) ? 'Стол не сохраняется: папки кампании нет на прежнем месте. Подключите её диск или верните папку туда, где она была, и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
+  : msg.includes(HELD) ? 'Стол не сохраняется: файл кампании держит другая программа. Закройте её (это может быть редактор, антивирус или OneDrive) и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
+  : `Стол не сохраняется: ${msg}. Проверьте диск, где лежит кампания, и не останавливайте стол: он запишет всё сам, как только сможет.`);
+
 /** Why the disk refused, Russian, ready to show. */
 export function reason(e: unknown, doing: 'чтения' | 'записи'): string {
   const code = codeOf(e);
-  if (code === 'ENOSPC') return 'нет места на диске';
-  if (IN_USE.has(code)) return 'файл занят другой программой';
+  if (code === 'ENOSPC') return FULL;
+  if (code === GONE_CODE) return GONE;
+  if (IN_USE.has(code)) return HELD;
   // the code, not the message: Node's message spells the full local path
   return `ошибка ${doing}: ${code || (e instanceof Error ? e.message : String(e))}`;
 }
@@ -170,6 +180,118 @@ export const givenUp = (file: string): boolean => lost.size > 0 && [...lost].som
 /** Throws where nothing may be written; the replaces below answer 'busy' then, so what waits for the disk goes to backups. */
 function mayWrite(file: string): void {
   if (givenUp(file)) throw new Error('папку кампании занял другой сервер');
+  inPlace(file);
+}
+
+/** A campaign folder a table is open in. */
+interface Root {
+  /** What this table wrote into the folder as it opened: the folder that has it is the same one. Null: it could not. */
+  mark: string | null;
+  /** Something of a campaign lay there as the table opened: a folder with nothing of the kind is not it. */
+  known: boolean;
+  away: boolean;
+  back: Set<(other: boolean) => void>;
+  again: ReturnType<typeof setTimeout> | null;
+}
+const roots = new Map<string, Root>();
+const GONE_CODE = 'ROOTGONE';
+const markOf = (root: string): string => path.join(root, '.runtime', 'open.id');
+/** So long the files of another copy may still be arriving (a folder being copied back, a sync tool), ms. */
+export const ARRIVING_MS = 60_000;
+
+/** Whether the folder is a campaign, and no empty one: a mount point without its drive, a stub of a sync tool. */
+function holdsCampaign(root: string): boolean {
+  if (fs.existsSync(path.join(root, 'settings.json'))) return true;
+  return ['characters', 'tables', 'abilities'].some((dir) => {
+    try {
+      return fs.readdirSync(path.join(root, dir)).some((name) => name.endsWith('.json'));
+    } catch {
+      return false;
+    }
+  });
+}
+function writeMark(root: string): string | null {
+  const mark = randomBytes(8).toString('hex');
+  try {
+    fs.mkdirSync(path.dirname(markOf(root)), { recursive: true });
+    fs.writeFileSync(markOf(root), mark);
+    return mark;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * While a table is open in `dir`, that folder is never made anew: gone, it was moved or its drive was pulled out. A new one
+ * in its place would be empty, every character in it would count as deleted, and the real one would come back to a stranger.
+ */
+export function holdRoot(dir: string, yes: boolean): void {
+  const root = path.resolve(dir);
+  const held = roots.get(root);
+  if (yes) {
+    if (!held) roots.set(root, { mark: writeMark(root), known: holdsCampaign(root), away: false, back: new Set(), again: null });
+    return;
+  }
+  if (!held) return;
+  roots.delete(root);
+  if (held.again) clearTimeout(held.again);
+  try {
+    if (held.mark !== null && fs.readFileSync(markOf(root), 'utf8') === held.mark) fs.rmSync(markOf(root), { force: true });
+  } catch {
+    // the next start writes its own
+  }
+}
+function rootOf(file: string): [string, Root] | null {
+  const at = path.resolve(file);
+  for (const [root, held] of roots) if (at === root || at.startsWith(root + path.sep)) return [root, held];
+  return null;
+}
+/**
+ * `fn` runs when the folder was away and is there again: from then on the memory of the table is newer than all its files.
+ * `other`: it is not the folder that went but another copy of it; it runs once more when the rest of that has arrived.
+ */
+export function onReturn(file: string, fn: (other: boolean) => void): void {
+  rootOf(file)?.[1].back.add(fn);
+}
+
+/** Throws when `file`, a folder too, is of an open table whose folder is gone. */
+export function inPlace(file: string): void {
+  const found = rootOf(file);
+  if (!found) return;
+  const [root, held] = found;
+  let mark: string | null = null;
+  try {
+    mark = fs.readFileSync(markOf(root), 'utf8');
+  } catch (e) {
+    // held by another program at this moment: nothing is known, so nothing is decided
+    if (!absent(e)) return;
+  }
+  const same = held.mark !== null && mark === held.mark;
+  const there = same || (fs.existsSync(root) && (holdsCampaign(root) || (held.mark === null && !held.known)));
+  if (!there) {
+    held.away = true;
+    throw Object.assign(new Error(GONE), { code: GONE_CODE });
+  }
+  // without a mark one copy is not told from another
+  const other = !same && held.mark !== null;
+  if (!held.away && !other) return;
+  held.away = false;
+  if (other) held.mark = writeMark(root);
+  const tell = () => {
+    for (const fn of held.back) fn(other);
+  };
+  if (held.again) clearTimeout(held.again);
+  held.again = other ? setTimeout(tell, ARRIVING_MS) : null;
+  held.again?.unref();
+  tell();
+}
+/** The same for who looks all the time: a share that answers slowly does not stop the table meanwhile. */
+export async function inPlaceSoon(file: string): Promise<void> {
+  const found = rootOf(file);
+  if (!found) return;
+  const [root, held] = found;
+  if (!held.away && held.mark !== null && await readFile(markOf(root), 'utf8').catch(() => null) === held.mark) return;
+  inPlace(file);
 }
 
 let tempCount = 0;
@@ -224,6 +346,19 @@ function writeTempSync(tmpDir: string, file: string, bytes: Uint8Array): string 
     throw e;
   }
   return tmp;
+}
+
+/** What a table may still have to write as it ends. */
+const LAST_BYTES = 256 * 1024;
+/** Why the campaign folder takes no file now, Russian; null when it does. A file is really written: a full disk says so only then. */
+export function refusesWrites(campaignDir: string): string | null {
+  try {
+    mayWrite(campaignDir);
+    fs.rmSync(writeTempSync(path.join(campaignDir, '.runtime', 'tmp'), 'room', Buffer.alloc(LAST_BYTES)), { force: true });
+    return null;
+  } catch (e) {
+    return reason(e, 'записи');
+  }
 }
 
 /** The folder of a file that never existed may be missing too. */

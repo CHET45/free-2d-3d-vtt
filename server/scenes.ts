@@ -94,6 +94,10 @@ export interface ScenesOptions {
   going?(now: SceneGoing | null): void;
   /** Whether the pages every level shares are built already: the first level a table ever opens waits for them. */
   levelsBuilt(): boolean;
+  /** Why nothing can be written to the campaign now, Russian; null when it can. */
+  refuses?(): string | null;
+  /** Writes what waits; then the one file of the campaign that takes no write, or null. */
+  stuck?(): Promise<string | null>;
   /** Saves this scene and moves the table. */
   leave(to: string, title: string, party: boolean): void;
   log(line: string): void;
@@ -719,8 +723,23 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
   }
 
-  /** `party`: the players' figurines go along. */
-  async function move(to: unknown, party: boolean): Promise<SceneAnswer> {
+  /** Why the table must not leave: what it holds only in memory would be gone with this server, and the next could not start. */
+  function stays(): string | null {
+    const why = o.refuses?.() ?? null;
+    return why && `Стол остался здесь: кампания не сохраняется, ${why}. При переходе последние изменения пропали бы: сначала освободите место или верните диск.`;
+  }
+
+  /**
+   * The answer to a move while one file is not written; its last edits would be left in backups only. The GM may go all the
+   * same: a file held for good would hold the table with it.
+   */
+  async function held(anyway: boolean): Promise<SceneAnswer | null> {
+    const file = anyway ? null : await o.stuck?.() ?? null;
+    return file === null ? null : refuse(409, `Стол остался здесь: файл ${file} не записывается, его держит другая программа или он только для чтения. Освободите его и перейдите ещё раз. Если перейти сразу, последние изменения этого файла останутся только в папке backups.`, { stuck: file });
+  }
+
+  /** `party`: the players' figurines go along. `anyway`: also when one file is not written. */
+  async function move(to: unknown, party: boolean, anyway: boolean): Promise<SceneAnswer> {
     if (!o.canSwitch) return refuse(409, 'Сервер запущен без переключения сцен');
     if (typeof to !== 'string' || !o.list().includes(to)) return refuse(400, 'Нет такой сцены');
     if (to === o.current) return { code: 200, body: { ok: true } };
@@ -728,7 +747,15 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (both) return refuse(409, both);
     if (switching) return refuse(409, staying ? STAYING : 'Переход уже идёт');
     if (uploading) return refuse(409, 'Загружается файл новой сцены: перейдите, когда он загрузится.');
+    const stuck = stays();
+    if (stuck) return refuse(409, stuck);
+    // the next request must not begin a move of its own meanwhile
     switching = true;
+    const first = o.stuck ? await held(anyway) : null;
+    if (first) {
+      switching = false;
+      return first;
+    }
     const trip = going.begin(to, title(to));
     // what is being written is finished first; nothing new begins
     await queue;
@@ -743,6 +770,15 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     }
     // a note sent while it was built
     for (let last: unknown = null; last !== queue;) await (last = queue);
+    if (problem === null && !trip.signal.aborted) {
+      const why = stays();
+      const late = why === null ? await held(anyway) : refuse(409, why);
+      if (late) {
+        switching = false;
+        trip.end();
+        return late;
+      }
+    }
     if (trip.signal.aborted || (problem === null && !trip.start())) {
       [switching, staying] = [false, false];
       o.log(`Ведущий остался на сцене «${o.current}», переход на «${to}» отменён.`);
@@ -773,6 +809,8 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     leaving,
     async depart() {
       if (switching) return leaving();
+      const stuck = stays();
+      if (stuck) return stuck;
       switching = true;
       await queue;
       return null;
@@ -815,7 +853,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         });
         case '/gm/api/scenes/order': return inTurn(() => order(b.ids, b.was));
         case '/gm/api/scenes/note': return inTurn(() => writeNote(b));
-        case '/gm/api/scenes/switch': return move(b.to, b.party === true);
+        case '/gm/api/scenes/switch': return move(b.to, b.party === true, b.anyway === true);
         case '/gm/api/scenes/new': return inTurn(() => create(b));
         case '/gm/api/scenes/copy': return inTurn(() => copy(b));
         case '/gm/api/scenes/remove': return inTurn(() => remove(b.id));

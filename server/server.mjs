@@ -169,6 +169,31 @@ export function lanSites(port, adapters = networkInterfaces()) {
     .map(({ a }) => `http://${a.address}:${port}`);
 }
 
+/** How often the addresses of this computer are looked at. */
+const LAN_MS = 10_000;
+/**
+ * The addresses of the home network while the table runs: a Wi-Fi that dropped and came back may give this computer another
+ * one, and the link the players were given then leads nowhere. `changed`: the list is another; `moved`: the first of it
+ * is not the one it was, and not only gone for a while.
+ * @param {() => string[]} read
+ */
+export function watchLan(read, { changed, moved, everyMs = LAN_MS }) {
+  let sites = read();
+  let first = sites[0];
+  const look = () => {
+    const now = read();
+    if (now.join() === sites.join()) return;
+    sites = now;
+    changed(sites);
+    if (now.length === 0 || now[0] === first) return;
+    first = now[0];
+    moved(first);
+  };
+  const timer = everyMs > 0 ? setInterval(look, everyMs) : null;
+  timer?.unref();
+  return { sites: () => sites, look, stop: () => clearInterval(timer) };
+}
+
 /**
  * Why the server may not start so, or null. Dev mode serves the sources, the GM layer among them, and relies on being
  * reachable from this computer alone: a `host` other than loopback, or a public site in front of it, is refused.
@@ -344,8 +369,8 @@ function findCloudflared() {
 async function waitForDns(host, timeoutMs = 60000) {
   const resolver = new Resolver({ timeout: 3000, tries: 1 });
   resolver.setServers(['1.1.1.1', '8.8.8.8']);
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
+  const end = performance.now() + timeoutMs;
+  while (performance.now() < end) {
     try {
       if ((await resolver.resolve4(host)).length) {
         // Give the other resolvers a moment to catch up
@@ -364,6 +389,55 @@ async function waitForDns(host, timeoutMs = 60000) {
 const TUNNEL_RETRY_MS = [5_000, 60_000];
 /** How long the game master waits for a link through the internet before the window says that there is none. */
 const TUNNEL_LATE_MS = 30_000;
+/** How often the table opens its own link through the internet, and how soon again after an answer that speaks against it. */
+const LINK_MS = [60_000, 30_000];
+/**
+ * So many answers alike in a row, half a minute apart, and the link is given up: some two minutes when it is surely no more,
+ * ten when Cloudflare only says that nothing is connected to it (cloudflared mends that by itself, with the same link).
+ */
+const LINK_TRIES = { gone: 5, down: 21 };
+/** One link lives at least so long: the players are sent a new one by hand. */
+const LINK_REST_MS = 15 * 60_000;
+/** The header by which a table knows its own answer from another table's: a word of this start of the server. */
+const START_HEADER = 'x-table-start';
+const START = randomBytes(8).toString('hex');
+/** What Cloudflare answers with for a tunnel nothing is connected to (its error 1033). */
+const NOT_CONNECTED = 530;
+/** What the link is known by: a small file any page may ask for (server/home-screen.ts `MANIFEST_PATH`). */
+const LINK_PATH = '/app.webmanifest';
+
+/**
+ * Whether the players' link leads to this table: 'here'; 'gone' when its name is no more or another table answers there;
+ * 'down' when Cloudflare says that nothing is connected to it; null when nothing can be told: no network here, a page of the
+ * Wi-Fi or of a provider in between, an error on the way, the table itself between two scenes. `ask` and `resolve` are for tests.
+ */
+export async function linkLeadsHere(url, port, {
+  ask = async (at) => {
+    const r = await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    await r.body?.cancel().catch(() => {});
+    return { status: r.status, mark: r.headers.get(START_HEADER) };
+  },
+  resolve = (name) => {
+    const resolver = new Resolver({ timeout: 3000, tries: 1 });
+    resolver.setServers(['1.1.1.1', '8.8.8.8']);
+    return resolver.resolve4(name);
+  },
+} = {}) {
+  const own = await ask(`http://127.0.0.1:${port}${LINK_PATH}`).catch(() => null);
+  if (own?.status !== 200 || !own.mark) return null;
+  // a network that knows no other name either says nothing about this one
+  const alive = () => resolve('cloudflare.com').then(() => true, () => false);
+  let there;
+  try {
+    there = await ask(`${url}${LINK_PATH}`);
+  } catch {
+    const none = await resolve(new URL(url).hostname).then(() => false, (e) => e?.code === 'ENOTFOUND');
+    return none && await alive() ? 'gone' : null;
+  }
+  if (there.status === 200 && there.mark) return there.mark === own.mark ? 'here' : 'gone';
+  return there.status === NOT_CONNECTED && await alive() ? 'down' : null;
+}
+
 /** How to get cloudflared, per platform, as README says. */
 const CLOUDFLARED_HOW = {
   win32: 'winget install --id Cloudflare.cloudflared',
@@ -393,10 +467,12 @@ export function playersLink(url, { site = null, local, host = null, dev = false,
  * Runs a Cloudflare quick tunnel to the port and hands every link it shows to `onLink` (null while there is none). When
  * cloudflared falls it is started again, with a new link: a quick tunnel never gets its old address back.
  * With no address after TUNNEL_LATE_MS the window says so once and names `home`, the link of the home network.
+ * A link that stops leading here while cloudflared runs on (the computer slept, was long without a network) is given up
+ * for a new one: what cloudflared says about it is not relied on, the table opens its own link now and then.
  * The other options are for tests: the program, how it is started, the DNS wait, the log and the waits.
  * @returns {{ stop(): void } | null} null without cloudflared
  */
-export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, lateMs = TUNNEL_LATE_MS, home = lanSites(port)[0] ?? null, platform = process.platform } = {}) {
+export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn, dnsReady = waitForDns, log = say, retryMs = TUNNEL_RETRY_MS, lateMs = TUNNEL_LATE_MS, leadsHere = (url) => linkLeadsHere(url, port), linkMs = LINK_MS, linkTries = LINK_TRIES, linkRestMs = LINK_REST_MS, home = lanSites(port)[0] ?? null, platform = process.platform } = {}) {
   if (!exe) {
     log(`  Через интернет: cloudflared не найден, установите: ${cloudflaredHow(platform)}`);
     return null;
@@ -410,6 +486,29 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
   let timer = null;
   /** Runs from the first try of a tunnel without a link until a link comes, however often cloudflared falls meanwhile. */
   let late = null;
+  /** The cloudflared whose link leads nowhere: it is being ended, and its close starts the next. */
+  let givenUp = null;
+  let watch = null;
+  /** performance.now() of the last link given up. */
+  let renewed = -Infinity;
+  /** `said`, `times`: the answer against the link, and how often in a row; any other answer begins the count anew. */
+  const watchLink = (kid, said = null, times = 0) => {
+    clearTimeout(watch);
+    watch = setTimeout(async () => {
+      const leads = await leadsHere(current).catch(() => null);
+      if (stopped || child !== kid || current === null) return;
+      const against = leads === 'gone' || leads === 'down' ? leads : null;
+      const now = against === null ? 0 : against === said ? times + 1 : 1;
+      if (against === null || now < linkTries[against] || performance.now() - renewed < linkRestMs) return watchLink(kid, against, now);
+      renewed = performance.now();
+      log('  Ссылка для игроков больше не ведёт к этому столу: так бывает, когда компьютер спал или долго был без сети. Завожу новую.');
+      givenUp = kid;
+      current = pending = null;
+      onLink(null);
+      kid.kill();
+    }, linkMs[times > 0 ? 1 : 0]);
+    watch.unref?.();
+  };
   const tellLate = () => {
     // an address that waits for the DNS is shown in a minute at the latest
     if (pending) {
@@ -426,6 +525,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
     const kid = run(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
     child = kid;
     const scan = (chunk) => {
+      if (givenUp === kid) return;
       const m = String(chunk).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
       if (!m || m[0] === current || m[0] === pending) return;
       pending = m[0];
@@ -439,6 +539,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
         log(`\n  ▶ Ссылка для игроков: ${current}\n`);
         if (!ok) log('  (DNS ещё не подтвердил адрес — если ссылка не открывается, подождите минуту и обновите страницу)\n');
         onLink(current);
+        watchLink(kid);
       });
     };
     kid.stdout.on('data', scan);
@@ -463,6 +564,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
     stopped = true;
     clearTimeout(timer);
     clearTimeout(late);
+    clearTimeout(watch);
     child?.kill();
     process.off('exit', stop);
   };
@@ -551,7 +653,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   if (clash) throw new Error(clash);
   const { kind = null, folder = ownScenes } = findScene(scene, folders) ?? {};
   // a 2D scene and a level are data for their pages: read when they ask, so they need no build of their own
-  const { keepPrivate, privateFiles } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
+  const { keepPrivate, privateFiles, refusesWrites } = await import(pathToFileURL(join(HERE, 'store', 'atomic.ts')).href);
   const KEY = loadKey(keyFile, keepPrivate);
   // new ones are written so (server/store/atomic.ts `modeOf`); those of a version before were made for everybody
   for (const file of privateFiles(campaignDir)) keepPrivate(file);
@@ -699,6 +801,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     saved: (players = false) => table.sceneSaved(players),
     spent: (id) => pictures.spent(id),
     canSwitch,
+    refuses: () => refusesWrites(campaignDir),
+    stuck: () => table.stuck(),
     prepare: buildBeforeSwitch,
     going: (now) => table.io.to('gm').emit('scene:going', now),
     levelsBuilt: () => dev || existsSync(join(distDir('level', '', 'gm', distRoot), 'index.html')),
@@ -992,7 +1096,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (table?.http(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
     if (path === MANIFEST_PATH) {
-      res.writeHead(200, { 'Content-Type': TYPES['.webmanifest'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      res.writeHead(200, { 'Content-Type': TYPES['.webmanifest'], [START_HEADER]: START, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       return void res.end(manifest(table?.lang() ?? 'ru'));
     }
     const icon = iconFile(ROOT, path);
@@ -1154,12 +1258,22 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   // behind the GM's own domain the players' link is that site; a tunnel's link is not wanted then
   // a named address other than this computer's or every one: the pages are reached there, not on localhost
   const everyAddress = everywhere(host);
-  const lan = !dev && !site && everyAddress ? lanSites(port) : [];
+  /** The link of the tunnel as it was told last. */
+  let webLink = null;
+  const home = watchLan(() => (!dev && !site && everyAddress ? lanSites(port) : []), {
+    changed: () => showLink(webLink),
+    moved: (to) => say(`\n  Адрес компьютера в сети сменился. Игроки в домашней сети: ${to}\n`),
+    everyMs: !dev && !site && everyAddress ? LAN_MS : 0,
+  });
+  const lan = home.sites();
   /** Whether a tunnel is on its way (or coming back): its link takes the place of the home network's. */
   let tunnelled = tunnelAhead;
   /** The link through the internet was asked for, and this computer has no cloudflared: the console tells how to get it. */
   let missing = tunnelMissing;
-  const showLink = (url) => table.setLink(playersLink(url, { site, local, host, dev, lan, tunnelled, missing }));
+  const showLink = (url) => {
+    webLink = url;
+    table.setLink(playersLink(url, { site, local, host, dev, lan: home.sites(), tunnelled, missing }));
+  };
 
   // Ctrl+C, a kill, or closing the console window (SIGHUP on Windows): write everything, then go
   /** When tools/run.mjs asked for the stop; cleared once the console's own copy of that Ctrl+C has come. */
@@ -1176,7 +1290,13 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     }
     stopping = true;
     say('\nОстанавливаю сервер и сохраняю всё…');
-    table.close().finally(() => process.exit(0));
+    table.close().finally(() => {
+      if (table.unsaved()) {
+        complain(`\n  Последние изменения стола не сохранены: ${refusesWrites(campaignDir) ?? 'файл не записался'}.`);
+        complain('  Освободите место или верните диск, потом запускайте стол: он будет таким, каким успел записаться.\n');
+      }
+      process.exit(0);
+    });
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(true));
   process.on('exit', () => table.closeSync());

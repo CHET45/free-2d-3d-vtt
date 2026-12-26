@@ -35,6 +35,15 @@ test('a toast is plain text in its own panel at once, fades by itself, and at mo
   assert.deepEqual(box.children.map(text), ['Тост 2', 'Тост 3', 'Тост 4']);
 });
 
+test('a toast of several sentences stays as long as they are read', () => {
+  const h = hud();
+  const toast = createToasts(h);
+  toast('Дверь заперта');
+  toast('Стол не сохраняется. '.repeat(9));
+  toast('Стол не сохраняется. '.repeat(90));
+  assert.deepEqual(h.querySelector('.net-toasts').children.map((x) => x.style.animationDuration ?? ''), ['', '13s', '20s']);
+});
+
 test('a toast about the same thing takes the place of the last one; without a text the last one only goes', () => {
   const h = hud();
   const toast = createToasts(h);

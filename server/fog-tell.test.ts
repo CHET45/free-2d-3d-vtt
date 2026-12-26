@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FogShape, FogSides } from './fog.ts';
-import { createFogTell } from './fog-tell.ts';
+import { createFogTell, TELL_MS } from './fog-tell.ts';
 
 const GRID = { size: 0.5, shift: 0, min: [0, 0, 0] as [number, number, number], dims: [2, 2, 2] as [number, number, number] };
 const SHAPE: FogShape = { cellsId: 'a', grid: GRID, cells: new Uint8Array(0) };
@@ -52,4 +52,18 @@ test('the GM looking through a character is never covered', () => {
   p.now.shape = 'failed';
   p.tell();
   assert.deepEqual(p.told, [null]);
+});
+
+test('a computer’s clock set back an hour between two tellings holds the next one for its turn, not for the hour', async (t) => {
+  const p = page();
+  p.now.shape = SHAPE;
+  p.now.sides = SIDES;
+  p.tell();
+  assert.deepEqual(p.told, ['wait', 'shape', 'seen']);
+  const real = Date.now;
+  t.mock.method(Date, 'now', () => real.call(Date) - 3_600_000);
+  p.now.sides = { ...SIDES, explored: new Uint32Array([1]) };
+  p.tell();
+  await new Promise((done) => setTimeout(done, 2 * TELL_MS));
+  assert.deepEqual(p.told, ['wait', 'shape', 'seen', 'seen']);
 });

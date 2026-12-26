@@ -511,6 +511,87 @@ test('a tool that starts or ends takes the tooltip of the one before with it', (
   assert.deepEqual(tips, [['Кухня', 0, 0], null, null]);
 });
 
+/** A page whose fingers are told by hand: a press and its release at a time and a place, and the mouse events after it. */
+function taps() {
+  const { canvas, win } = stage();
+  const panel = {};
+  const fire = (type, target, at, over = {}) => win.fire(type, pointer({ target, pointerType: 'touch', timeStamp: at, detail: 1, clientX: 100, clientY: 100, ...over }));
+  return {
+    canvas, panel, fire,
+    /** Whether the press itself got through to what it was on. */
+    tap(on, at, { held = 60, ...over } = {}) {
+      const down = fire('pointerdown', on, at, over);
+      fire('pointerup', on, at + held, over);
+      return !down.stopped;
+    },
+    /** Which of the mouse events of a tap reach `on`. */
+    after: (on, at) => ['mousedown', 'mouseup', 'click'].filter((type) => {
+      const e = fire(type, on, at);
+      assert.equal(e.stopped, e.prevented, type);
+      return !e.stopped;
+    }),
+  };
+}
+const ALL = ['mousedown', 'mouseup', 'click'];
+
+test('what a browser makes of a tap does not reach what the tap opened under the finger', () => {
+  const { canvas, panel, tap, after, fire } = taps();
+  tap(canvas, 1000);
+  assert.deepEqual(after(panel, 1070), []);
+  tap(canvas, 2000);
+  assert.deepEqual(after(canvas, 2070), ALL, 'the canvas keeps its own');
+  tap(canvas, 3000);
+  assert.ok(!fire('click', panel, 3070, { detail: 0 }).stopped, 'Enter on a button');
+  fire('pointerdown', canvas, 4000, { pointerType: 'mouse' });
+  assert.deepEqual(after(panel, 4070), ALL, 'a mouse sends its own');
+});
+
+test('a tap takes one click, and none after a while: a later one is somebody else\'s', () => {
+  const { canvas, panel, tap, after, fire } = taps();
+  tap(canvas, 1000);
+  assert.deepEqual(after(panel, 1070), []);
+  assert.deepEqual(after(panel, 1100), ALL);
+  tap(canvas, 2000);
+  assert.deepEqual(after(panel, 2900), ALL);
+  fire('pointerdown', canvas, 3000);
+  fire('pointercancel', canvas, 3050);
+  assert.deepEqual(after(panel, 3100), ALL);
+});
+
+test('the second of two quick taps begins on the window the first one opened and presses nothing there', () => {
+  const { canvas, panel, tap, after } = taps();
+  tap(canvas, 1000);
+  assert.deepEqual(after(panel, 1070), []);
+  assert.equal(tap(panel, 1150, { clientX: 108 }), false);
+  assert.deepEqual(after(panel, 1220), []);
+  assert.equal(tap(panel, 1300), false, 'a third one too');
+  assert.deepEqual(after(panel, 1370), []);
+  assert.equal(tap(panel, 1450), true, 'but the row does not go on for ever');
+  assert.deepEqual(after(panel, 1520), ALL);
+});
+
+test('a button pressed on purpose after a tap on the scene works', () => {
+  for (const [what, at, over] of [['at the pace of a hand', 1500, {}], ['at once, beside it', 1150, { clientX: 140 }], ['with a mouse', 1150, { pointerType: 'mouse' }]]) {
+    const { canvas, panel, tap, after } = taps();
+    tap(canvas, 1000);
+    after(panel, 1070);
+    assert.equal(tap(panel, at, over), true, what);
+    assert.deepEqual(after(panel, at + 70), ALL, what);
+  }
+  // a finger that led the map and left it over a button
+  const led = taps();
+  led.fire('pointerdown', led.canvas, 1000, { clientX: 300 });
+  led.fire('pointerup', led.canvas, 1100);
+  led.after(led.panel, 1110);
+  assert.equal(led.tap(led.panel, 1250), true);
+  assert.deepEqual(led.after(led.panel, 1320), ALL);
+  // the menu of a held finger was there before the finger left
+  const { canvas, panel, tap, after } = taps();
+  tap(canvas, 1000, { held: 800 });
+  assert.equal(tap(panel, 1950), true);
+  assert.deepEqual(after(panel, 2020), ALL);
+});
+
 test('the methods work when handed around without the object', () => {
   const { input } = stage();
   const { enter, leave, mode, layer, shortcut, bindKey, onMode } = input;

@@ -164,7 +164,7 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
     click(p) {
       const spot = ground(p.x, p.y);
       if (!spot) {
-        ctx.ui.flashHint(t('Сюда не поставить — щёлкните по карте'));
+        ctx.ui.flashHint(t('Сюда не поставить — нажмите на карту'));
         return true;
       }
       send(spot, null);

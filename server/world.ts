@@ -20,6 +20,7 @@ import { printAbility, printCharacter, printMask, printSettings, printTable } fr
 import { parseAbilityFile, parseCharacterFile, parseMaskFile, parseObjectsFile, parseSettingsFile, parseTableFile } from '../shared/validate.ts';
 import { emptyMask, maskActive } from '../shared/mask.ts';
 import type { MaskFile } from '../shared/mask.ts';
+import { noneAhead } from './clock.ts';
 import { emptyObjects, objectsState, objectsText } from './objects.ts';
 import { emptyTouched, normalize } from './ops.ts';
 import type { OpEnv, Touched } from './ops.ts';
@@ -58,6 +59,10 @@ export interface OpenWorld {
   close(): Promise<void>;
   /** Writes what is waiting, synchronously, and keeps everything running: for a process in trouble. */
   flushSync(): void;
+  /** Something of the table is neither in its file nor in backups. */
+  unsaved(): boolean;
+  /** Writes what waits; then a file, relative to the campaign, that takes no write, or null. */
+  stuck(): Promise<string | null>;
   closeSync(): void;
 }
 
@@ -123,15 +128,25 @@ export async function openWorld(o: {
   const tableRel = `tables/${o.scene}.json`;
   const { file: table, corrupt } = await openOwned<TableFile>({
     file: tableFile, maxBytes: LIMITS.fileBytes.table, collection: 'tables', id: o.scene, backups: true,
-    parse: (raw) => parseTableFile(raw, o.scene), print: printTable, empty: () => ({ scene: o.scene, tokens: [] }), minGapMs: 1000,
+    parse(raw) {
+      const r = parseTableFile(raw, o.scene);
+      if (r.ok) noneAhead(r.value, o.clock());
+      return r;
+    },
+    print: printTable, empty: () => ({ scene: o.scene, tokens: [] }), minGapMs: 1000,
   }, env, (n) => emit(emptyTouched(), n));
   const tokens = new Map(table.get().tokens.map((t) => [t.id, t]));
 
   const objectsRel = `objects/${o.scene}.json`;
   const { file: objectsFile, corrupt: objectsCorrupt } = await openOwned<ObjectsFile>({
     file: path.join(dir, 'objects', `${o.scene}.json`), maxBytes: LIMITS.fileBytes.objects, collection: 'objects', id: o.scene, backups: true,
+    parse(raw) {
+      const r = parseObjectsFile(raw, o.scene, { asset: (id) => o.assets(id)?.kind ?? null });
+      if (r.ok) noneAhead(r.value, o.clock());
+      return r;
+    },
     // the text the size check of the change already printed (server/objects.ts), not a second print
-    parse: (raw) => parseObjectsFile(raw, o.scene, { asset: (id) => o.assets(id)?.kind ?? null }), print: objectsText,
+    print: objectsText,
     empty: () => emptyObjects(o.scene), minGapMs: 1000,
     outside: { code: 'object', text: 'Файл объектов сцены изменён снаружи: правка сохранена в backups и заменена состоянием стола' },
   }, env, (n) => emit(emptyTouched(), n));
@@ -309,6 +324,7 @@ export async function openWorld(o: {
       .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 
   const stores = [settingsStore, abilityStore, charStore];
+  const written = () => Promise.all([...stores.map((s) => s.flush()), table.flush(), objectsFile.flush(), maskFile.flush()]);
   const flushSync = () => {
     for (const s of stores) s.flushSync();
     table.flushSync();
@@ -321,6 +337,12 @@ export async function openWorld(o: {
       outsideFns.push(fn);
     },
     problems,
+    async stuck() {
+      await written();
+      for (const f of [...stores, table, objectsFile, maskFile]) if (f.stuck() !== null) return f.stuck();
+      return null;
+    },
+    unsaved: () => [...stores, table, objectsFile, maskFile].some((f) => f.unsaved()),
     onProblems(fn) {
       problemFns.push(fn);
     },
@@ -357,7 +379,7 @@ export async function openWorld(o: {
       return lines;
     },
     async close() {
-      await Promise.all([...stores.map((s) => s.flush()), table.flush(), objectsFile.flush(), maskFile.flush()]);
+      await written();
       for (const s of stores) s.close();
       // a pass of a poller still on its way ends first: after close nothing reads the folders any more
       await Promise.all(stores.map((s) => s.poller.tick()));

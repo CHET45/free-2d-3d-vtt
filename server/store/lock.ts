@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { inPlace } from './atomic.ts';
 import { startedAt, thisPlace } from './this-machine.ts';
 
 /**
@@ -329,6 +330,7 @@ function keepLock(campaignDir: string, file: string, mine: Held, create: () => v
   /** Puts this lock where none stands, or none that lives. */
   const putBack = () => {
     // a folder .runtime removed whole; not the campaign's own, which is missing while its share is away
+    inPlace(file);
     if (!fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file));
     mine.beat = new Date(nowOf(probe)).toISOString();
     create();

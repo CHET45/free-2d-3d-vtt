@@ -70,7 +70,7 @@ of the tablet stays lit (over an https link), and back from another app the page
   and a condition for all, and **Save as an encounter…**. After **Done** they stay chosen: drag one and all go. Touch an empty spot
   to let them go.
 - Placing a figure, an encounter or a thing: the console steps aside and comes back when you have finished. One touch places
-  once; switch on **Place more** to go on. **Off the grid** lets figures of a flat map stand between the cells; it is in **Tools** too.
+  once; switch on **Place more** to go on. The aim of an ability has the scene to itself in the same way. **Off the grid** lets figures of a flat map stand between the cells; it is in **Tools** too.
 - The ruler and the walls of a map: a button of the strip takes the last point or wall back, **Done** puts the tool away.
 - The fog: “−” and “+” change the size of the brush; a polygon has **Remove the point** and **Close the shape**.
 - Things: in 3D the card has “↺ ↻”, “− +” and “↓ ↑” to turn, scale and lift. On a flat map a thing is only turned.

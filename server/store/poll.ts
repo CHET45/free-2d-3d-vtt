@@ -4,6 +4,7 @@
 
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { inPlace, inPlaceSoon } from './atomic.ts';
 
 export interface FileStat { mtimeMs: number; size: number }
 
@@ -62,10 +63,13 @@ export function pollDir(
   async function list(): Promise<string[] | null> {
     try {
       let names: string[];
+      // an empty folder in place of the campaign lists well, and every file would count as deleted
+      await inPlaceSoon(dir);
       try {
         names = await readdir(dir);
       } catch (e) {
         if (codeOf(e) !== 'ENOENT') throw e;
+        inPlace(dir);
         await mkdir(dir, { recursive: true });
         names = [];
       }

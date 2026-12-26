@@ -25,15 +25,20 @@ export async function mountRescue(card: HTMLElement, { reload = () => location.r
   card.append(host);
   let busy = false;
   let error = state.canSwitch ? '' : t('Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.');
+  let heldTo: string | null = null;
   const others = state.scenes.filter((s) => s.id !== state.current);
 
-  async function go(id: string): Promise<void> {
+  async function go(id: string, anyway = false): Promise<void> {
     busy = true;
     error = '';
+    heldTo = null;
     paint();
-    const res = await postScenes('switch', { to: id, party: withParty.get() });
+    const res = await postScenes('switch', { to: id, party: withParty.get(), ...(anyway ? { anyway } : {}) });
     const till = Date.now() + waits.back;
-    if (!res.ok) error = res.error;
+    if (!res.ok) {
+      error = res.error;
+      if (res.stuck !== undefined) heldTo = id;
+    }
     while (error === '') {
       await new Promise((next) => setTimeout(next, waits.ask));
       const now = await scenes();
@@ -52,6 +57,7 @@ export async function mountRescue(card: HTMLElement, { reload = () => location.r
         <button class="btn primary" type="button" ?disabled=${busy || !state.canSwitch} @click=${() => void go(s.id)}>${t('Перейти')}</button></li>`)}</ul>
       ${busy ? html`<p role="status">${t('Перехожу на другую сцену…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
+      ${heldTo !== null ? html`<button class="btn" type="button" @click=${() => void go(heldTo!, true)}>${t('Перейти всё равно')}</button>` : nothing}
     </section>`, host);
   }
   paint();

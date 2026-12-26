@@ -11,7 +11,7 @@ import type { Vec3 } from '../shared/model.ts';
 import type { ChroniclePlace } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import type { ChronicleBody, ChronicleLine } from '../shared/chronicle.ts';
-import { reason } from './store/atomic.ts';
+import { inPlace, reason } from './store/atomic.ts';
 
 export type {
   ChronicleBody, ChronicleFigure, ChronicleKind, ChronicleLine, ChronicleObject, ChronicleWho, Joined, ObjectChange, VitalsChange,
@@ -246,6 +246,7 @@ export function openChronicle(o: ChronicleOptions): Chronicle {
       return false;
     }
     try {
+      inPlace(o.dir);
       fs.mkdirSync(o.dir, { recursive: true });
       const at = o.clock();
       const date = localDate(at);

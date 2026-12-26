@@ -52,9 +52,9 @@ const HINT: Record<Tool, string> = {
   place: t('Щёлкните по карте, где это место. Esc — отмена'),
   lamp: t('Щёлкайте там, где на картинке лампа, очаг или костёр. Esc — готово'),
   wall: t('Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке'),
-  room: t('Комната: щёлкните по двум противоположным углам. Z — отменить, Alt — не по сетке, Esc — готово'),
+  room: t('Комната: нажмите на два противоположных угла. Z — отменить, Alt — не по сетке, Esc — готово'),
   entry: t('Щёлкните, где появляются новые фигурки игроков. Esc — отмена'),
-  door: t('Дверь: щёлкните по двум краям проёма на стене. Esc — готово'),
+  door: t('Дверь: нажмите на два края проёма на стене. Esc — готово'),
 };
 const HINT_TOUCH: Record<Tool, string> = {
   cell: t('Коснитесь двух противоположных углов квадрата на картинке'),
@@ -423,7 +423,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
               return true;
             }
             const fitted = fitCells(draft, [corner[0] * k(), corner[1] * k()], [x, z], side);
-            if (!fitted) ctx.ui.flashHint(t('Точки слишком близко: щёлкните по углам одного квадрата'));
+            if (!fitted) ctx.ui.flashHint(t('Точки слишком близко: нажмите на углы одного квадрата'));
             else {
               const share = ([sx, sz]: readonly [number, number]): [number, number] => [sx / ctx.size.w, sz / ctx.size.w];
               square = { a: share(corner), b: share(ctx.toMap(p.x, p.y)), gave: fitted };

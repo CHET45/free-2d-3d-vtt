@@ -139,6 +139,24 @@ test('a mark is dragged with the hand; the map under empty ground stays the page
   assert.deepEqual(p.posts[0].places[0].at, [15, 8]);
 });
 
+test('a finger takes a wall and starts a door 15 px off it, a mouse does not', () => {
+  for (const mouse of [true, false]) {
+    const p = page();
+    const at = (x, y) => ({ ...p.ptr(x, y), mouse });
+    click(p.button('Рисовать стены'));
+    for (const [x, y] of [[30, 30], [120, 30]]) p.mode().click(at(x, y));
+    p.mode().key({ code: 'Escape' });
+    click(p.button('Рисовать стены'));
+    const idle = p.layers.find((l) => l !== p.layer());
+    assert.equal(idle.click(at(75, 45)), !mouse);
+    click(p.button('Поставить дверь'));
+    p.mode().click(at(60, 45));
+    p.mode().click(at(75, 32));
+    click(p.button('Сохранить'));
+    assert.equal(p.posts[0].walls.some((w) => w.door !== undefined), !mouse);
+  }
+});
+
 test('walls are drawn as a line of clicks, a door is cut into one, a click on one chooses it', () => {
   const p = page();
   click(p.button('Рисовать стены'));

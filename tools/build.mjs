@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
 import { distDir, gmPaths, kindToBuild, LEVELS, pagesOf, sceneDir, slash, viteConfig, walk } from './config.mjs';
+import { awaitTurn } from './one-at-a-time.mjs';
 import { squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
@@ -312,6 +313,17 @@ export async function buildScene(name, { ifNeeded = false, page: at = () => {}, 
     if (!read.ok) throw new Error(`Сцена «${name}»: ${read.msg}`);
     checkModel(name, join(dir, read.value.file));
   }
+  // two tables of this program built at once would each empty the folder the other has just filled
+  const letGo = ifNeeded && upToDate(name) ? null
+    : await awaitTurn(join(ROOT, 'dist', '.building.json'), () => say('Страницы уже собирает другое окно стола. Жду, пока оно закончит…'));
+  try {
+    await buildPages(name, { ifNeeded, page: at, writing });
+  } finally {
+    letGo?.();
+  }
+}
+
+async function buildPages(name, { ifNeeded, page: at, writing }) {
   if (ifNeeded && upToDate(name)) {
     say(`Сборка «${name}» актуальна.`);
   } else {

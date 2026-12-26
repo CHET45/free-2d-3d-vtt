@@ -671,6 +671,11 @@ test('a long journal has a search over what its lines say, within the kind picke
   click([...page(b).querySelectorAll('.jr-pick button')].find((x) => text(x) === 'Сообщения'));
   dom.flush();
   assert.equal(lines(b).length, 1);
+  // of a kind with few lines there is nothing to look through
+  const kind = (label) => { click([...page(b).querySelectorAll('.jr-pick button')].find((x) => text(x) === label)); dom.flush(); };
+  kind('Приёмы');
+  assert.deepEqual([lines(b).length, page(b).querySelector('.jr-find')], [1, null]);
+  kind('Сообщения');
   b.socket.answer('say', (req) => { b.socket.fire('journal', say('j-new', 'Аня', req.text)); return { ok: true, id: 'j-new' }; });
   input(b).value = 'Иду';
   press(input(b), 'Enter');

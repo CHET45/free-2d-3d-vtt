@@ -67,6 +67,60 @@ function room(name: string, o: Partial<ScenesOptions> = {}, fresh?: (page: Scene
   return { root, scenesDir, campaignDir, inn, log, left, data, api, post };
 }
 
+test('a table whose disk takes nothing does not leave its scene: with the server what it holds in memory would be gone', async () => {
+  let [why, builds]: [string | null, number] = ['нет места на диске', 0];
+  const r = room('full-disk-switch', { refuses: () => why, prepare: async () => {
+    builds++;
+    // full by the time the other scene is built
+    why = builds === 1 ? 'нет места на диске' : null;
+    return null;
+  } });
+  fs.cpSync(r.inn, path.join(r.scenesDir, 'cave'), { recursive: true });
+  const refused = await r.post('switch', { to: 'cave' });
+  assert.equal(refused.code, 409);
+  assert.match(String((refused.body as { error: string }).error), /Стол остался здесь.*нет места на диске/);
+  assert.equal(builds, 0, 'nothing is built for it');
+  assert.match(String(await r.api.depart()), /Стол остался здесь/);
+
+  why = null;
+  assert.equal((await r.post('switch', { to: 'cave' })).code, 409);
+  assert.equal(r.api.going(), null);
+  why = null;
+  const went = await r.post('switch', { to: 'cave' });
+  assert.equal(went.code, 200);
+  went.after?.();
+  assert.deepEqual(r.left, ['cave']);
+});
+
+test('one file that is not written keeps the table on its scene until the GM says to go all the same', async () => {
+  let stuck: string | null = null;
+  let builds = 0;
+  const r = room('one-file-switch', { stuck: async () => stuck, prepare: async () => {
+    builds++;
+    // held by the time the other scene is built
+    stuck = 'characters/rin.json';
+    return null;
+  } });
+  fs.cpSync(r.inn, path.join(r.scenesDir, 'cave'), { recursive: true });
+  const late = await r.post('switch', { to: 'cave' });
+  assert.deepEqual([late.code, (late.body as { stuck?: string }).stuck, builds], [409, 'characters/rin.json', 1]);
+  assert.match(String((late.body as { error: string }).error), /Стол остался здесь: файл characters\/rin\.json не записывается/);
+  assert.equal(r.api.going(), null);
+  const refused = await r.post('switch', { to: 'cave' });
+  assert.deepEqual([refused.code, (refused.body as { stuck?: string }).stuck, builds], [409, 'characters/rin.json', 1], 'nothing is built for it');
+  const went = await r.post('switch', { to: 'cave', anyway: true });
+  assert.equal(went.code, 200);
+  went.after?.();
+  assert.deepEqual(r.left, ['cave']);
+});
+
+test('a disk that takes nothing holds the table also against «Перейти всё равно»: the next scene could not start', async () => {
+  const r = room('full-disk-anyway', { refuses: () => 'нет места на диске', stuck: async () => 'characters/rin.json' });
+  fs.cpSync(r.inn, path.join(r.scenesDir, 'cave'), { recursive: true });
+  const refused = await r.post('switch', { to: 'cave', anyway: true });
+  assert.deepEqual([refused.code, (refused.body as { stuck?: string }).stuck], [409, undefined]);
+});
+
 describe('the map of the scene on the table as data', () => {
   test('its rev follows map.json, meta.json and the picture, and nothing else of the folder', async () => {
     const r = room('scene-data');

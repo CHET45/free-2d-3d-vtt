@@ -27,8 +27,8 @@ const OWN: readonly string[] = ['aim'];
 const GOES_ON: readonly string[] = [PLACE_TOKEN_MODE, PLACE_OBJECT_MODE];
 /** Modes left without a result: their way out is «Отмена». */
 const ONCE: readonly string[] = [...GOES_ON, 'place-surface', 'object-hand', 'rig-aim', 'move-token', 'level-entry', 'level-door'];
-/** Modes that point at the scene and need nothing from the dock, as choosing does; so do the tools of the settings of a map and of a level. */
-const ASIDE: readonly string[] = ['place-surface', 'object-hand', 'rig-aim', ...GOES_ON];
+/** Modes that point at the scene and need nothing from the dock, as choosing and the aim of an ability do; so do the tools of the settings of a map and of a level. */
+const ASIDE: readonly string[] = ['aim', 'place-surface', 'object-hand', 'rig-aim', ...GOES_ON];
 const ofLevel = (mode: string | null): boolean => mode?.startsWith('level-') === true;
 const pointsAside = (mode: string): boolean => (touchPage() ? ASIDE.includes(mode) || mode.startsWith('map-') || ofLevel(mode) : isPhone() && ofLevel(mode));
 /** Modes whose Backspace takes the last point or wall back. */

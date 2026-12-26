@@ -16,7 +16,7 @@ import type { Collection, Id } from '../../shared/model.ts';
 import type { Verdict } from '../../shared/permissions.ts';
 import type { FileAction, FileProblem, Notice } from '../../shared/protocol.ts';
 import { decodeJsonText } from '../../shared/validate.ts';
-import { givenUp, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
+import { ARRIVING_MS, givenUp, inPlace, onReturn, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 import type { BackupReason, Backups, Pending } from './backups.ts';
 import { pollDir } from './poll.ts';
@@ -82,6 +82,10 @@ export interface FileCollection<T extends object> {
    * (broken, changed outside, in use) go to backups as .pending, as they do at close.
    */
   flushSync(): void;
+  /** An edit in the memory is neither in its file nor beside it in backups. */
+  unsaved(): boolean;
+  /** A file, relative to the campaign, whose last write failed: its edit waits in memory. */
+  stuck(): string | null;
   close(): void;
 }
 
@@ -195,6 +199,8 @@ interface Slot<T> {
   brokenTag: string | null;
   /** A write found bytes it did not expect: the poller owes a reconcile, and nothing is written before it. */
   outsidePending: boolean;
+  /** The folder of the campaign was away since the file was looked at: whatever it says now, the memory is newer. */
+  older: boolean;
   busySince: number | null;
   retry: ReturnType<typeof setTimeout> | null;
   /** The write that has not started yet; later puts join it. */
@@ -257,6 +263,12 @@ export async function openCollection<T extends object>(
   const changeFns: Array<(id: Id, kind: ChangeKind, fields: string[], notice: Notice | null) => void> = [];
   const problemFns: Array<() => void> = [];
   let closed = false;
+  /** Ids removed at this table: an older copy of the folder still has their files. */
+  const removed = new Set<Id>();
+  /** performance.now() until which files of another, older copy of the folder may still arrive. */
+  let arrivingTill = -Infinity;
+  /** The same for a file of what was removed here while the folder was away. */
+  let buriedTill = -Infinity;
 
   const relOf = (file: string) => path.relative(env.campaignDir, file).split(path.sep).join('/');
   const accept = (name: string) => (spec.single !== null ? name === spec.single : name.toLowerCase().endsWith('.json'));
@@ -274,7 +286,7 @@ export async function openCollection<T extends object>(
       const file = path.join(spec.dir, name);
       slot = {
         id, name, file, rel: relOf(file), entry: null, problem: null, notes: null, offer: null, brokenTag: null,
-        outsidePending: false, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
+        outsidePending: false, older: false, busySince: null, retry: null, queued: null, writing: null, removing: 0, chain: Promise.resolve(),
       };
       slots.set(id, slot);
     }
@@ -565,6 +577,73 @@ export async function openCollection<T extends object>(
     return 'saved';
   }
 
+  const away = (slot: Slot<T>): boolean => {
+    try {
+      inPlace(slot.file);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  /** After the folder was away: the value of the table goes over whatever the file holds, and those bytes are kept. */
+  async function takeBack(slot: Slot<T>): Promise<void> {
+    const entry = slot.entry;
+    if (closed || slot.removing > 0 || !slot.older) return;
+    const later = () => poller.kick(slot.name);
+    if (!entry) {
+      slot.older = false;
+      return later();
+    }
+    const r = await read(slot, COPY_MAX_BYTES);
+    if (slot.removing > 0 || slot.entry !== entry) return later();
+    if (r.state === 'busy' || (r.state === 'missing' && away(slot))) {
+      if (r.state === 'busy') stillBusy(slot, r.error);
+      return later();
+    }
+    const tag = r.state === 'ok' ? r.tag : null;
+    // broken as it was before, and the GM has not said what to do with it
+    if (tag !== null && tag === slot.brokenTag) {
+      slot.older = false;
+      return;
+    }
+    if (tag !== entry.diskTag || r.state === 'too-big') {
+      if (r.state === 'too-big' || (r.state === 'ok' && !(await keepCopy(slot, r.bytes, 'outside')))) {
+        // without a copy nothing is written over it
+        slot.older = false;
+        slot.outsidePending = false;
+        return fail(slot, [{ path: '', code: 'size', msg: 'файл из вернувшейся папки старее стола, а копию его не сохранить', level: 'error' }], tag);
+      }
+      if (slot.removing > 0 || slot.entry !== entry) return later();
+      entry.diskTag = tag;
+      entry.oldVersion = null;
+      entry.dirty = true;
+      if (r.state === 'ok') env.log(`Файл ${slot.rel} из вернувшейся папки кампании старее стола и перезаписан; прежний лежит в backups`);
+    }
+    slot.older = false;
+    slot.outsidePending = false;
+    slot.busySince = null;
+    slot.brokenTag = null;
+    entry.parked = null;
+    clearRetry(slot);
+    if (entry.dirty) void enqueueWrite(slot);
+    else if (slot.problem) {
+      slot.problem = null;
+      problemsChanged();
+    }
+  }
+
+  onReturn(spec.dir, (other) => {
+    if (closed) return;
+    buriedTill = performance.now() + ARRIVING_MS;
+    if (other) arrivingTill = buriedTill;
+    for (const slot of slots.values()) {
+      if (!slot.entry) continue;
+      slot.older = true;
+      void run(slot, () => takeBack(slot), undefined);
+    }
+  });
+
   /** The file is gone. */
   async function vanished(slot: Slot<T>): Promise<void> {
     const entry = slot.entry;
@@ -584,6 +663,7 @@ export async function openCollection<T extends object>(
       return;
     }
     slot.entry = null;
+    removed.add(slot.id);
     // the write waiting in the queue was the vanished entity's: a put that makes the id again queues its own
     slot.queued = null;
     const hadNotes = slot.notes !== null;
@@ -638,6 +718,13 @@ export async function openCollection<T extends object>(
    */
   async function reconcile(slot: Slot<T>): Promise<void> {
     if (closed || slot.removing > 0) return;
+    if (slot.entry && performance.now() < arrivingTill) slot.older = true;
+    if (!slot.entry && performance.now() < buriedTill && removed.delete(slot.id)) {
+      env.log(`Файл ${slot.rel} из вернувшейся папки кампании удалён: за столом его удалили раньше`);
+      await removeFile(slot);
+      return;
+    }
+    if (slot.older) return takeBack(slot);
     const r = await read(slot, spec.maxBytes);
     if (slot.removing > 0) return;
     if (r.state === 'busy') {
@@ -645,7 +732,11 @@ export async function openCollection<T extends object>(
       stillBusy(slot, r.error);
       return;
     }
-    if (r.state === 'missing') return vanished(slot);
+    if (r.state === 'missing') {
+      // the folder went between the look and the read
+      if (away(slot)) return poller.kick(slot.name);
+      return slot.older ? takeBack(slot) : vanished(slot);
+    }
     slot.outsidePending = false;
     if (r.state === 'too-big') {
       return fail(slot, [{ path: '', code: 'size', msg: `файл слишком большой: ${r.size} байт при пределе ${spec.maxBytes}`, level: 'error' }], null);
@@ -679,6 +770,7 @@ export async function openCollection<T extends object>(
     let lost: { value: T; reason: BackupReason } | null = null;
     if (!entry) {
       slot.entry = { value: theirs, synced: theirs, diskTag: r.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion };
+      removed.delete(slot.id);
       emit(slot.id, 'added', [], noticeOf('added', slot, theirs));
     } else if (!entry.dirty) {
       const before = entry.value;
@@ -923,6 +1015,7 @@ export async function openCollection<T extends object>(
         entry.rev = env.nextRev();
         entry.dirty = true;
       } else {
+        removed.delete(id);
         entry = slot.entry = { value: next, synced: null, diskTag: null, rev: env.nextRev(), dirty: true, parked: null, oldVersion: null };
         // a file that cannot be used already holds the place: the new value waits in memory like any edit of a broken file
         if (slot.problem && slot.problem.kind !== 'busy') entry.parked = 'broken';
@@ -944,8 +1037,10 @@ export async function openCollection<T extends object>(
       const slot = slots.get(id);
       if (!slot?.entry) return Promise.resolve('saved');
       slot.entry = null;
+      removed.add(id);
       slot.brokenTag = null;
       slot.busySince = null;
+      slot.older = false;
       slot.outsidePending = false;
       // the write waiting in the queue was the removed entity's: a put that makes the id again queues behind the removal
       slot.queued = null;
@@ -1006,6 +1101,9 @@ export async function openCollection<T extends object>(
         keepPending();
       }
     },
+
+    unsaved: () => [...slots.values()].some(({ entry }) => entry?.dirty === true && entry.pendingKept !== entry.value),
+    stuck: () => [...slots.values()].find(({ entry }) => entry?.dirty === true && entry.parked === 'busy')?.rel ?? null,
 
     close() {
       keepPending();

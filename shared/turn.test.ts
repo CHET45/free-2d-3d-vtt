@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { roundsLabel, roundsLeft, roundsSpan, startRound } from './lasting.ts';
-import type { TurnState } from './model.ts';
+import type { TurnQueue, TurnState } from './model.ts';
 import { backRound, endFight, FIRST_ROUND, joinQueue, leaveQueue, nextRound, passTurn, queueOn, readRound, rejoinQueue, roundOf, roundsPassed, setInitiative, stepSeen, turnAt, walked } from './turn.ts';
 
 test('a table without a counter is in the first round; next moves it on, back takes it back, never below the first', () => {
@@ -173,6 +173,22 @@ test('«Назад» after a round cut short returns to the turn it was cut at, 
   // a round that ran to its end is not cut; one whose figurine left goes back to the last
   assert.equal(passTurn({ round: 1, queue: { at: 'c', list } }).queue?.cuts, undefined);
   assert.equal(at(backRound(leaveQueue(nextRound({ round: 1, queue: { at: 'b', list } }), 'b'))), '1c');
+  // and nobody between is taken to have gone, only those known from its leap
+  const cut = (q: TurnQueue): string[] => {
+    const back = backRound(leaveQueue(nextRound({ round: 1, queue: q }), 'b'))!.queue!;
+    return [...(back.jump?.seen ?? []), ...walked(back)];
+  };
+  assert.deepEqual(cut({ at: 'b', list }), ['c']);
+  assert.deepEqual(cut({ at: 'b', list, jump: { to: 'b', seen: ['c'] } }), ['c', 'c']);
+  // nor by an initiative changed after the round was cut
+  const rolled = [{ token: 'a', init: 20 }, { token: 'b', init: 10 }, { token: 'c', init: null }];
+  const moved = backRound(setInitiative(nextRound({ round: 1, queue: { at: 'b', list: rolled } }), 'c', 15))!.queue!;
+  assert.deepEqual([moved.at, moved.jump, walked(moved)], ['b', { to: 'b', seen: ['a', 'b'] }, ['b']]);
+  // a round that ran to its end goes back to the one it ended at, wherever the numbers have put it since
+  const whole = backRound(setInitiative({ round: 2, queue: { at: 'a', list: rolled } }, 'c', 15))!;
+  assert.deepEqual([whole.round, whole.queue!.at, whole.queue!.jump], [1, 'c', { to: 'c', seen: ['a', 'b', 'c'] }]);
+  const joined = backRound(joinQueue({ round: 2, queue: { at: 'a', list: rolled } }, ['d']))!;
+  assert.deepEqual([joined.round, joined.queue!.at], [1, 'c'], 'one who joined at the end did not go in it');
 });
 
 test('the end of a fight: round 1, no order; «Назад» finds nothing; the next round begins anew', () => {

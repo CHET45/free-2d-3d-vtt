@@ -4,7 +4,7 @@ import type { Id } from '../model.ts';
 
 export type JsonLeaf = string | number | boolean | null | Array<string | number | boolean | null>;
 /**
- * `path`: a JSON pointer into the ability. Allowed roots: /name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /fx/….
+ * `path`: a JSON pointer into the ability. Allowed roots: /name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /roll/…, /fx/….
  * set: the grandparent must exist; a missing parent is created as an empty object; an array index must exist. remove: the parent is an object that has the key.
  */
 export type SaveOp = { path: string; value: JsonLeaf } | { path: string; remove: true };

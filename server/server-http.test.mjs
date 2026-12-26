@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { io } from 'socket.io-client';
 import { squeeze } from '../tools/squeeze.mjs';
-import { takesEncoding, withLang } from './server.mjs';
+import { linkLeadsHere, takesEncoding, withLang } from './server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const scene = `zz-http-${process.pid}`;
@@ -290,6 +290,9 @@ test('a phone gets the manifest in the language of the table and the icons it na
   const at = (path) => fetch(`http://127.0.0.1:${port}${path}`);
   const res = await at('/app.webmanifest');
   assert.equal(res.headers.get('content-type'), 'application/manifest+json');
+  // by this the table knows its own link through the internet (server.mjs `linkLeadsHere`)
+  assert.match(res.headers.get('x-table-start'), /^[0-9a-f]{16}$/);
+  assert.equal(await linkLeadsHere(`http://127.0.0.1:${port}`, port), 'here');
   const app = await res.json();
   assert.equal(app.name, 'Game table');
   assert.equal(app.start_url, '/');

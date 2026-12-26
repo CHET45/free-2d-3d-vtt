@@ -27,6 +27,7 @@ interface Told {
   text: string;
   /** The traces of the last telling. */
   traces: string;
+  /** performance.now() of the last telling: the clock of the computer may be set back. */
   at: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -124,7 +125,7 @@ export function createFogTell<S extends Page>(o: {
     if (!whole && added.length === 0 && text === t.text && traces === t.traces) return;
     t.text = text;
     t.explored = sides.explored;
-    t.at = Date.now();
+    t.at = performance.now();
     s.emit('fog:seen', {
       cellsId: shape.cellsId, explored: { whole, ids: encodeIds(whole ? sides.explored : added) }, visible, parts: sides.parts,
       ...(traces === t.traces ? {} : { ghosts: list }),
@@ -134,7 +135,7 @@ export function createFogTell<S extends Page>(o: {
 
   function turn(s: S, t: Told): void {
     if (t.timer !== null) return;
-    const wait = t.at + TELL_MS - Date.now();
+    const wait = t.at + TELL_MS - performance.now();
     if (wait <= 0) return send(s, t);
     t.timer = setTimeout(() => {
       t.timer = null;
@@ -151,7 +152,7 @@ export function createFogTell<S extends Page>(o: {
   return {
     begin(s) {
       forget(s);
-      const t: Told = { cellsId: '', waits: '', ver: '', explored: new Uint32Array(0), text: '', traces: '', at: 0, timer: null };
+      const t: Told = { cellsId: '', waits: '', ver: '', explored: new Uint32Array(0), text: '', traces: '', at: -Infinity, timer: null };
       told.set(s, t);
       send(s, t);
       // the page may hold a shape from before the link broke

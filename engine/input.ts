@@ -14,6 +14,11 @@ export interface InputHost {
 }
 
 const FIELDS = 'input, textarea, select, [contenteditable]';
+/** The click of a tap comes this long after the release at the latest, ms. */
+const CLICK_MS = 700;
+/** Two taps are one double tap within this time and distance. */
+const AGAIN_MS = 350;
+const AGAIN_PX = 25;
 
 const sample = (e: PointerEvent): Pointer => ({
   id: e.pointerId,
@@ -43,6 +48,48 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
   let cursor = '';
   /** A finger is down: at the end of this it is held. A second finger or its release starts it anew or ends it. */
   let holding: ReturnType<typeof setTimeout> | undefined;
+  /** The finger that pressed the canvas last, while it is down, where and since when; `first`: not the second one of two taps. */
+  let finger: { id: number; at: number; x: number; y: number; first: boolean } | null = null;
+  /** Until when what the browser makes of that press belongs to the canvas too. */
+  let until = 0;
+  /** Where and when it was lifted after a tap. */
+  let tap: { x: number; y: number; at: number } | null = null;
+
+  // The browser sends the mouse press and the click of a tap after its release, to whatever lies there by then: a window
+  // that this very tap opened (the console coming back after a placing) would take them, down to its «Убрать». The second
+  // tap of two quick ones begins on that window already: nobody has read it yet, so the press is the canvas's as well
+  window.addEventListener('pointerdown', (e) => {
+    const touch = e.pointerType !== 'mouse';
+    const again = touch && e.target !== canvas && tap !== null && e.timeStamp - tap.at < AGAIN_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < AGAIN_PX;
+    finger = touch && (again || e.target === canvas) ? { id: e.pointerId, at: e.timeStamp, x: e.clientX, y: e.clientY, first: !again } : null;
+    until = finger ? Infinity : 0;
+    if (!again) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }, { capture: true });
+  window.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== finger?.id) return;
+    // a finger held opens its menu while it is still down, and one that led the map ends where it happens to: what is
+    // pressed next is meant. A row of taps is counted from its first
+    if (finger.first) tap = e.timeStamp - finger.at < HOLD_MS && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) < AGAIN_PX ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+    until = e.timeStamp + CLICK_MS;
+    finger = null;
+  }, { capture: true });
+  window.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== finger?.id) return;
+    finger = tap = null;
+    until = 0;
+  }, { capture: true });
+  for (const type of ['mousedown', 'mouseup', 'click'] as const) {
+    window.addEventListener(type, (e) => {
+      // a click without a count is of the keyboard or of a script
+      if (!(e.timeStamp <= until) || e.detail === 0) return;
+      if (type === 'click') until = 0;
+      if (e.target === canvas) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, { capture: true });
+  }
 
   // Capture phase: on the canvas it runs before the listener of the camera controls, so a stopped press never orbits
   canvas.addEventListener('pointerdown', (e) => {

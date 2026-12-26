@@ -100,6 +100,7 @@ test('temporary hit points stand in the hit point bar', () => {
   const hp = vitOf(b.hud).querySelector('.bar.hp');
   assert.equal(text(hp.querySelector('.bv')), '7 / 7');
   assert.equal(text(hp.querySelector('.tm')), '+3 врем.');
+  assert.equal(text(hp.querySelector('.tm-short')), '+3', 'under a finger the word gives its room to the number');
   assert.equal(hp.querySelector('.mid').title, 'Урон, лечение, временные хиты. Сейчас: 7 / 7, +3 врем.');
 });
 

@@ -54,6 +54,24 @@ test('a press moves the table and the page goes along once the server is on the 
   server.current = 'broken';
 });
 
+test('a table held by one file that is not written goes all the same on a second word', async () => {
+  const card = dom.document.createElement('div');
+  let gone = 0;
+  await mountRescue(card, { reload: () => gone++, waits: { ask: 1, back: 60_000 } });
+  const { switch: fine } = server;
+  server.switch = () => ({ ok: false, status: 409, json: async () => ({ error: 'Стол остался здесь', stuck: 'tables/broken.json' }) });
+  click(button(card, 'Двор'));
+  const anyway = () => [...card.querySelectorAll('button')].find((b) => text(b) === 'Перейти всё равно');
+  await until(anyway);
+  server.switch = fine;
+  server.current = 'yard';
+  click(anyway());
+  await until(() => posts.length === 2);
+  assert.deepEqual(posts[1], ['/gm/api/scenes/switch', { to: 'yard', party: true, anyway: true }]);
+  await until(() => gone === 1);
+  server.current = 'broken';
+});
+
 test('a refusal is said, a scene that sends the table back is said, and another try is open', async () => {
   const card = dom.document.createElement('div');
   await mountRescue(card, { reload: () => assert.fail('nowhere to go'), waits: { ask: 1, back: 20 } });

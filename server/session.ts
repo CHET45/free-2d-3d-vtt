@@ -19,6 +19,7 @@ import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
 import { createLiveCasts } from './casts.ts';
 import { maskLines, snapshotLine, thingsLines, tokenName } from './chronicle-diff.ts';
+import { tableClock } from './clock.ts';
 import { createDrags } from './drags.ts';
 import { openEncounters } from './encounters.ts';
 import { createFanout } from './fanout.ts';
@@ -60,7 +61,7 @@ import { openSketch } from './sketch.ts';
 import { createSnapshots } from './snapshot.ts';
 import { openShown } from './shown.ts';
 import { openSound } from './sound.ts';
-import { giveUp } from './store/atomic.ts';
+import { giveUp, holdRoot, onReturn, unwrittenText } from './store/atomic.ts';
 import { openBackups } from './store/backups.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { takeLock } from './store/lock.ts';
@@ -111,11 +112,16 @@ export async function createTableServer(o: TableOptions): Promise<TableServer> {
     },
   }, o.probe?.lock);
   for (const dir of folders) giveUp(dir, false);
+  holdRoot(o.campaignDir, true);
+  const letGo = () => {
+    holdRoot(o.campaignDir, false);
+    lock.release();
+  };
   try {
-    table = await openTable(o, lock.release);
+    table = await openTable(o, letGo);
     return table;
   } catch (e) {
-    lock.release();
+    letGo();
     throw e;
   }
 }
@@ -124,7 +130,9 @@ export async function createTableServer(o: TableOptions): Promise<TableServer> {
 type OpenTable = TableServer & { lost(text: string): void };
 
 async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable> {
-  const clock = o.clock ?? Date.now;
+  const clock = o.clock ?? tableClock(undefined, undefined, () => setImmediate(() => notice({
+    level: 'warn', code: 'internal', text: 'Часы компьютера перевели назад больше чем на час. Стол играет дальше, но время новых записей в журнале и резервных копий будет неверным, пока вы не перезапустите стол.',
+  })));
   let worldEpoch = newId();
   let lane: Promise<unknown> = Promise.resolve();
   const queued = (fn: () => unknown | Promise<unknown>) => {
@@ -179,9 +187,34 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   let mapProblems: () => FileProblem[] = () => [];
   let journalProblems: () => FileProblem[] = () => [];
   const problems = () => [...worldProblems(), ...mapProblems(), ...relayProblems(), ...keys.problems(), ...encounterProblems(), ...journalProblems(), ...assetProblems.values(), ...(play?.problems() ?? []), ...(o.sceneProblems?.() ?? [])].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  /** What the GM was told of the files that are not written; null while every one is. */
+  let unwritten: Notice | null = null;
+  /** Another copy of the campaign folder stands where the one of this evening was. */
+  let otherCopy = false;
+  /** That word has told already that the table is written again. */
+  let toldBack = false;
+  const unwrittenFile = (list = problems()) => list.find((p) => p.kind === 'busy' && p.pending);
   const emitProblems = () => {
-    io.to('gm').emit('problems', problems());
+    const list = problems();
+    io.to('gm').emit('problems', list);
+    // the list stands in a section that is closed most of the evening: the first file the disk refuses is said aloud
+    const stuck = unwrittenFile(list);
+    if (stuck && unwritten === null) {
+      unwritten = { level: 'error', code: 'internal', text: unwrittenText(stuck.issues[0]?.msg ?? stuck.file) };
+      notice(unwritten);
+    } else if (!stuck && unwritten !== null) {
+      unwritten = null;
+      if (!toldBack) notice({ level: 'info', code: 'internal', text: 'Стол снова сохраняется: всё накопленное записано на диск.' });
+      toldBack = false;
+    }
   };
+  onReturn(o.campaignDir, (other) => {
+    // the second word of the same return: the rest of the copy has arrived
+    if (!other || otherCopy) return void (otherCopy = false);
+    otherCopy = true;
+    toldBack = unwritten !== null;
+    notice({ level: 'warn', code: 'internal', text: 'Папка кампании снова на месте, но это другая копия, старее стола. Стол остаётся таким, какой он сейчас, и записывается в неё; прежние файлы лежат в backups. Картинки и звуки этого вечера могли в неё не попасть: проверьте их, а запись сессии поищите в прежней папке.' });
+  });
 
   const fileProblem = (file: string, p: FileProblem | null) => {
     if (p) assetProblems.set(file, p);
@@ -356,6 +389,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     tell: (h) => void io.to('gm').emit('undo', h),
   });
   let link: PlayersLink = { url: null, reach: 'here' };
+  /** The last address of each kind the GM was shown. */
+  const givenLinks = new Map<PlayersLink['reach'], string>();
   /** The link worked from the internet in this run: who came by it may still sit here after it went. */
   let wasOpen = false;
 
@@ -600,6 +635,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       socket.emit('fog:status', fog.status());
       socket.emit('fog:crossed', crossings.list());
       socket.emit('undo', undo.greet());
+      if (unwritten !== null) socket.emit('notice', unwritten);
       if (partyNews !== null && clock() < partyUntil) socket.emit('notice', partyNews);
       // once the GM starts or stops the recording it is no news
       if (recordNews !== null && recordNews.rev === play!.status().rev && (recordNews.until === null || clock() < recordNews.until)) {
@@ -645,6 +681,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     http: (req, res, p) => assets.http(req, res, p),
     setLink(l) {
       link = l;
+      // of one kind and another address: the players hold a link that opens nothing
+      const was = l.url === null ? undefined : givenLinks.get(l.reach);
+      if (l.url !== null) givenLinks.set(l.reach, l.url);
+      if (was !== undefined && was !== l.url) notice({ level: 'warn', code: 'internal', text: 'Адрес стола сменился: прежняя ссылка у игроков больше не откроется. Отправьте им новую, она в разделе «Игроки».' });
       wasOpen ||= l.reach === 'web';
       io.to('gm').emit('link', l);
       reachChanged();
@@ -774,6 +814,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       sketch.flushSync();
       fog.flushSync();
     },
+    unsaved: () => opened.unsaved(),
+    stuck: async () => await opened.stuck() ?? unwrittenFile()?.file ?? null,
     lost(text) {
       closing ??= Promise.resolve();
       io.to('gm').emit('notice', { level: 'error', code: 'internal', text });

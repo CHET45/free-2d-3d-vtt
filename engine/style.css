@@ -60,6 +60,10 @@ html, body {
   input, select, textarea { font-size: 16px !important; }
   /* the windows over everything (a shown picture, the lobby) lie on the body, outside .hud */
   body { touch-action: pan-x pan-y; }
+  .help-card > .btn { min-height: 44px; }
+  .caption .btn { min-height: 40px; }
+  .caption .icon-btn { top: 0; right: 0; width: 40px; height: 40px; }
+  .help-more summary { padding-block: 11px; }
   .hud, .net-join { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .hud .sh-page, .hud :is(input, textarea) { user-select: text; -webkit-user-select: text; }
 }
@@ -105,12 +109,13 @@ button { font: inherit; color: inherit; }
 .place.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 
 /* Caption */
+.hud { --caption: min(340px, calc(100% - 2 * var(--gutter))); }
 .caption {
   position: absolute;
-  /* beside the open dock and over the bottom panel (engine/shell publishes both) */
-  right: calc(var(--gutter) + env(safe-area-inset-right) + var(--sh-dock, 0px));
+  /* beside the open dock, never off the screen, and over the bottom panel (engine/shell publishes both) */
+  right: min(calc(var(--gutter) + env(safe-area-inset-right) + var(--sh-dock, 0px)), calc(100% - var(--gutter) - var(--caption)));
   bottom: calc(var(--sh-hh, 80px) + 22px + env(safe-area-inset-bottom, 0px));
-  width: min(340px, calc(100% - 2 * var(--gutter)));
+  width: var(--caption);
   padding: 12px 40px 12px 14px;
   opacity: 0;
   transform: translateY(8px);
@@ -289,6 +294,22 @@ body:has([data-modal]) .help-overlay { display: none; }
   .hint-chip { max-width: min(100%, 420px); padding: 5px 10px; font-size: 12px; }
 }
 @starting-style { .hint-chip.show { opacity: 0; } }
+
+/* A card of a place stands open at the right edge, as low as the messages over the panel begin: they keep to its left.
+   `--sh-free`: where the card begins; `--sh-mid`: their middle, the panel's own while 420 px fit there. Between the edge and
+   the card beside a wide dock there may be no room at all (`--sh-tight` is not 0): they stay where they are then */
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1001px), (min-width: 761px) and (pointer: fine) {
+  /* where a wide dock leaves less than the card takes, the card lies over the edge of it */
+  .caption.open { z-index: 21; }
+  .hud:has(> .caption.open) > .sh-above {
+    --sh-free: calc(100% - var(--caption) - var(--gutter) - var(--sh-dock, 0px));
+    --sh-tight: max(0px, (230px - var(--sh-free)) * 9999);
+    --sh-mid: min(var(--sh-hx), max(var(--sh-free) - var(--gutter) - 210px, var(--sh-free) / 2) + var(--sh-tight));
+    left: var(--sh-mid);
+    max-width: calc(2 * max(min(var(--sh-mid) - var(--gutter), var(--sh-free) - var(--gutter) - var(--sh-mid)), min(var(--sh-hx) - var(--gutter), 100% - var(--sh-hx) - var(--gutter), var(--sh-tight))));
+  }
+  .hud:has(> .caption.open) > .sh-above .roll-toast { box-sizing: border-box; max-width: 100%; white-space: normal; }
+}
 
 /* Scroll device choice in the help card */
 .help-card { max-height: calc(100% - 2 * var(--gutter)); overflow-y: auto; }

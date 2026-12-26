@@ -25,7 +25,7 @@ import { sniffImage, sniffKind, sniffSound } from '../shared/sniff.ts';
 import { ORDER, printJson } from '../shared/stable-json.ts';
 import { parseAssetIndex } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
-import { absent, readCapped, removeGuarded } from './store/atomic.ts';
+import { absent, inPlace, readCapped, removeGuarded } from './store/atomic.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 import { pollDir } from './store/poll.ts';
@@ -269,6 +269,7 @@ async function openNew(file: string): Promise<FileHandle> {
     return await open(file, 'wx');
   } catch (e) {
     if (codeOf(e) !== 'ENOENT') throw e;
+    inPlace(file);
     await mkdir(path.dirname(file), { recursive: true });
     return open(file, 'wx');
   }

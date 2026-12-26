@@ -10,6 +10,7 @@
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { isTouch } from '../../shell/phone.ts';
 import { newId } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Attack, BarCell, Prof } from '../../../shared/model.ts';
@@ -242,6 +243,7 @@ export function statsBlock(ctx: SectionCtx): Tpl {
     <div class="g3">${[0, 1, 2, 3, 4, 5].map(card)}</div>
     <div class="roll-hint">${edit
       ? html`${t('Точка у строки — владение: нет, владение, компетентность. Клик по числу задаёт его вручную.')}`
+      : isTouch() ? t('Касание строки бросает d20. Преимущество и помеха стоят внизу листа, кто увидит бросок — в «Кубиках».')
       : html`${t('Клик по строке бросает d20.')} <kbd>Shift</kbd> ${t('преимущество ·')} <kbd>Ctrl</kbd> ${t('помеха ·')} <kbd>Alt</kbd> ${t('только ведущему ·')} <kbd>Alt</kbd> + <kbd>Shift</kbd> ${t('только себе.')}`}</div>`;
 }
 

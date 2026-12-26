@@ -16,6 +16,8 @@ export type WallTool = 'wall' | 'room' | 'door' | 'entry';
 
 /** How near a click finds an end or a wall, CSS pixels. */
 const NEAR_PX = 11;
+/** The same for a finger. */
+const FINGER_PX = 20;
 const WALL = '#ff7d54';
 const DOOR = '#ffd166';
 /** A door the GM alone opens. */
@@ -175,7 +177,7 @@ export function createWallEditor(o: {
   /** The wall both clicks lie on, once the second tells it from the others at the first. */
   const intoWall = (p: Pointer): void => {
     if (edge === null || cutting === null) return;
-    const i = doorWall(walls(), edge.at, toDraft(p), near());
+    const i = doorWall(walls(), edge.at, toDraft(p), near(p.mouse ? NEAR_PX : FINGER_PX));
     if (i < 0) return;
     cutting = wholeWall(walls(), i);
     from = ontoWall(cutting.walls[cutting.at], edge.pulled);
@@ -183,9 +185,9 @@ export function createWallEditor(o: {
   const doorMode: ReturnType<WallEditor['mode']> = {
     click(p) {
       if (from === null || cutting === null) {
-        const i = wallAt(walls(), toDraft(p), near());
+        const i = wallAt(walls(), toDraft(p), near(p.mouse ? NEAR_PX : FINGER_PX));
         if (i < 0 || walls()[i].door !== undefined) {
-          ctx.ui.flashHint(i < 0 ? t('Дверь ставят в стену: щёлкните по стене') : t('Здесь уже дверь'));
+          ctx.ui.flashHint(i < 0 ? t('Дверь ставят в стену: нажмите на стену') : t('Здесь уже дверь'));
           return true;
         }
         cutting = wholeWall(walls(), i);
@@ -196,7 +198,7 @@ export function createWallEditor(o: {
         const cut = cutDoor(cutting.walls, cutting.at, from, onWall(p, cutting));
         from = null;
         if (cut) put(cut.walls, cut.at);
-        else ctx.ui.flashHint(t('Слишком узко: щёлкните по двум краям проёма'));
+        else ctx.ui.flashHint(t('Слишком узко: нажмите на два края проёма'));
       }
       ctx.markDirty('tools');
       return true;
@@ -227,7 +229,7 @@ export function createWallEditor(o: {
       else {
         const next = addRoom(walls(), from, at);
         if (next) put(next);
-        else ctx.ui.flashHint(walls().length + 4 > MAP_WALLS ? t`Стен на карте не больше ${MAP_WALLS}` : t('Слишком узко: щёлкните по двум противоположным углам'));
+        else ctx.ui.flashHint(walls().length + 4 > MAP_WALLS ? t`Стен на карте не больше ${MAP_WALLS}` : t('Слишком узко: нажмите на два противоположных угла'));
         from = null;
       }
       to = at;
@@ -256,14 +258,14 @@ export function createWallEditor(o: {
   };
   const modes = { wall: wallMode, room: roomMode, door: doorMode, entry: entryMode };
 
-  const pick = (p: Pointer): number => wallAt(walls(), toDraft(p), near(8));
+  const pick = (p: Pointer): number => wallAt(walls(), toDraft(p), near(p.mouse ? 8 : FINGER_PX));
 
   return {
     mode: (t) => modes[t],
     idle: {
       hover: (p) => {
         const w = walls()[pick(p)];
-        return w ? { tip: w.door ? t('Дверь: щёлкните, чтобы настроить') : t('Стена: щёлкните, чтобы выбрать'), cursor: 'pointer' } : null;
+        return w ? { tip: w.door ? t('Дверь: нажмите, чтобы настроить') : t('Стена: нажмите, чтобы выбрать'), cursor: 'pointer' } : null;
       },
       click(p) {
         const i = pick(p);
@@ -356,7 +358,7 @@ export function createWallEditor(o: {
           ${list.length === 0 && under.length > 0 ? html`<button class="btn" type="button" title=${t('Без дверей и низких стен')} ?disabled=${o.busy()} @click=${() => put(under)}>${t('Взять стены этажа ниже')}</button>` : nothing}</div>
         <div class="gm-scenes-line">${fileButton(t('Загрузить стены из файла…'), o.busy(), VTT_FILES, (file) => void load(file))}<span class="gm-note">${t('карта Dungeondraft: .dd2vtt, .uvtt')}</span></div>
         ${said ? html`<p class=${said.bad ? 'gm-play-error' : 'gm-note'} role=${said.bad ? 'alert' : 'status'}>${said.text}</p>` : nothing}
-        ${list.length === 0 ? nothing : html`<p class="gm-note">${t`На карте ${plural(list.length - doors, t`${list.length - doors} стена`, t`${list.length - doors} стены`, t`${list.length - doors} стен`)}${doors ? t` и ${plural(doors, t`${doors} дверь`, t`${doors} двери`, t`${doors} дверей`)}` : ''}. Чтобы убрать или изменить одну, щёлкните по ней.`}</p>`}
+        ${list.length === 0 ? nothing : html`<p class="gm-note">${t`На карте ${plural(list.length - doors, t`${list.length - doors} стена`, t`${list.length - doors} стены`, t`${list.length - doors} стен`)}${doors ? t` и ${plural(doors, t`${doors} дверь`, t`${doors} двери`, t`${doors} дверей`)}` : ''}. Чтобы убрать или изменить одну, нажмите на неё.`}</p>`}
         ${w === null || chosen === null ? nothing : html`<div class="gm-item" role="group" aria-label=${w.door ? t('Выбранная дверь') : t('Выбранная стена')}>
           <b>${t`${w.door ? t('Дверь') : t('Стена')}, ${decimal(Math.round(Math.hypot(w.a[0] - w.b[0], w.a[1] - w.b[1]) * 10) / 10)} м`}</b>
           ${w.door ? html`<label class="gm-check"><input type="checkbox" .checked=${w.gm === true} ?disabled=${o.busy()}

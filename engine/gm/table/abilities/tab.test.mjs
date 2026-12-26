@@ -374,4 +374,24 @@ test('the blocks of an animation are added, taken off and brought back, one requ
   await settle();
   assert.deepEqual(b.socket.requests('ability:save').at(-1).ops, [{ path: '/target/area/shape', value: 'circle' }, { path: '/target/area/radius', value: 10 }]);
   assert.match(b.toasts.at(-1), /блок 2 не подходит к цели/);
+
+  const ops = () => b.socket.requests('ability:save').at(-1).ops;
+  const choose = async (name, set) => {
+    const el = b.body.querySelector(`[name="${name}"]`);
+    set(el);
+    el.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    await settle();
+  };
+  const withRoll = (roll) => {
+    b.socket.fire('delta', { abilities: [ability('bolt', { name: 'Проклятый снаряд', rev: rev + 1, fx, roll })] });
+    dom.flush();
+  };
+  assert.equal(b.body.querySelector('[name="save-half"]'), null, 'no save, no half of it');
+  await choose('save', (el) => { el.value = '1'; });
+  assert.deepEqual(ops(), [{ path: '/roll/save/stat', value: 1 }]);
+  withRoll({ save: { stat: 1 } });
+  await choose('save-half', (el) => { el.checked = true; });
+  assert.deepEqual(ops(), [{ path: '/roll/save/half', value: true }]);
+  await choose('save', (el) => { el.value = ''; });
+  assert.deepEqual(ops(), [{ path: '/roll/save', remove: true }]);
 });

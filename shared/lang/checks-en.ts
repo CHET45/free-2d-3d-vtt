@@ -413,6 +413,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   '; копию файла сохранить не удалось, он не будет перезаписан': '; no copy of the file could be kept, it is not written over',
   '; другую копию вернёт node tools/campaign.mjs restore {0}/{1} при остановленном сервере': '; another copy comes back with node tools/campaign.mjs restore {0}/{1} while the server is stopped',
   'файл не записывается: {0}; изменения стола пока только в памяти': 'the file is not being written: {0}; the changes of the table are in memory only for now',
+  'папки кампании нет на прежнем месте': 'the campaign folder is not where it was',
   'состояние больше предела ({0}) и не записывается: на диске остаётся последнее, что в него помещалось, изменения пока только в памяти. Уберите лишнее (например, старые рисунки или записи), и файл запишется сам': 'the state is over the limit ({0}) and is not being written: the disk keeps the last one that fitted, the changes are in memory only for now. Take away what is not needed (old drawings or records, for example) and the file is written by itself',
   '{0} байт при пределе {1}': '{0} bytes, the limit is {1}',
   'причина в консоли': 'the reason is in the window of the server',

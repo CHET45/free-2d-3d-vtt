@@ -239,6 +239,18 @@ test('«Персонаж» in «Игра» shows the mockup\'s stats and skills 
   assert.deepEqual(main.querySelectorAll('.kv .card small').map(text), ['Инициатива', 'Сл техник', 'Атака ПЭ', 'Пасс. Восприятие', 'Бонус мастерства']);
 });
 
+test('a finger is told of what it has instead of the keys', () => {
+  const before = globalThis.matchMedia;
+  globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+  try {
+    const hint = text(openSheet(player()).querySelector('.roll-hint'));
+    assert.match(hint, /внизу листа/);
+    assert.doesNotMatch(hint, /Shift|Ctrl|Alt/);
+  } finally {
+    globalThis.matchMedia = before;
+  }
+});
+
 test('a click on a skill rolls it for the character over the tray\'s choice; Shift, Ctrl, Alt and Alt+Shift as the spec says', async () => {
   const b = player();
   const main = openSheet(b);

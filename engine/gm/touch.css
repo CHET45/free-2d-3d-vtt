@@ -23,6 +23,7 @@
   .gm-console .gm-scenes-list .btn, .gm-console .gm-scene-note-short { min-height: 40px; }
   .gm-console .gm-scenes-list .sheet-drag { min-width: 40px; min-height: 40px; }
   .floors .floors-go { min-height: 40px; }
+  .sh-scene-menu :is(.place, .btn) { min-height: 40px; }
   .floors .floors-open { width: 40px; }
   .gm-rail .gm-rail-item { min-height: 44px; }
   .gm-console .sh-seg button { min-height: 40px; }
@@ -31,9 +32,21 @@
   .gm-play-shortcut .gm-play-top { min-height: 40px; }
   .sh-strip .turn-back { width: 40px; height: 40px; }
   .sh-strip .turn-next-round, .sh-strip .turn-pass { min-height: 40px; }
-  .sh-vitals .gm-vchip, .sh-vitals .vch-def { min-height: 26px; }
-  .vit-col > .bar:only-child { height: 2.1em; }
-  .bar .pm { width: 2.2em; }
+  .sh-vitals .gm-vchip, .sh-vitals .vch-def { min-height: 32px; }
+  .sh-strip .turn-edit, .sh-strip .turn-end { min-height: 40px; }
+  .sh-strip .turn-p .avatar { width: 40px; height: 40px; }
+  /* the windows of a figurine, of a condition, of an aura, of the order of turns */
+  .sh-pop :is(.sh-btn, .inp, button.sh-chip) { min-height: 40px; }
+  .sh-pop :is(.sh-ib, .gm-swatch) { width: 40px; height: 40px; }
+  .sh-pop .cond-pick { padding-inline: 12px; }
+  .sh-pop .sh-seg button { min-width: 36px; }
+  .sh-pop .gm-aura-color { width: 40px; height: 40px; }
+  .gm-console .gm-swatch { width: 40px; height: 40px; }
+  .gm-console .pt-char { min-width: 40px; min-height: 40px; }
+  .gm-console .gm-pick { min-height: 40px; }
+  /* the strip of a mode: the picture for the players */
+  .sh-options :is(.btn, .inp) { min-height: 40px; }
+  .gm-play-dialog .btn { min-height: 40px; }
   /* the dock covers the end of the top row: «↶ ↷» of undo.ts are wanted there, the session is in the console */
   .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .gm-play-shortcut { display: none; }
   .hud:has(> .sh-dock:not([hidden])) .sh-top-row > .sh-scene { max-width: 296px; }

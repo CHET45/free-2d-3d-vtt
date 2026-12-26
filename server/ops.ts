@@ -811,9 +811,9 @@ export function tokenRemove(w: World, a: Actor, ids: Id[], env: OpEnv = UNSTAMPE
 
 // ── Abilities ────────────────────────────────────────────────────────────────
 
-/** The parts of an ability an inspector save may reach: a leaf on its own, or something inside the three objects. */
+/** The parts of an ability an inspector save may reach: a leaf on its own, or something inside the four objects. */
 const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
-  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside',
+  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside',
 };
 const PROTO = new Set(['__proto__', 'constructor', 'prototype']);
 const INDEX = /^(0|[1-9][0-9]*)$/;
@@ -830,7 +830,8 @@ function define(o: Record<string, unknown>, key: string, value: unknown): void {
 
 /**
  * One operation on a draft of the ability, or what is wrong with it. set: the grandparent must exist, a missing
- * parent is made as an empty object, an array index must exist; remove: the parent is an object that has the key.
+ * parent is made as an empty object (inside `roll`, which most abilities have not, the grandparent too), an array index
+ * must exist; remove: the parent is an object that has the key.
  */
 function applySaveOp(root: Record<string, unknown>, op: SaveOp): string | null {
   if (!op.path.startsWith('/')) return 'путь вида /fx/blocks/0/dur';
@@ -843,7 +844,8 @@ function applySaveOp(root: Record<string, unknown>, op: SaveOp): string | null {
   let parent: unknown = root;
   for (let i = 0; i < segments.length - 1; i++) {
     let child = memberOf(parent, segments[i]);
-    if (child === undefined && i === segments.length - 2 && 'value' in op && isPlainObject(parent)) {
+    const none = child === undefined || (child === null && segments[0] === 'roll');
+    if (none && (i === segments.length - 2 || segments[0] === 'roll') && 'value' in op && isPlainObject(parent)) {
       child = {};
       define(parent, segments[i], child);
     }
@@ -918,6 +920,8 @@ export function abilitySave(w: World, a: Actor, req: AbilitySaveReq, env: OpEnv)
     const msg = applySaveOp(draft, req.ops[i]);
     if (msg !== null) return badInput([issue(`/ops/${i}/path`, 'format', msg)]);
   }
+  // an ability whose last rule of dice is gone throws nothing, as one that never had any
+  if (isPlainObject(draft.roll) && Object.keys(draft.roll).length === 0) delete draft.roll;
   return putEdited(w, e.ab, draft, env);
 }
 

@@ -27,6 +27,18 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   a roll no longer lie over an open panel at the side.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,
   the window was in English and the pages in Russian.
+- **A table that cannot save says so.** When the disk is full, the campaign's drive or folder is gone, or another program holds a
+  file, the game master reads at once what happened and what to do, and again when everything is written. The changes wait in
+  memory. The table does not move to another scene until they are saved; when a single file is not written, “Go all the same” stands
+  under the refusal. An empty folder in place of the lost one is not taken for the campaign, and an older copy of it does not undo the evening.
+  Before, the reason stood only in “Settings”, and a move to another scene could lose the last changes.
+- **When the address of the table changes** during the game, the game master is told to send the players the new link. The table sees a
+  new address in the home network by itself, and asks for another link when the one through the internet is no more, for example after
+  the computer slept: only on a sure sign that lasts for minutes, and not more often than once in a quarter of an hour.
+- **A clock set back** in the middle of the evening no longer holds up the fog, the walk of the figures and the writing of files until
+  the clock has caught up. After a step of hours the game master is told that the times in the log are wrong until the next start.
+- **Two starts in a row** no longer build the pages over each other: the second window says that the table is already starting, and ends.
+- Long messages on the screen stay long enough to be read, up to 20 seconds.
 - While you choose whom to give a thing to, or where to put it or throw it, its card folds to one line with “Cancel”. Before, the card could lie
   over the very figure to click.
 - **A scene that does not open** no longer keeps the game master on it: the card of the error lists the other scenes.
@@ -43,6 +55,15 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   starter set say it; Guiding Bolt and Magic Missile roll their dice, the others tell their damage in the description. In “Damage the
   targets” one press, “Ask for saving throws”, rolls hidden for the enemies and asks each player for the save of their character; the results
   propose the whole, a half or nothing for each target. The game master can change any of them, and hit points change only by his press.
+  An ability of your own, or one you changed before this version, gets its save in “Abilities” → the ability → “Card”.
+- **A tap that opens a window no longer presses what is in it.** On a tablet the console comes back when a figure is put on the map, and
+  the same tap reached the row under the finger: it chose another figure or put the caret in its hit points.
+- **The messages over the bottom panel no longer cover the card of a place**: while it is open they stand to its left. Beside a wide
+  console on a narrow screen the card itself no longer goes off the left edge.
+- **The game master's page on a tablet**: the conditions, the order of turns, the hit points of the panel, the sheet, the journal and the
+  strip of a picture are the size of a finger; the aim of an ability moves the open console or sheet out of the way and brings it back;
+  a wall in “Set up the map” is taken with a touch up to 20 px off it; the sheet says how a finger rolls with advantage and in secret;
+  the temporary hit points stay readable in the narrow bar.
 - **The fallen in the order of turns** lie on their side in the strip, and “Next turn” steps over a fallen opponent when the players
   know that it has fallen (“See how wounded an enemy is”, or its hit points are open). It never steps over a player's character,
   which has a death save to roll.

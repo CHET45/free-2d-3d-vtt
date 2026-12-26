@@ -385,3 +385,19 @@ test('what closes gives the keys back to the button that opened it, and a file i
   await tick();
   assert.equal(text(dom.document.activeElement), 'Настроить карту');
 });
+
+test('a table held by one file that is not written offers to go all the same, any other refusal does not', async () => {
+  const answers = { switch: [409, { error: 'Стол остался здесь', stuck: 'tables/yard.json' }] };
+  const p = page({ answers });
+  await tick();
+  click(p.button('Перейти'));
+  await tick();
+  assert.match(text(p.body), /Стол остался здесь/);
+  answers.switch = [409, { error: 'Переход уже идёт' }];
+  click(p.button('Перейти всё равно'));
+  await tick();
+  assert.deepEqual(p.posts.map((x) => x.body.anyway), [undefined, true]);
+  assert.equal(p.posts[1].body.to, 'hall');
+  assert.match(text(p.body), /Переход уже идёт/);
+  assert.equal(p.button('Перейти всё равно'), undefined);
+});

@@ -35,6 +35,7 @@
 .bar .bv { flex: none; font-variant-numeric: tabular-nums; }
 /* the number never shrinks; the temporary points give way with «…» (the whole reading is in the button's title) */
 .bar .tm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #bcd3ff; }
+.bar .tm-short { display: none; }
 .bar .pm { position: relative; flex: none; width: 1.6em; height: 100%; padding: 0; border: 0; background: rgba(0, 0, 0, .35); color: inherit; font: inherit; cursor: pointer; }
 .bar .pm:hover { background: rgba(0, 0, 0, .6); }
 /* «ещё N»: the same size, a muted fill */
@@ -485,6 +486,12 @@ i.death-mark { cursor: default; }
   .stepper .inp.num, .counter-row .inp.num { min-height: 40px; }
   .hpop .inp, .hpop .sh-btn { min-height: 44px; }
   .swatch { width: 40px; height: 40px; }
+  /* the hit points of the panel: as wide as a finger, as high as the panel has room for */
+  .sh-vitals .bar { height: 32px; }
+  .sh-vitals .bar .pm { width: 38px; }
+  .sh-vitals .bar.hp .mid { gap: .2em; padding: 0 .2em; }
+  .sh-vitals .bar.hp .tm { display: none; }
+  .sh-vitals .bar.hp .tm-short { display: inline; }
   /* a key named in a menu is no use to a finger */
   .sh-row kbd { display: none; }
 }
@@ -514,8 +521,12 @@ i.death-mark { cursor: default; }
   .sheet-row2 { gap: 8px; }
   .sheet-row2 .sheet-mini { height: 40px; }
   .sheet-row2 button.sh-chip { min-height: 40px; min-width: 40px; justify-content: center; }
-  .sheet-body .sk { min-height: 40px; }
-  .sheet-body button.sh-chip { min-height: 36px; }
+  .sheet-body .sk, .sheet-body .ab, .sheet-body .sheet-ov { min-height: 40px; }
+  .sheet-body :is(button.sh-chip, .sh-btn, .inp) { min-height: 40px; }
+  /* these stay as small as they look, the press reaches past them */
+  .sheet-fold, .sheet-prof { position: relative; }
+  .sheet-fold::after { content: ''; position: absolute; inset: -12px -6px -12px 0; }
+  .sheet-prof::after { content: ''; position: absolute; inset: -15px; }
 }
 /* «О себе»: the notes moved to «Записи» → «Страницы» → «Заметки» (ruling M8) */
 .sheet-notes-moved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--mut); }

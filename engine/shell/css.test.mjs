@@ -150,3 +150,49 @@ test('what stands over the panel for long keeps clear of the dock beside it, and
   const side = shell.slice(shell.indexOf('@media (pointer: coarse) and (max-height: 500px)'));
   assert.match(side, /\.hud:has\(> \.sh-dock:not\(\[hidden\]\)\) > \.sh-above > \.sh-wait \{ display: none; \}/);
 });
+
+/** The rules inside the blocks of one media query, as [selectors, body]. */
+function inMedia(css, query) {
+  const out = [];
+  for (let at = css.indexOf(`@media ${query} {`); at >= 0; at = css.indexOf(`@media ${query} {`, at + 1)) {
+    const from = css.indexOf('{', at) + 1;
+    let end = from;
+    for (let depth = 1; depth > 0; end++) depth += css[end] === '{' ? 1 : css[end] === '}' ? -1 : 0;
+    out.push(...rules(css.slice(from, end - 1)));
+  }
+  return out;
+}
+
+test('what a finger presses in a fight, on the sheet and in the journal is 40 px', () => {
+  const TABLET = '(pointer: coarse) and (min-width: 761px) and (min-height: 501px)';
+  const COARSE = '(pointer: coarse)';
+  const px = (list, selector, prop) => Number(list.filter(([s]) => s.join(', ').split(/,(?![^(]*\))/).some((x) => x.trim() === selector))
+    .map(([, body]) => new RegExp(`(?:^|[;\\s])${prop}:\\s*(\\d+)px`).exec(body)?.[1]).filter(Boolean).at(-1));
+  for (const [file, query, selector, prop, least = 40] of [
+    ['gm/touch.css', TABLET, '.sh-strip .turn-edit', 'min-height'],
+    ['gm/touch.css', TABLET, '.sh-strip .turn-end', 'min-height'],
+    ['gm/touch.css', TABLET, '.sh-strip .turn-p .avatar', 'width'],
+    ['gm/touch.css', TABLET, '.sh-pop :is(.sh-btn, .inp, button.sh-chip)', 'min-height'],
+    ['gm/touch.css', TABLET, '.sh-pop :is(.sh-ib, .gm-swatch)', 'height'],
+    ['gm/touch.css', TABLET, '.sh-options :is(.btn, .inp)', 'min-height'],
+    ['gm/touch.css', TABLET, '.gm-play-dialog .btn', 'min-height'],
+    ['gm/touch.css', TABLET, '.gm-console .pt-char', 'min-height'],
+    ['gm/touch.css', TABLET, '.gm-console .gm-pick', 'min-height'],
+    ['table/table.css', COARSE, '.sh-vitals .bar .pm', 'width', 38],
+    // the panel has no room for more
+    ['table/table.css', COARSE, '.sh-vitals .bar', 'height', 32],
+    ['table/table.css', COARSE, '.sheet-body .ab', 'min-height'],
+    ['table/table.css', COARSE, '.sheet-body :is(button.sh-chip, .sh-btn, .inp)', 'min-height'],
+    ['table/ui/journal.css', COARSE, '.jr-bar :is(button, .sh-chip)', 'min-height'],
+  ]) assert.ok(px(inMedia(read(join(engine, file)), query), selector, prop) >= least, `${file}: ${selector}`);
+});
+
+test('the messages over the panel keep to the left of an open card of a place, and a phone, where it is at the top, has no such rule', () => {
+  const query = '(min-width: 761px) and (min-height: 501px), (min-width: 1001px), (min-width: 761px) and (pointer: fine)';
+  const css = read(join(engine, 'style.css'));
+  const rule = '.hud:has(> .caption.open) > .sh-above';
+  assert.match(inMedia(css, query).find(([s]) => s.includes(rule))?.[1] ?? '', /left: var\(--sh-mid\);\s*max-width:/);
+  assert.equal(css.split(`${rule} {`).length, 2, 'nowhere else');
+  // the card and the rule read one width
+  assert.match(rules(css).filter(([s]) => s.includes('.caption')).map(([, b]) => b).join(''), /width: var\(--caption\)/);
+});

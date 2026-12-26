@@ -16,6 +16,7 @@ import type { Notice, SoundChannel, SoundList, SoundListItem, SoundTrack, TableS
 import { AHEAD_MS, heardOf, listed, nextChange, playing } from '../shared/sound.ts';
 import { decimal, FILE_KEYS, finish, flag, int, listOf, nullable, readObject, refuse, text } from '../shared/validate/common.ts';
 import type { Read, Shape } from '../shared/validate/common.ts';
+import { notAhead } from './clock.ts';
 import { REAL_TIMERS } from './rolls.ts';
 import type { Timers } from './rolls.ts';
 import type { StoreEnv } from './store/collection.ts';
@@ -152,7 +153,12 @@ export interface Sound {
 export async function openSound(env: StoreEnv, changed: (s: SoundViews) => void, onNotice: (n: Notice) => void, timers: Timers = REAL_TIMERS, here: (asset: AssetId) => boolean = () => true): Promise<Sound> {
   const { file } = await openOwned<SoundFile>({
     file: path.join(env.campaignDir, SOUND_FILE), maxBytes: LIMITS.fileBytes.sound, collection: 'settings', id: 'sound', backups: true,
-    parse: parseSound, print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => structuredClone(NO_SOUND), minGapMs: 200,
+    parse(raw) {
+      const r = parseSound(raw);
+      if (r.ok) for (const s of [r.value.music, r.value.ambient]) s.t0 = notAhead(s.t0, env.clock());
+      return r;
+    },
+    print: (s) => `${JSON.stringify({ v: 1, ...s }, null, 2)}\n`, empty: () => structuredClone(NO_SOUND), minGapMs: 200,
   }, env, onNotice);
   // the list has moved on by itself since it was written: what is told and kept is the track of this moment
   const now = (): TableSound => ({ music: playing(file.get().music, env.clock()), ambient: file.get().ambient });

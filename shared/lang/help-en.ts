@@ -49,7 +49,7 @@ export const HELP_EN: Partial<Record<HelpKey, Help>> = {
     title: 'Ability scores and skills',
     what: 'The six ability scores (Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma), each with its save and skills.',
     affects: 'The modifier is the small number beside the score: (score − 10) ÷ 2, rounded down. It goes into every roll of that ability. A dot by a row means proficiency: the roll adds the proficiency bonus, doubled with expertise.',
-    where: 'Press a row to roll a d20 with that number. Point at the number to see what it is made of.',
+    where: 'Press a row to roll a d20 with that number. Point at the number with the mouse, or press it in “Edit”, to see what it is made of.',
     change: 'In “Edit” type the score, press the dot to change proficiency, press the number to set it by hand. “+ skill” adds a skill of your own.',
   },
   'sheet.combat': {

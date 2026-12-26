@@ -102,6 +102,10 @@ export interface TableServer {
   resizing<T>(run: () => Promise<T>): Promise<T>;
   /** Writes what is waiting, synchronously, and keeps serving: after an error nobody caught. */
   flushSync(): void;
+  /** After a close: some of the table was written nowhere. */
+  unsaved(): boolean;
+  /** Writes what waits; then a file, relative to the campaign, that takes no write, or null. */
+  stuck(): Promise<string | null>;
   /** Writes what is waiting, synchronously, for a process that is exiting. */
   closeSync(): void;
   /** Every roll the moment the server draws it, with its visibility (for the chronicle). Returns the removal. */

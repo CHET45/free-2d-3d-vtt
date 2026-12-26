@@ -290,9 +290,9 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   const shown = (): { long: boolean; list: Array<{ at: number; view: LineView }> } => {
     const entries = journal.entries();
     const views = cache.lines(entries, authors, ctx);
-    const long = entries.length >= SEARCH_FROM;
-    const query = long ? find : '';
-    return { long, list: entries.flatMap((e, i) => (picked(e, pick) && !isEmpty(views[i]!) && (!query || finds(query, [said(views[i]!)])) ? [{ at: e.at, view: views[i]! }] : [])) };
+    const list = entries.flatMap((e, i) => (picked(e, pick) && !isEmpty(views[i]!) ? [{ at: e.at, view: views[i]! }] : []));
+    const long = list.length >= SEARCH_FROM;
+    return { long, list: long && find ? list.filter((l) => finds(find, [said(l.view)])) : list };
   };
   const forget = async (id: string): Promise<void> => {
     const r = await table.store.wire.request('picture:forget', { id });

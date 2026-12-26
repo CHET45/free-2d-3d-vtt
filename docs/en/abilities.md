@@ -233,7 +233,8 @@ an ability can ask for what the table can do itself. All these fields are option
   (0 STR, 1 DEX, 2 CON, 3 INT, 4 WIS, 5 CHA); write `half` when a success leaves half of the damage. The card and the line
   of the aim read “8d6 · DEX save, DC 14 · half on a success”. The DC comes from the sheet of whoever uses the ability (“Spell save
   DC” or “Technique DC”) and is not in the file; when no ability score is chosen on the sheet, the line has no number. The table rolls
-  no saves. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
+  the saves only when the game master presses **Ask for saving throws** in **Damage the targets**. The same is set on the page: **Abilities** →
+  the ability → **Card** → **Saving throw of the targets**. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
   number; say it in `description`.
 
 `"choice"` is a question before the aim, how much to spend:

@@ -83,6 +83,9 @@ This is an early version, 0.x. It grew at one table and shows it:
   Privacy & Security → “Open Anyway”; or in the Terminal `sh start.sh` from the folder of the table.
 - **“The packages were not installed”.** The first start needs the internet. The lines above that one say what went wrong.
 - **“This table already runs in another window”.** Use the link shown there, or stop the table in that window with Ctrl+C.
+- **“This table is already starting in another window”.** The start file was opened twice. Wait for the first window and close
+  the second. If there is no first window, delete the file the message names.
+- **“The table did not start: the disk is full”.** Free some space and start again. Everything written before is safe.
 - **“Port 3000 is taken”.** The table took the next free port by itself; its links are in the window. A port you named with
   `--port` stays the one you named: free it or name another.
 - **The page of the game master did not open by itself.** Open the link “Game master” from the window. If you do not want it

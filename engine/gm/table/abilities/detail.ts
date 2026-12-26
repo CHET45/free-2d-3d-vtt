@@ -173,7 +173,7 @@ export function detailView(d: DetailDeps): Tpl {
       <button class="btn" type="button" ?disabled=${!dirty} @click=${d.reset}>${t('Сбросить')}</button>
       <span class="ab-sub">${dirty ? t`несохранённых правок: ${d.draft.ops().length}` : t('правок нет')}</span>
     </div>`}
-    ${cardForm({ ability: stored, blocked: waits, save: d.saveCard })}
+    ${cardForm({ ability: stored, stats: d.stats, blocked: waits, save: d.saveCard })}
     ${previewBar({ preview: d.preview, ability: a, draftFx: dirty ? a.fx : undefined, blocked, offline: d.offline, timeline })}
     <section class="ab-section">
       <h4 class="gm-block-title">${t('Шкала')}</h4>

@@ -246,3 +246,11 @@ test('the next server reads its program while the one before still holds the cam
   assert.equal(await Promise.race([left, new Promise((done) => setTimeout(done, 20_000, 'it went on alone').unref())]), 0, three.said());
   assert.equal(fs.existsSync(path.join(work, 'campaign', '.runtime', 'server.lock')), false);
 });
+
+test('a start on a full disk ends with words of its own, not with the code of the system', async () => {
+  const { failText } = await import('./run.mjs');
+  const full = failText(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }));
+  assert.match(full, /на диске нет места/);
+  assert.doesNotMatch(full, /ENOSPC/);
+  assert.equal(failText(new Error('Нет такой сцены')), 'Нет такой сцены');
+});

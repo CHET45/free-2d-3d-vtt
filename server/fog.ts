@@ -1358,7 +1358,7 @@ export function openFog(o: {
   function attach(l: CellLink): void {
     link = l;
     sentLamps = '';
-    const up = Date.now();
+    const up = performance.now();
     statusChanged = true;
     if (!l.thread && (o.thread ?? true)) o.log('Туман войны: поток клеток не держится, клетки считаются в основном потоке');
     // a link being closed by an off still answers the memory it was asked for
@@ -1372,7 +1372,7 @@ export function openFog(o: {
       dropPacks(l);
       if (link !== l) return;
       unguard();
-      if (Date.now() - up >= (o.stableMs ?? 30_000)) failures = 0;
+      if (performance.now() - up >= (o.stableMs ?? 30_000)) failures = 0;
       failures++;
       // the keys are labelled with the table they come from before that name is cleared
       file = memoryFileSync();

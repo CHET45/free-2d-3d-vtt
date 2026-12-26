@@ -10,6 +10,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { DEFAULT_SWITCHES } from '../shared/model.ts';
 import type { Ability, AssetMeta, Character, Token } from '../shared/model.ts';
 import { createReaders } from '../shared/validate.ts';
+import type { SaveOp } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import {
   abilityBlock, abilityDelete, abilityNew, abilityRemark, abilitySave, abilityStatus, campaignPatch, charClaim, charCreate, charDelete, charPatch, charRelease,
@@ -638,6 +639,21 @@ describe('ability:save', () => {
     assert.equal(fx.blocks[0].params.glow, 2);
     const again = w.rev('ability', 'strike', 'gm');
     assert.equal(code(abilitySave(w, GM, { id: 'strike', base: again, ops: [{ path: '/fx/nothing/here/x', value: 1 }] }, opEnv())), 'bad-input');
+  });
+
+  test('the saving throw of the targets: put on an ability without dice, changed, and gone without a trace', () => {
+    const w = table();
+    const save = (...ops: SaveOp[]) => ok(abilitySave(w, GM, { id: 'strike', base: w.rev('ability', 'strike', 'gm'), ops }, opEnv()));
+    save({ path: '/roll/save/stat', value: 1 });
+    assert.deepEqual(w.ability('strike')!.roll, { save: { stat: 1 } });
+    save({ path: '/roll/save/half', value: true }, { path: '/roll/save/stat', value: 2 });
+    assert.deepEqual(w.ability('strike')!.roll, { save: { stat: 2, half: true } });
+    save({ path: '/roll/damage', value: '8d6' });
+    save({ path: '/roll/save', remove: true });
+    assert.deepEqual(w.ability('strike')!.roll, { damage: '8d6' });
+    save({ path: '/roll/damage', remove: true });
+    assert.equal('roll' in w.ability('strike')!, false);
+    assert.equal(code(abilitySave(w, GM, { id: 'strike', base: w.rev('ability', 'strike', 'gm'), ops: [{ path: '/roll/save/stat', value: 9 }] }, opEnv())), 'bad-input');
   });
 
   test('arrays keep their length; remove takes an existing key of an object', () => {

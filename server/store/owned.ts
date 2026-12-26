@@ -11,7 +11,7 @@ import { deepEqual } from '../../shared/merge.ts';
 import { SCHEMA } from '../../shared/migrate.ts';
 import type { Collection, Id } from '../../shared/model.ts';
 import type { FileProblem, Notice } from '../../shared/protocol.ts';
-import { DELAYS_MS, givenUp, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
+import { DELAYS_MS, givenUp, onReturn, readCapped, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
 import type { Flight } from './atomic.ts';
 import { COPY_MAX_BYTES, localMoment, parseStored } from './collection.ts';
 import type { StoreEnv, StoreProbe } from './collection.ts';
@@ -46,6 +46,10 @@ export interface OwnedFile<T> {
   flush(): Promise<void>;
   /** For a process that is exiting: writes what is waiting, without backups. */
   flushSync(): void;
+  /** Something of the memory is neither in the file nor beside it in backups. */
+  unsaved(): boolean;
+  /** The file, relative to the campaign, when the last write failed and the change waits in memory. */
+  stuck(): string | null;
   /** What the GM is to know of the file: at most one problem. */
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
@@ -314,6 +318,8 @@ export async function openOwned<T>(
   /** The replace on its way, for flushSync to outwait and to stop. */
   let flight: Flight | null = null;
   let waiters: Array<() => void> = [];
+  /** The folder of the campaign was away: bytes found in the file are of an older copy, not somebody's edit. */
+  let older = false;
   /** The value flushSync last kept as .pending, so that a second exit path does not copy it again. */
   let pendingKept: T | null = null;
   /** The file name of that copy, until a state as new is in the file. */
@@ -395,6 +401,7 @@ export async function openOwned<T>(
   }
 
   function reportOutside(): void {
+    if (older) return env.log(`Файл ${rel} из вернувшейся папки кампании старее стола и перезаписан; копия ${spec.backups ? 'в backups' : 'рядом с ним'}`);
     // the GM can act on a changed table; the index and the relay state are the server's own bookkeeping
     if (spec.outside !== undefined || spec.collection === 'tables') {
       const n: Notice = spec.outside !== undefined
@@ -436,6 +443,8 @@ export async function openOwned<T>(
       flight = null;
       if (r.state === 'written') {
         onWritten(r.tag);
+        if (foreign) reportOutside();
+        older = false;
         if (flushedMidWrite !== null) {
           const newest = flushedMidWrite;
           flushedMidWrite = null;
@@ -449,7 +458,6 @@ export async function openOwned<T>(
             want(0);
           }
         }
-        if (foreign) reportOutside();
         return true;
       }
       if (r.state === 'busy') {
@@ -515,6 +523,15 @@ export async function openOwned<T>(
     for (const done of covered) done();
   }
 
+  onReturn(spec.file, () => {
+    // never written, and nothing to write
+    if (diskTag === null && !dirty) return;
+    older = true;
+    dirty = true;
+    parked = false;
+    want(0);
+  });
+
   const file: OwnedFile<T> = {
     get: () => value,
 
@@ -576,6 +593,9 @@ export async function openOwned<T>(
         env.log(`Сбой при записи ${rel}: ${textOf(e)}`);
       }
     },
+
+    unsaved: () => dirty && pendingKept !== value,
+    stuck: () => (dirty && parked ? rel : null),
 
     problems: () => {
       const p = sizeProblem ?? busyProblem ?? readProblem;

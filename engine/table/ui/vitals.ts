@@ -50,6 +50,9 @@ const percent = (share: number): string => `${(Math.min(1, Math.max(0, share)) *
 export const hpTitle = (v: Hp): string =>
   t`Урон, лечение, временные хиты. Сейчас: ${v.hp} / ${v.hpMax}${v.hpTemp > 0 ? t`, +${v.hpTemp} врем.` : ''}`;
 
+/** The temporary points beside the number; under a finger «−» and «+» are wide and the bare «+5» has room (table.css). */
+const temp = (n: number): Tpl => html`<span class="tm">${t`+${n} врем.`}</span><span class="tm tm-short" aria-hidden="true">+${n}</span>`;
+
 /** `form`: the panel's rows and columns; without it the shell's, and this part tells the shell the columns it wants. */
 export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): View {
   const { store } = table;
@@ -105,7 +108,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
       <i style=${`width:${percent(hpPercent(v))}`}></i>
       <button class="pm" type="button" aria-label=${t('Убавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, -by(e))}>−</button>
       <button class="mid" type="button" title=${hpTitle(v)} @click=${openHp(target)}><span class="bv">${v.hp} / ${v.hpMax}</span>${v.hpTemp > 0
-        ? html`<span class="tm">${t`+${v.hpTemp} врем.`}</span>`
+        ? temp(v.hpTemp)
         : nothing}</button>
       <button class="pm" type="button" aria-label=${t('Прибавить хиты')} @click=${(e: MouseEvent) => hpStep(table, target, by(e))}>+</button>
     </div>`;
@@ -194,7 +197,7 @@ export function mountVitals(host: HTMLElement, table: Table, form?: PanelForm): 
         ${hp
           ? html`<div class="vit-grid"><div class="vit-col"><div class="bar hp ro" role="img" aria-label=${t`Хиты ${hp.hp} из ${hp.hpMax}`}>
               <i style=${`width:${percent(hpPercent(hp))}`}></i><span class="mid"><span class="bv">${hp.hp} / ${hp.hpMax}</span>${hp.hpTemp > 0
-                ? html`<span class="tm">${t`+${hp.hpTemp} врем.`}</span>`
+                ? temp(hp.hpTemp)
                 : nothing}</span>
             </div></div></div>`
           : wounds === undefined ? nothing : html`<div class="vit-wounds">${woundsText(wounds, down)}</div>`}

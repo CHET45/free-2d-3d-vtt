@@ -53,7 +53,7 @@
 .jr .jr-reply:hover { color: var(--tx); }
 @media (pointer: coarse) {
   .jr .jr-reply { min-height: 40px; padding-right: 16px; }
-  .jr .say .sh-seg button { min-height: 40px; }
+  .jr .say :is(.sh-seg button, .f), .jr-bar :is(button, .sh-chip) { min-height: 40px; }
 }
 /* the label of a private message that came (say-pops.ts), in the region over the bottom panel; seen in the clean scene too,
    as the labels of rolls are */

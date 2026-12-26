@@ -6,6 +6,11 @@ import { keyInText, useKey } from './player-key.ts';
 
 export { el };
 
+/** How long a toast stays (session.css `net-toast`), s. */
+const TOAST_S = 6;
+/** So long a text is read, s: some fifteen letters a second. */
+export const readingS = (text: string): number => Math.min(20, Math.max(TOAST_S, Math.round(text.length / 15)));
+
 /**
  * Short announcement that fades on its own; the pages put it over the bottom panel. `about`: what it tells of; the last
  * one about the same goes at once, for it is no longer so; without a text it only goes.
@@ -20,6 +25,8 @@ export function createToasts(hud: Element): (text: string, about?: string) => vo
     if (text === '') return;
     const t = el('div', 'panel net-toast', text);
     if (about !== undefined) t.dataset.about = about;
+    const s = readingS(text);
+    if (s > TOAST_S) t.style.animationDuration = `${s}s`;
     box.appendChild(t);
     t.addEventListener('animationend', () => t.remove());
     while (box.children.length > 3) box.children[0].remove();
