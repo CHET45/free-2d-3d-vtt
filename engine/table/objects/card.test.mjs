@@ -37,6 +37,7 @@ const { snapshot, tableBench, card: charCard, sheet, token } = await import('../
 const { createBuilder } = await import('../../scene.ts');
 const { createScenePieces } = await import('../../scene-pieces.ts');
 const { attachObjects } = await import('./attach.ts');
+const { mountObjectCard } = await import('./card.ts');
 const { doorOf } = await import('./control.ts');
 
 beforeEach(() => dom.reset());
@@ -412,6 +413,33 @@ test('«Закрыть» closes the card and drops the selection; a player card 
   dom.flush();
   assert.equal(b.layer.selected(), null);
   assert.equal(b.card(), null);
+});
+
+test('while a figurine or a place is chosen for the thing, the card is its head with «Отмена», which gives the choice up', () => {
+  const b = setup();
+  let mode = null;
+  const told = [];
+  const turn = (id) => {
+    mode = id;
+    for (const fn of told) fn(id);
+    dom.flush();
+  };
+  Object.assign(b.app.ctx.input, { mode: () => mode, onMode: (fn) => (told.push(fn), () => {}), leave: (id) => id === mode && turn(null) });
+  mountObjectCard(b.table, b.layer);
+  const card = () => b.hud.querySelectorAll('.obj-card').at(-1);
+  b.show([shape('a')]);
+  b.pick('a');
+  const whole = buttons(card()).length;
+  for (const id of ['player-object-hand', 'object-hand']) {
+    turn(id);
+    assert.deepEqual(buttons(card()).map((el) => text(el)), ['Отмена'], id);
+    assert.equal(card().querySelector('.obj-card-note'), null);
+    click(buttons(card())[0]);
+    assert.equal(mode, null);
+    assert.equal(buttons(card()).length, whole);
+  }
+  turn('ruler');
+  assert.equal(buttons(card()).length, whole, 'another tool leaves the card as it is');
 });
 
 test('Escape closes the card', () => {

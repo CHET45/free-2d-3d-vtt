@@ -13,6 +13,7 @@ import { cardOf } from '../state/objects.ts';
 import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
 import type { Tpl } from '../ui/view.ts';
+import { HAND_MODE, PLAYER_HAND_MODE } from './hand.ts';
 import { noteView } from './note-view.ts';
 import { playerTraitCards, traitBlocks } from './traits/index.ts';
 import type { TraitCard } from './traits/index.ts';
@@ -96,6 +97,14 @@ export function mountObjectCard<C extends TableHost>(
     refresh();
   };
 
+  /** The page waits for a figurine or a place for a thing: the card may lie over the very one to press, so only its head is left. */
+  const aim = (): string | null => {
+    const mode = ctx.input.mode();
+    return mode === HAND_MODE || mode === PLAYER_HAND_MODE ? mode : null;
+  };
+  /** As Escape, which a phone does not have. */
+  const stopButton = (mode: string) => html`<button class="btn obj-card-stop" type="button" @click=${() => ctx.input.leave(mode)}>${t('Отмена')}</button>`;
+
   const kindOf = (s: Subject) => (s.card.kind === 'zone' ? t('Зона') : t('Объект'));
 
   /** What both cards show under the head: state lines, the text, the blocks of the behaviours and the GM's block. */
@@ -126,6 +135,12 @@ export function mountObjectCard<C extends TableHost>(
       long = false;
     }
     const kind = kindOf(s);
+    const aiming = aim();
+    if (aiming !== null) {
+      return html`<section class="panel obj-card obj-card-aim" aria-label=${`${kind}: ${s.card.title}`}>
+        <div class="obj-card-head"><b class="obj-card-name">${s.card.title}</b>${stopButton(aiming)}</div>
+      </section>`;
+    }
     const clip = isPhone() && !unfolded;
     return html`<section class="panel obj-card" aria-label=${`${kind}: ${s.card.title}`}>
       <div class="obj-card-head">
@@ -142,9 +157,11 @@ export function mountObjectCard<C extends TableHost>(
     const s = subjectFor(wideId());
     if (s === null) return html`<p class="obj-wide-empty">${t('Выберите объект на сцене.')}</p>`;
     const isPinned = pinned === s.id;
+    const aiming = aim();
     return html`<section class="obj-wide" aria-label=${`${kindOf(s)}: ${s.card.title}`}>
       <div class="obj-card-head">
         <b class="obj-card-name">${s.card.title}</b>
+        ${aiming === null ? nothing : stopButton(aiming)}
         <button class=${classMap({ btn: true, 'obj-wide-pin': true, on: isPinned })} type="button" aria-pressed=${isPinned ? 'true' : 'false'}
           title=${isPinned ? t('Окно снова следует за выбором') : t('Держать окно на этом объекте')} @click=${() => {
             pinned = isPinned ? null : s.id;
@@ -192,7 +209,7 @@ export function mountObjectCard<C extends TableHost>(
   // a new width can push the line past four lines, or bring it back
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null;
   // a player's buttons follow his rights: the GM's switch (env), a figurine of his own shown (tokens), his characters (roster)
-  const offs = [layer.onSelect(refresh), store.on(['objects', 'selection', 'phase', 'env', 'tokens', 'roster'], refresh)];
+  const offs = [layer.onSelect(refresh), store.on(['objects', 'selection', 'phase', 'env', 'tokens', 'roster'], refresh), ctx.input.onMode(refresh)];
   const offPhone = onPhone(refresh);
   paint();
 

@@ -13,6 +13,7 @@ import type { ObjectOp } from '../../../shared/protocol.ts';
 import { formatDistance } from '../../../shared/units.ts';
 import type { InputMode, Pointer } from '../../input-core.ts';
 import { pageFrames } from '../../table/objects/carrying.ts';
+import { HAND_MODE } from '../../table/objects/hand.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
 import { tokenLayer } from '../../table/tokens/attach.ts';
 import { errorText } from '../../table/ui/errors.ts';
@@ -21,8 +22,6 @@ import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export type HandHow = 'give' | 'place' | 'throw';
-/** The input mode of the aim. */
-export const HAND_MODE = 'object-hand';
 /** Points along a drawn arc. */
 const SEGMENTS = 32;
 const RING_LIFT = 0.02;

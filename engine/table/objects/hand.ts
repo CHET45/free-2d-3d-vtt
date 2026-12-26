@@ -13,6 +13,8 @@ import { APART, feetOf, feetSpots, freeSpot } from '../../../shared/objects/feet
 import { t } from '../../../shared/i18n.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
+/** The same of the GM's page (gm/objects/hand.ts). */
+export const HAND_MODE = 'object-hand';
 
 /** What lies under a screen point: the figurine there (not asked for a move), else the floor under it. */
 export interface HandPicker {
@@ -43,9 +45,9 @@ const aims = new WeakMap<object, string>();
 
 /** What the aim asks for, and how it is given up. */
 function askText(how: 'place' | 'throw' | 'move', touch: boolean): string {
-  if (how === 'throw') return touch ? t('Коснитесь фигурки или места, куда бросить. Передумали — ещё раз «Бросить»') : t('Укажите фигурку или место, куда бросить. Esc — отмена');
-  if (how === 'place') return touch ? t('Коснитесь места или фигурки, которой отдать. Передумали — ещё раз «Переставить»') : t('Укажите место или фигурку, которой отдать. Esc — отмена');
-  return touch ? t('Коснитесь места на сцене. Передумали — ещё раз «Переставить»') : t('Укажите место на сцене. Esc — отмена');
+  if (how === 'throw') return touch ? t('Коснитесь фигурки или места, куда бросить. Передумали — «Отмена»') : t('Укажите фигурку или место, куда бросить. Esc — отмена');
+  if (how === 'place') return touch ? t('Коснитесь места или фигурки, которой отдать. Передумали — «Отмена»') : t('Укажите место или фигурку, которой отдать. Esc — отмена');
+  return touch ? t('Коснитесь места на сцене. Передумали — «Отмена»') : t('Укажите место на сцене. Esc — отмена');
 }
 
 /** The page's picker for the player's hand; until it is set the buttons that aim do nothing but say so. */

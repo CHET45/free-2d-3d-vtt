@@ -21,6 +21,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   move emptied them. The recording itself always had every line.
 - The window of the table speaks Russian for a Russian campaign begun with 0.1.0 or later also on an English computer; before,
   the window was in English and the pages in Russian.
+- While you choose whom to give a thing to, or where to put it or throw it, its card folds to one line with “Cancel”. Before, the card could lie
+  over the very figure to click.
 - **A scene that does not open** no longer keeps the game master on it: the card of the error lists the other scenes.
 - **The fog on a flat map no longer goes with the picture.** When the browser started its video process anew (a phone woke up, the
   memory ran short), the map came back without its fog and its figures until something was drawn anew, and a player saw what the

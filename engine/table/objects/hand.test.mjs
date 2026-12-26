@@ -98,7 +98,7 @@ test('without the right to carry a figurine is not asked for: the thing goes on 
   assert.notDeepEqual(sent.at(-1).at, [2.9, 0, 4], 'not onto what lies there');
 });
 
-test('a finger is told to tap and to press the same button again; that takes the aim back', (t) => {
+test('a finger is told to tap and of «Отмена»; the same button once more takes the aim back too', (t) => {
   dom.reset();
   const real = globalThis.matchMedia;
   t.after(() => { globalThis.matchMedia = real; });
@@ -107,7 +107,7 @@ test('a finger is told to tap and to press the same button again; that takes the
   const table = { ctx: { input }, store: {}, toast: (s) => toasts.push(s) };
   setHandPicker(table, picker);
   startPlayerHand(table, 'torch', 'place');
-  assert.match(toasts[0], /^Коснитесь места или фигурки, .*ещё раз «Переставить»$/);
+  assert.match(toasts[0], /^Коснитесь места или фигурки, .*«Отмена»$/);
   assert.notEqual(input.mode(), null);
   startPlayerHand(table, 'torch', 'place');
   assert.equal(input.mode(), null);
