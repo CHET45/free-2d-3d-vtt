@@ -2,7 +2,7 @@
   "v": 1,
   "id": "divine-smite",
   "name": "Божественная кара",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "†", "color": "#ffd84a", "frame": "attack", "svg": "<circle cx='32' cy='21' r='10' fill='currentColor' fill-opacity='.25' stroke='currentColor' stroke-width='3'/><path d='M32 6v4M17 21h-4M51 21h-4M21 10l-3-3M43 10l3-3M23 50l-4 3M41 50l4 3' stroke='currentColor' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><rect x='30' y='12' width='4' height='9' fill='#8a6a3a' stroke='#0b0b10' stroke-width='1.5'/><path d='M29 26h6v18l-3 8l-3-8z' fill='#e9eef5' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><rect x='22' y='21' width='20' height='5' rx='2' fill='#e9eef5' stroke='#0b0b10' stroke-width='2'/><path d='M32 29v13' stroke='#ffffff' stroke-width='1.6' stroke-linecap='round'/>" },
   "description": "Паладин тратит ячейку заклинания, и попавший рукопашный удар оружием обрушивает на цель дополнительный урон излучением. Дальность — как у оружия.",

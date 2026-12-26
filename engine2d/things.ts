@@ -8,6 +8,7 @@
 
 import { mountObjectCard } from '../engine/table/objects/card.ts';
 import { setHandPicker } from '../engine/table/objects/hand.ts';
+import { mountHeld } from '../engine/table/objects/held.ts';
 import { playerTraitCards } from '../engine/table/objects/traits/index.ts';
 import { attachPackCards } from '../engine/table/objects/traits/jjk/cards.ts';
 import type { Table } from '../engine/table/table.ts';
@@ -533,6 +534,8 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
     open: (_from, [x, , z]) => x >= 0 && z >= 0 && x <= ctx.size.w && z <= ctx.size.h,
   });
   offs.push(() => setHandPicker(table, null));
+  // the discs come first under a tap: what a figurine holds is reached from its menu
+  offs.push(mountHeld(table, select));
 
   const self: Things2d = {
     selected: () => selected,

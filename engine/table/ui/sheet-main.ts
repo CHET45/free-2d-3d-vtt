@@ -222,7 +222,14 @@ function toAbilities(ctx: SectionCtx): Tpl {
     const tab = (e.currentTarget as HTMLElement).closest('[data-tab]');
     if (ui.folded('tech')) ui.fold('tech');
     // after the draw a section unfolded now takes
-    requestAnimationFrame(() => tab?.querySelector('[data-fold="tech"]')?.scrollIntoView({ block: 'start' }));
+    requestAnimationFrame(() => {
+      const to = tab?.querySelector<HTMLElement>('[data-fold="tech"]');
+      const top = tab?.closest('.sheet')?.querySelector<HTMLElement>('.sheet-head');
+      if (!to) return;
+      // the head of the sheet stays over what scrolls, but on a phone held sideways
+      to.style.scrollMarginTop = top && getComputedStyle(top).position === 'sticky' ? `${top.offsetHeight + 8}px` : '';
+      to.scrollIntoView({ block: 'start' });
+    });
   };
   return html`<button class="sh-btn sheet-jump" type="button" @click=${go}>${magicWords(table.store).list} ↓</button>`;
 }
@@ -363,7 +370,7 @@ function features(ctx: SectionCtx): Tpl {
   return html`${head}
     ${c.features.length === 0 && !edit ? html`<p class="empty">${t('Особенностей нет.')}</p>` : nothing}
     ${repeat(c.features, (f) => f.id, (f) => itemRow(ctx, `feat:${f.id}`,
-      html`<b>${f.name}</b><span class="sh-chip">${sourceWord(f.source)}</span><span class="sh-chip">${whenWord(f.when)}</span>`,
+      html`<b>${f.name}</b>${f.source === 'other' && !edit ? nothing : html`<span class="sh-chip">${sourceWord(f.source)}</span>`}<span class="sh-chip">${whenWord(f.when)}</span>`,
       () => (edit ? editor(f) : view(f)), edit ? { order: { list: 'features', id: f.id, handle: listHandle(ctx, 'features', f.id, f.name) } } : {}))}
     ${edit ? html`<div class="ed-row"><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.features.length, LIMITS.features)} @click=${add}>${t('+ особенность')}</button>
       <span class="mut sm">${ofLimit(c.features.length, LIMITS.features)}</span></div>` : nothing}`;
@@ -374,6 +381,8 @@ function features(ctx: SectionCtx): Tpl {
 function wealth(ctx: SectionCtx): Tpl {
   const { table, ui, edit } = ctx;
   const c = v2(ctx.char);
+  // an opponent has none to speak of till the GM gives it one
+  if (c.wealth === null && c.kind === 'npc' && !edit) return nothing;
   const head = foldHead(ui, 'wealth', t('Достаток'), infoTip('sheet.wealth'));
   if (ui.folded('wealth')) return head;
   const w = c.wealth;

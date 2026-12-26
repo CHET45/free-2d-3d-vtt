@@ -2,7 +2,7 @@
   "v": 1,
   "id": "hunters-mark",
   "name": "Метка охотника",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "M", "color": "#ff4a3d", "frame": "technique", "svg": "<circle cx='32' cy='34' r='15' fill='none' stroke='currentColor' stroke-width='4'/><path d='M32 13v10M32 45v10M11 34h10M43 34h10' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M25 8h14l-7 9z' fill='currentColor' stroke='#ffffff' stroke-width='2' stroke-linejoin='round'/><circle cx='32' cy='34' r='4' fill='#ffffff'/>" },
   "description": "Заклинатель отмечает видимое существо как свою добычу: его оружие бьёт эту цель больнее, а выследить её легче. Метка держится до часа, пока заклинатель не потеряет концентрацию.",

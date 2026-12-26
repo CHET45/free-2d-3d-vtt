@@ -2,7 +2,7 @@
   "v": 1,
   "id": "cursed-wave",
   "name": "Тёмная волна",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "波", "color": "#7a4dff" },
   "description": "Конус 30 футов: волна тьмы сбивает всех перед заклинателем.",

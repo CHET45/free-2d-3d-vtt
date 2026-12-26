@@ -87,6 +87,26 @@ test('the next turn walks the list and its end is the next round; «Назад»
   assert.deepEqual(passTurn(top), { ...top, queue: { ...top.queue, at: 'a' } }, 'at the top of the counter turns still go round');
 });
 
+test('the fallen are stepped over both ways and at both ends of a round; with nobody else left the list is walked whole', () => {
+  const list = ['a', 'b', 'c', 'd'].map((token) => ({ token, init: null }));
+  const at = (t: TurnState | null) => `${t?.round}${t?.queue?.at}`;
+  const walk = (dead: string, from: TurnState, turns: number) => {
+    let t: TurnState = from;
+    const seen: string[] = [];
+    for (let i = 0; i < turns; i++) seen.push(at((t = passTurn(t, (id) => dead.includes(id)))));
+    const back: string[] = [];
+    for (let s: TurnState | null = t; (s = backRound(s, (id) => dead.includes(id))) !== null;) back.push(at(s));
+    return [seen.join(' '), back.join(' ')];
+  };
+  const start: TurnState = { round: 1, queue: { at: null, list } };
+  assert.deepEqual(walk('b', start, 4), ['1a 1c 1d 2a', '1d 1c 1a 1null']);
+  assert.deepEqual(walk('ad', start, 4), ['1b 1c 2b 2c', '2b 1c 1b 1null']);
+  assert.deepEqual(walk('abcd', start, 5), ['1a 1b 1c 1d 2a', '1d 1c 1b 1a 1null']);
+  assert.equal(at(nextRound({ round: 1, queue: { at: 'c', list } }, (id) => id === 'a')), '2b', '«Следующий раунд» too');
+  assert.equal(at(passTurn({ round: 1, queue: { at: 'b', list } }, (id) => id === 'b')), '1c', 'one who fell on its own turn passes it on');
+  assert.equal(at(turnAt(start, 'b')), '1b', 'given by hand it is given');
+});
+
 test('one who leaves gives the turn to the next; after the last one nobody goes, and the next turn is the first of a new round', () => {
   const list = ['a', 'b', 'c'].map((token) => ({ token, init: null }));
   const at = (token: string) => leaveQueue({ round: 1, queue: { at: token, list } }, token)?.queue?.at;

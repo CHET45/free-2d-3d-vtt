@@ -2,7 +2,7 @@
   "v": 1,
   "id": "action-surge",
   "name": "Всплеск действий",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "⇑", "color": "#ffae1a", "frame": "state", "svg": "<path d='M10 24h10M8 32h12M10 40h10' stroke='currentColor' stroke-opacity='.75' stroke-width='3' stroke-linecap='round'/><path d='M24 18l12 14l-12 14' fill='none' stroke='#0b0b10' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/><path d='M24 18l12 14l-12 14' fill='none' stroke='currentColor' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/><path d='M35 18l12 14l-12 14' fill='none' stroke='#0b0b10' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M35 18l12 14l-12 14' fill='none' stroke='#ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/>" },
   "description": "Воин выходит за свой предел: в этот ход он совершает ещё одно действие сверх обычного.",

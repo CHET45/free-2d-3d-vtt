@@ -9,7 +9,7 @@ import type { TableHost } from '../host.ts';
 import type { Table } from '../table.ts';
 import { isTouch } from '../../shell/phone.ts';
 import { refusalText } from '../ui/errors.ts';
-import { feetOf, feetSpots, freeSpot } from '../../../shared/objects/feet.ts';
+import { APART, feetOf, feetSpots, freeSpot } from '../../../shared/objects/feet.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export const PLAYER_HAND_MODE = 'player-object-hand';
@@ -33,7 +33,7 @@ function atFeet(table: Table<TableHost>, picker: HandPicker, id: Id, token: Id, 
   if (t === undefined) return null;
   const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
   const spots = feetSpots(at, press, feetOf(table.store.charOf(token)?.look.scale));
-  const lying = table.store.objects().flatMap((o) => (o.view !== 'absent' && o.id !== id && o.carrier === undefined && o.wreck === null && o.body.kind !== 'zone' ? [o.p] : []));
+  const lying = table.store.objects().flatMap((o) => (o.view !== 'absent' && o.id !== id && o.carrier === undefined && o.wreck === null && o.body.kind !== 'zone' ? [{ p: o.p, r: APART.thing }] : []));
   return freeSpot(spots, lying, (p) => picker.open?.(at, p) ?? true) ?? at;
 }
 

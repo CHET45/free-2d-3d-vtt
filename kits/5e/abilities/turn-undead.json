@@ -2,7 +2,7 @@
   "v": 1,
   "id": "turn-undead",
   "name": "Изгнание нежити",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "✚", "color": "#fff1b8", "frame": "technique", "svg": "<path d='M12 46q20-12 40 0M18 52q14-8 28 0' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'/><path d='M32 7v6M32 31v6M19 22h-6M51 22h-6M23 13l-4-4M41 13l4-4M23 31l-4 4M41 31l4 4' stroke='currentColor' stroke-width='3' stroke-linecap='round'/><circle cx='32' cy='22' r='8' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><path d='M32 17v10M28 21h8' stroke='#0b0b10' stroke-width='2.5' stroke-linecap='round'/><path d='M32 37v6' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/>" },
   "description": "Жрец поднимает священный символ и читает молитву: нежить в 30 футах, что видит или слышит его, должна выдержать испытание, иначе на минуту бежит прочь.",

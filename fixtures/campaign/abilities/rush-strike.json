@@ -2,7 +2,7 @@
   "v": 1,
   "id": "rush-strike",
   "name": "Рывок с ударом",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "突", "color": "#ffe08a" },
   "description": "Срывается с места к цели в пределах 30 футов и рубит её на ходу. Остаётся рядом с целью.",

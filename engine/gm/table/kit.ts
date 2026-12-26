@@ -16,7 +16,7 @@ import { groupTitle, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { t } from '../../../shared/i18n.ts';
 import { textTag } from '../../../shared/ids.ts';
-import { OPPONENTS, crValue } from './bestiary.ts';
+import { OPPONENTS, crValue, profOf } from './bestiary.ts';
 import type { Hit, Opponent } from './bestiary.ts';
 
 export { OPPONENTS } from './bestiary.ts';
@@ -32,13 +32,17 @@ export function findOpponents(list: readonly Opponent[], query: string): Opponen
   return q ? list.filter((o) => o.name.toLocaleLowerCase().includes(q) || o.cr === q) : [...list];
 }
 
-/** What of the sheet a creation does not take: the attacks, the features and the Defense where it is not 10 + Dexterity. */
+/** What of the sheet a creation does not take: attacks, features, proficiencies, and the Defense where it is not 10 + Dexterity. */
 export function sheetOps(o: Opponent): SheetOp[] {
-  // a fresh sheet is of level 1: proficiency 2; the rest of the stat block's bonus is the attack's own addition
+  // a fresh sheet is of level 1: proficiency 2. The rest of the stat block's bonus is the attack's own addition
+  const prof = profOf(o);
   const attack = ([name, stat, toHit, damage, range, note = '']: Hit): Omit<Attack, 'id'> =>
-    ({ name, stat, prof: true, hit: toHit - 2 - Math.floor((o.stats[stat] - 10) / 2), damage, range, note, bonuses: [] });
+    ({ name, stat, prof: true, hit: toHit - prof - Math.floor((o.stats[stat] - 10) / 2), damage, range, note, bonuses: [] });
   const bare = 10 + Math.floor((o.stats[1] - 10) / 2);
   return [
+    ...(prof === 2 ? [] : [{ op: 'override', key: 'prof', value: prof } as const]),
+    ...Object.entries(o.skills ?? {}).map(([id, p]): SheetOp => ({ op: 'skill', id, prof: p })),
+    ...(o.saves ? [{ op: 'set', set: { saves: o.stats.map((_, i) => (o.saves?.includes(i) ? 1 : 0)) } } as const] : []),
     ...o.hits.map((h): SheetOp => ({ op: 'add', list: 'attacks', item: attack(h) })),
     ...o.features.map(([name, when, text]): SheetOp => ({ op: 'add', list: 'features', item: { name, when, text, source: 'other', counter: null, bonuses: [] } })),
     ...(o.defense === bare ? [] : [{ op: 'override', key: 'defense', value: o.defense } as const]),

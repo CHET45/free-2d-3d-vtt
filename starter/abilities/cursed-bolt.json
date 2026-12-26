@@ -2,7 +2,7 @@
   "v": 1,
   "id": "cursed-bolt",
   "name": "Тёмный заряд",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "弾", "color": "#5a6cff" },
   "description": "Сгусток тьмы летит в одну цель и разрывается при попадании.",

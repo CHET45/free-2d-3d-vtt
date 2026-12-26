@@ -386,6 +386,31 @@ test('the last of the list is followed by the first; without a figurine of his n
   assert.deepEqual(turnCall(undefined, () => true), { now: null, next: null });
 });
 
+test('a fallen one lies in the strip and in the list; a player who goes after it is promised nothing, for the turn may stop there', () => {
+  const list = [{ token: 'm1' }, { token: 'x1' }, { token: 't1' }];
+  const strip = (npc, extra) => {
+    const b = tableBench();
+    attachRound(b.table);
+    b.connect(snapshot({
+      chars: [card('mirra', 'Мирра', { hp: { hp: 0, hpMax: 20, hpTemp: 0 } }), sheet('yuli', 'Юлий'), card('mahito', 'Махито', { kind: 'npc', owner: null, hp: null, ...npc })],
+      tokens: [token('m1', 'mirra'), token('t1', 'yuli'), token('x1', 'mahito', extra)],
+    }));
+    b.socket.fire('delta', { turn: { round: 1, queue: { at: 'm1', list } } });
+    dom.flush();
+    return [faces(b).map((f) => f.classList.contains('down')), names(b), text(b.hud.querySelector('.turn-word') ?? { textContent: '' })];
+  };
+  assert.deepEqual(strip({}, { wounds: 'low', down: true }), [[true, true, false], ['Мирра: 0 хитов', 'Махито: 0 хитов', 'Юлий'], '']);
+  assert.deepEqual(strip({}, {}), [[true, false, false], ['Мирра: 0 хитов', 'Махито', 'Юлий'], ''], 'he is not told, and nothing says it');
+
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('yuli', 'Юлий'), gm('gob', 'Гоблин', { kind: 'npc', owner: null, vitals: { hp: 0, hpMax: 7, hpTemp: 5, counters: [] } })], tokens: [token('t1', 'yuli'), token('g1', 'gob')] }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: 't1', list: [{ token: 't1' }, { token: 'g1' }] } } });
+  dom.flush();
+  click(byText(b.hud, '.turn-edit', 'Список'));
+  assert.deepEqual(document.querySelectorAll('.gm-queue-row').map((x) => x.classList.contains('down')), [false, true]);
+});
+
 test('«Закончить бой» asks first, by rounds alone too, and takes off only what is ticked', async () => {
   const b = tableBench({ role: 'gm', name: '' });
   attachRound(b.table, { extra: turnActions(b.table) });

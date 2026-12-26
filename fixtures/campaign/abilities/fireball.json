@@ -2,7 +2,7 @@
   "v": 1,
   "id": "fireball",
   "name": "Огненный шар",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "炎", "color": "#ff7a1a", "frame": "technique", "svg": "<path d='M40 42C29 46 16 38 11 13C19 23 25 22 27 17C29 26 35 24 34 15C42 22 49 31 40 42z' fill='#ffb347' stroke='#0b0b10' stroke-width='1.5' stroke-linejoin='round'/><circle cx='38' cy='38' r='11' fill='currentColor' stroke='#0b0b10' stroke-width='1.5'/><circle cx='38' cy='38' r='6.5' fill='#ffd36a'/><circle cx='38' cy='38' r='3' fill='#ffffff'/>" },
   "description": "Сгусток пламени летит в точку и взрывается, накрывая всех в радиусе 20 футов.",

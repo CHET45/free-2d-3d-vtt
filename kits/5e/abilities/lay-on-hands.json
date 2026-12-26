@@ -2,7 +2,7 @@
   "v": 1,
   "id": "lay-on-hands",
   "name": "Наложение рук",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "+", "color": "#ffc98a", "frame": "support", "svg": "<circle cx='32' cy='31' r='19' fill='currentColor' fill-opacity='.25' stroke='currentColor' stroke-width='3'/><g fill='#0b0b10' stroke='#0b0b10' stroke-width='4' stroke-linejoin='round'><rect x='23' y='28' width='19' height='18' rx='6'/><rect x='23' y='16' width='4.5' height='17' rx='2.2'/><rect x='28.2' y='13' width='4.5' height='19' rx='2.2'/><rect x='33.4' y='14' width='4.5' height='18' rx='2.2'/><rect x='38.4' y='18' width='4' height='14' rx='2'/><rect x='17' y='29' width='4.5' height='13' rx='2.2' transform='rotate(-40 19 36)'/></g><g fill='#fff3e0'><rect x='23' y='28' width='19' height='18' rx='6'/><rect x='23' y='16' width='4.5' height='17' rx='2.2'/><rect x='28.2' y='13' width='4.5' height='19' rx='2.2'/><rect x='33.4' y='14' width='4.5' height='18' rx='2.2'/><rect x='38.4' y='18' width='4' height='14' rx='2'/><rect x='17' y='29' width='4.5' height='13' rx='2.2' transform='rotate(-40 19 36)'/></g><path d='M48 8Q48.7 11.3 52 12Q48.7 12.7 48 16Q47.3 12.7 44 12Q47.3 11.3 48 8z' fill='#ffffff'/>" },
   "description": "Паладин касается существа и отдаёт ему часть своего запаса исцеления; тем же запасом он может снять болезнь или яд. На нежить и конструкты не действует.",

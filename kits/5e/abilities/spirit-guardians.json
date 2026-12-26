@@ -2,7 +2,7 @@
   "v": 1,
   "id": "spirit-guardians",
   "name": "Духовные стражи",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "◎", "color": "#f5e6a8", "frame": "domain", "svg": "<circle cx='32' cy='32' r='17' fill='none' stroke='currentColor' stroke-width='3' stroke-dasharray='5 5'/><circle cx='32' cy='32' r='5' fill='#ffffff' stroke='#0b0b10' stroke-width='2'/><path d='M32 15c-6-6-13-3-11 2c4-1 7 0 11-2z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M47 40c7 3 6 11 1 11c0-4-2-7-1-11z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M17 40c-7 3-6 11-1 11c0-4 2-7 1-11z' fill='#ffffff' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><circle cx='32' cy='15' r='3' fill='currentColor'/><circle cx='47' cy='40' r='3' fill='currentColor'/><circle cx='17' cy='40' r='3' fill='currentColor'/>" },
   "description": "Заклинатель призывает духов-защитников, и они кружат вокруг него на 15 футов, пока он держит концентрацию: враги в этом круге замедляются и получают урон излучением или некротической силой; союзников духи не трогают. Урон 3d8 (при успехе спасброска половину) получает враг, который впервые за ход входит в круг или начинает в нём свой ход, а не сразу при применении. Ячейка выше 3-го круга: +1d8 урона за каждый круг.",

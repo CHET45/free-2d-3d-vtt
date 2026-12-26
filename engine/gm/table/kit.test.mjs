@@ -7,13 +7,14 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const { OPPONENTS, byChallenge, findOpponents, opponentRequest, sensesNote, sheetOps } = await import('./kit.ts');
-const { crValue } = await import('./bestiary.ts');
+const { crValue, profOf } = await import('./bestiary.ts');
 const { LIMITS } = await import('../../../shared/limits.ts');
 const { charCreate, charPatch } = await import('../../../server/ops.ts');
 const { creatingCampaign, testHooks } = await import('../../../server/testkit.ts');
 const { memoryWorld } = await import('../../../server/world.ts');
 const { parseFormula } = await import('../../../shared/dice.ts');
 const { DEFAULT_SWITCHES } = await import('../../../shared/model.ts');
+const { SKILLS } = await import('../../../shared/sheet.ts');
 const { sheetCalc } = await import('../../../shared/sheet-calc.ts');
 const { parseCharacterFile } = await import('../../../shared/validate.ts');
 
@@ -76,15 +77,41 @@ test('every opponent becomes a template the server takes whole: hit points, Defe
     assert.deepEqual([c.speed, c.nightSight ?? 0, c.gmNotes], [o.speed, o.dark, sensesNote(o)], o.id);
     const calc = sheetCalc(c, () => true);
     assert.equal(calc.defense.value, o.defense, o.id);
+    assert.equal(calc.prof.value, profOf(o), o.id);
+    assert.equal(calc.passive.value, o.passive, `${o.id}: the skill and the passive number of the stat block agree`);
     // the attack bonus of the stat block, whatever part of it the proficiency of a fresh sheet makes
     assert.deepEqual(c.attacks.map((a) => calc.hits[a.id].value), o.hits.map((h) => h[2]), o.id);
     assert.deepEqual(c.attacks.map((a) => a.name), o.hits.map((h) => h[0]));
     for (const a of c.attacks) assert.ok(parseFormula(a.damage).ok, a.damage);
     assert.equal(c.features.length, o.features.length);
-    assert.equal(sheetOps(o).length, c.attacks.length + c.features.length + Object.keys(c.overrides).length);
+    assert.equal(sheetOps(o).length, c.attacks.length + c.features.length + Object.keys(c.overrides).length + Object.keys(c.skills).length + (o.saves ? 1 : 0));
     const file = parseCharacterFile(JSON.parse(JSON.stringify(c)), c.id, testHooks());
     assert.ok(file.ok, JSON.stringify(file.issues));
     assert.deepEqual(d.added[i], { char: c.id, at: [[0, 0, 0], [1, 0, 0]], hidden: true });
+  }
+});
+
+/** The skills and the saving throws of the stat blocks of the SRD 5.1, as printed; who is absent has none. */
+const PRINTED = {
+  guard: { perception: 2 }, cultist: { deception: 2, religion: 2 }, goblin: { stealth: 6 }, wolf: { perception: 3, stealth: 4 }, frog: { perception: 2, stealth: 3 },
+  zombie: { saves: { 4: 0 } }, scout: { nature: 4, perception: 5, stealth: 6, survival: 5 }, orc: { intimidation: 2 }, lizardfolk: { perception: 3, stealth: 4, survival: 5 },
+  shadow: { stealth: 4 }, crocodile: { stealth: 2 }, spider: { stealth: 7 }, bugbear: { stealth: 6, survival: 2 }, direwolf: { perception: 3, stealth: 4 }, bear: { perception: 3 },
+  imp: { deception: 4, insight: 3, persuasion: 4, stealth: 5 }, captain: { athletics: 4, deception: 4, saves: { 0: 4, 1: 5, 4: 2 } }, fanatic: { deception: 4, persuasion: 4, religion: 2 },
+  mimic: { stealth: 5 }, veteran: { athletics: 5, perception: 2 }, wight: { perception: 3, stealth: 4 }, owlbear: { perception: 3 }, minotaur: { perception: 7 }, hellhound: { perception: 5 },
+  wyrmling: { perception: 4, stealth: 2, saves: { 1: 2, 2: 5, 4: 2, 5: 4 } }, troll: { perception: 2 }, hillgiant: { perception: 2 },
+};
+
+test('the skills and the saving throws of every opponent are those of its stat block, the rest its abilities\' own', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  const d = desk();
+  for (const o of OPPONENTS) await opponentRequest(d.table, o, 1, () => true).commit([[0, 0, 0]]);
+  for (const [i, c] of [...d.w.chars()].entries()) {
+    const o = OPPONENTS[i];
+    const { saves = {}, ...skills } = PRINTED[o.id] ?? {};
+    const mod = (s) => Math.floor((o.stats[s] - 10) / 2);
+    const calc = sheetCalc(c, () => true);
+    assert.deepEqual(Object.fromEntries(SKILLS.map((s) => [s.id, calc.skills[s.id].value])), Object.fromEntries(SKILLS.map((s) => [s.id, skills[s.id] ?? mod(s.stat)])), o.id);
+    assert.deepEqual(calc.saves.map((s) => s.value), o.stats.map((_, s) => saves[s] ?? mod(s)), o.id);
   }
 });
 

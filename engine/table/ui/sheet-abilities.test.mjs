@@ -137,12 +137,12 @@ test('on a phone the list says where abilities are cast from: there are neither 
 });
 
 test('at a table with cursed energy the section is «Техники»', () => {
-  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  localStorage.setItem('dnd3d-char:аня', 'rin');
   const b = tableBench();
-  const s = snapshot({ chars: [sheet('yuli', 'Юлий', { abilities: ['blue'] })], abilities: [BLUE] });
+  const s = snapshot({ chars: [sheet('rin', 'Рин', { abilities: ['blue'] })], abilities: [BLUE] });
   s.table.campaign.energy = true;
   b.connect(s);
-  b.table.openSheet({ char: 'yuli', token: null });
+  b.table.openSheet({ char: 'rin', token: null });
   dom.flush();
   assert.ok(main(b).querySelectorAll('h4').some((h) => text(h) === 'Техники'));
   assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');
@@ -150,7 +150,9 @@ test('at a table with cursed energy the section is «Техники»', () => {
 
 test('on a phone the sheet begins with the way to the abilities; it unfolds them and goes there', async (t) => {
   const was = globalThis.matchMedia;
-  t.after(() => { globalThis.matchMedia = was; });
+  const style = globalThis.getComputedStyle;
+  t.after(() => { globalThis.matchMedia = was; globalThis.getComputedStyle = style; });
+  globalThis.getComputedStyle = () => ({ position: 'sticky' });
   let b = owner();
   b.table.openSheet({ char: 'yuli', token: null });
   dom.flush();
@@ -163,9 +165,11 @@ test('on a phone the sheet begins with the way to the abilities; it unfolds them
   click(main(b).querySelector('[data-fold="tech"] .sheet-fold'));
   dom.flush();
   assert.equal(section(b), null, 'folded');
+  Object.defineProperty(main(b).closest('.sheet').querySelector('.sheet-head'), 'offsetHeight', { value: 165 });
   click(main(b).querySelector('.sheet-jump'));
   dom.flush();
   assert.ok(section(b));
+  assert.equal(main(b).querySelector('[data-fold="tech"]').style.scrollMarginTop, '173px', 'its heading clears the head of the sheet');
   dom.reset();
   b = owner([], []);
   b.table.openSheet({ char: 'yuli', token: null });

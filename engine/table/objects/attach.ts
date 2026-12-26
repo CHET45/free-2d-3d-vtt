@@ -13,6 +13,7 @@ import { createBlocking } from './blocking.ts';
 import { mountObjectCard } from './card.ts';
 import { doorOf } from './control.ts';
 import { setHandPicker } from './hand.ts';
+import { mountHeld } from './held.ts';
 import { playerTraitCards } from './traits/index.ts';
 import { attachPackObjects, handPicked } from './traits/jjk/index.ts';
 import { createObjectLayer, extraOf } from './layer.ts';
@@ -212,6 +213,7 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     },
   });
   offs.push(() => setHandPicker(table, null));
+  offs.push(mountHeld(table, core.select));
 
   if (new URLSearchParams(location.search).has('debug')) offs.push(installDebug(table, core, pack.debug, lamps));
   sync();

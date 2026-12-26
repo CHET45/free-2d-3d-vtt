@@ -2,7 +2,7 @@
   "v": 1,
   "id": "hold-person",
   "name": "Удержание личности",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "P", "color": "#b07cff", "frame": "technique", "svg": "<circle cx='32' cy='14' r='6' fill='#ffffff'/><path d='M24 52V30Q24 23 32 23Q40 23 40 30V52z' fill='#ffffff'/><ellipse cx='32' cy='31' rx='16' ry='5' fill='none' stroke='currentColor' stroke-width='4'/><ellipse cx='32' cy='42' rx='16' ry='5' fill='none' stroke='currentColor' stroke-width='4'/><path d='M14 20l-4-4M50 20l4-4' stroke='currentColor' stroke-width='3' stroke-linecap='round'/>" },
   "description": "Видимого гуманоида сковывают кольца силы: если он не устоит волей, то застывает парализованным, пока заклинатель держит концентрацию, но не дольше минуты. В конце каждого своего хода он может попытаться стряхнуть оцепенение. Ячейка выше 2-го круга: ещё один гуманоид за каждый круг.",

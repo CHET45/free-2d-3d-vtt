@@ -29,6 +29,7 @@ import type {
   SaveOp, SheetOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
 import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, turnAt } from '../shared/turn.ts';
+import type { StepOver } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, GM_AUTHOR, rekeyAuthors } from '../shared/sheet.ts';
@@ -42,7 +43,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, tokenFlagged, tokenHidden, viewChar } from '../shared/view.ts';
+import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, toldHp, tokenFlagged, tokenHidden, viewChar } from '../shared/view.ts';
 import type { Actor, CharGm, CharSheet, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import type { LiveCast } from './casts.ts';
@@ -1249,15 +1250,39 @@ export function joinTurns(w: World, tokens: readonly Id[], env: OpEnv): Touched 
   return touched;
 }
 
-/** The order of turns as the GM's request leaves it: the round, or who goes when. */
-function turnAfter(w: World, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
+/**
+ * The fallen a turn is not given to: an opponent at zero hit points, never a player's character, which rolls its death
+ * saves, nor a companion of one. Not where the step would tell a player what he is not told: that one he sees has fallen,
+ * which the table may keep back (`toldHp`: `Policy.showWounds`, off by default), or that one he met and sees no more has,
+ * who stands in his order as he saw it last (`viewTurn`). And the turn that ends at his own press waits at one he does not
+ * see, as it would at one alive.
+ */
+function stepsOver(w: World, a: Actor): StepOver {
+  // whoever is at the table without a character, and every player there may be
+  const players = new Map<string, Actor>([['', ANY_PLAYER]]);
+  for (const { owner } of w.chars()) if (owner !== null) players.set(nameKey(owner), { role: 'player', name: owner, key: nameKey(owner) });
+  return (id) => {
+    const t = w.token(id);
+    const c = t === undefined ? undefined : w.char(t.char);
+    if (t === undefined || c === undefined || c.kind === 'pc' || c.owner !== null) return false;
+    const { hp, hpMax } = t.vitals ?? c.vitals;
+    if (hpMax <= 0 || hp > 0 || tokenHidden(w, a, t)) return false;
+    const told = toldHp(w, t, 'public');
+    const known = told.down === true || (told.hp !== undefined && told.hp.hp <= 0);
+    return ![...players.values()].some((p) => (tokenHidden(w, p, t) ? !tokenFlagged(w, p, t) && w.known(p, id) !== null : !known));
+  };
+}
+
+/** The order of turns as the request of `a` leaves it: the round, or who goes when. */
+function turnAfter(w: World, a: Actor, op: Exclude<TurnOp, { kind: 'end' }>, env: OpEnv): TurnState | null {
   const t = w.turn;
+  const over = stepsOver(w, a);
   switch (op.kind) {
-    case 'next': return op.round !== undefined && op.round !== roundOf(t) ? t : nextRound(t);
-    case 'back': return backRound(t) ?? t;
+    case 'next': return op.round !== undefined && op.round !== roundOf(t) ? t : nextRound(t, over);
+    case 'back': return backRound(t, over) ?? t;
     // pressed for another turn: somebody was faster, and the table is where the press wanted it
-    case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t);
-    case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t);
+    case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t, over);
+    case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t, over);
     case 'queue': return op.on ? queueBegun(w) : queueOn(t, false, []);
     case 'at': return turnAt(t, op.token);
     case 'join': return op.roll ? joinRolling(w, op.tokens, env) : joinQueue(t, op.tokens.filter((id) => w.token(id) !== undefined));
@@ -1302,7 +1327,7 @@ export function turnSet(w: World, a: Actor, op: TurnOp, env: OpEnv): OpResult<{}
   if (!v.ok) return fail(v.code);
   if (op.kind === 'end') return done({}, fightEnd(w, op, env));
   const before = w.turn;
-  const next = turnAfter(w, op, env);
+  const next = turnAfter(w, a, op, env);
   const touched = touching({});
   if (next === null || next === before) return done({}, touched);
   // «Следующий» at the top on a table that never had a counter: nothing changed

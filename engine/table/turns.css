@@ -35,6 +35,8 @@
 .turn-p.lost .avatar { border-style: dashed; border-color: rgba(255, 255, 255, 0.35); }
 .turn-p.lost .avatar > :is(img, b) { filter: grayscale(1) brightness(0.9); opacity: 0.75; }
 .turn-p.at { opacity: 1; }
+/* at zero hit points: the face lies on its side and darkens, as its figurine on the map does */
+:is(.turn-p, .gm-queue-row).down .avatar > :is(img, b) { transform: rotate(90deg); filter: grayscale(1) brightness(0.6); }
 .turn-p.at .avatar { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
 .turn-p:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
 .turn-n { position: absolute; right: -5px; bottom: -3px; padding: 0 4px; font: 600 10px / 1.4 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; background: #111318; border: 1px solid var(--line); border-radius: 99px; }

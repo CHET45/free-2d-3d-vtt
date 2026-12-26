@@ -42,6 +42,9 @@ export function segmentDistance(px: number, py: number, ax: number, ay: number, 
   return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
+/** The most a card leans back, radians. */
+export const TILT_MOST = 50 * DEG;
+
 /**
  * Yaw and backward lean that turn a card to this camera. The azimuth is the camera's own yaw, so every card of a
  * frame is parallel to the screen; the lean is what the camera is above 35°, at most 50°, so a card is never seen
@@ -53,7 +56,7 @@ export function billboardAngles(camera: THREE.Camera, out = { azimuth: 0, tilt: 
   const up = clamp(e[9], -1, 1);
   // straight down that axis has no heading left: the screen's X axis still has one
   out.azimuth = Math.abs(up) < 0.9999999 ? Math.atan2(e[8], e[10]) : Math.atan2(-e[2], e[0]);
-  out.tilt = clamp(Math.asin(up) - 35 * DEG, 0, 50 * DEG);
+  out.tilt = clamp(Math.asin(up) - 35 * DEG, 0, TILT_MOST);
   return out;
 }
 

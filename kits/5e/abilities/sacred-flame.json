@@ -2,7 +2,7 @@
   "v": 1,
   "id": "sacred-flame",
   "name": "Священное пламя",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "✧", "color": "#ffe27a", "frame": "technique", "svg": "<path d='M24 6h16L36 34H28z' fill='currentColor' fill-opacity='.45'/><path d='M32 56C21 56 17 47 22 38C24 43 27 43 27 39C27 33 31 29 32 24C34 31 42 35 42 45C42 52 38 56 32 56z' fill='currentColor' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M32 54C28 54 26 50 29 45C30 48 32 47 32 44C35 47 37 50 35 53z' fill='#ffffff'/><ellipse cx='32' cy='12' rx='12' ry='4' fill='none' stroke='#ffffff' stroke-width='3'/>" },
   "description": "Сияние, похожее на пламя, нисходит сверху на видимое существо; укрытие от него не спасает, увернуться можно только ловкостью. Урон 1d8, с 5-го уровня 2d8, с 11-го 3d8, с 17-го 4d8; при успехе спасброска урона нет.",

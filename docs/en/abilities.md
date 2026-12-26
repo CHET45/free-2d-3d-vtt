@@ -40,8 +40,8 @@ master and does not keep anybody from using the ability.
    not make a folder `campaign/` inside the program yourself: the table would then keep its data there. Choose the file
    in the table “Similar to → start with” below and copy it to `campaign/abilities/<id>.json`. The name of the file is
    the id: lower-case Latin letters, digits and hyphens, for example `hollow-purple.json`, and the field `"id"` inside
-   must be the same. In the copy leave `"status": "draft"`, `"remarks": []` and `"gmNotes": ""`, and do not write
-   `approvedTag`.
+   must be the same. In the copy write `"status": "draft"`: the files that come with the table are checked already,
+   yours is not. Leave `"remarks": []` and `"gmNotes": ""`, and do not write `approvedTag`.
 3. **Fill in the card.** `name` is the name in the rules. `description` is one to three sentences in your own words, in
    the language of your table; do not paste the text of the source. `source` is a link to the page of the rules. `cost`
    is short free text (“3rd level, action”, “3 CE, action”). `range` and `target` follow the table of section 3. `icon`

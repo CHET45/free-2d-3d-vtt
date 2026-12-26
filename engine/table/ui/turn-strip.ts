@@ -1,6 +1,6 @@
 // The order of turns under the round bar, on both pages, while the GM keeps one (shared/turn.ts `queue`): the portraits of
 // the figurines this viewer gets, the highest initiative first, the one whose turn it is marked. A click shows its
-// figurine. One the player met and sees no more stands there grey, as he saw it last; nothing says where it is. A player whose figurine has no number yet has «Бросить инициативу» beside them; the one whose turn it is, «Закончил ход», and the one
+// figurine. A fallen one lies there on its side. One the player met and sees no more stands there grey, as he saw it last; nothing says where it is. A player whose figurine has no number yet has «Бросить инициативу» beside them; the one whose turn it is, «Закончил ход», and the one
 // after him reads that he is next. It stops nobody: whose turn it
 // is changes nothing a page lets one do.
 
@@ -13,7 +13,7 @@ import type { KnownFigure } from '../../../shared/view.ts';
 import { isMine } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
 import { sheetRoll } from '../state/rolls.ts';
-import { turnCall } from '../state/turn.ts';
+import { fallenHere, turnCall } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
@@ -110,8 +110,10 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
       if (!c) return nothing;
       const name = store.nameOf(s.token);
       const now = s.token === queue.at;
-      return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, mine: isMine(store.me(), c), unseen: store.token(s.token)?.hidden === true })}
-        aria-current=${now ? 'step' : nothing} title=${name} aria-label=${now ? t`${name}: сейчас ходит` : name} @click=${() => {
+      const down = fallenHere(store, s.token);
+      const said = down ? t`${name}: 0 хитов` : name;
+      return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, down, mine: isMine(store.me(), c), unseen: store.token(s.token)?.hidden === true })}
+        aria-current=${now ? 'step' : nothing} title=${said} aria-label=${now ? t`${said}: сейчас ходит` : said} @click=${() => {
           store.select(s.token);
           table.focusToken(s.token);
         }}>${avatar(c, 34, table.assetUrl)}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;

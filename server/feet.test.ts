@@ -18,12 +18,12 @@ const TORCH = {
 };
 
 /** Where the torch in the hand of a figurine at `p` lies once it was laid down at its feet towards `at`. */
-async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3, lying: Vec3[] = []): Promise<Vec3> {
+async function laid(name: string, walls: MapWall[], p: Vec3, at: Vec3, lying: Vec3[] = [], beside: ReturnType<typeof makeToken>[] = []): Promise<Vec3> {
   const root = scratch(name);
   const campaignDir = path.join(root, 'campaign');
   writeCampaign(campaignDir, {
-    chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' })],
-    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p })] },
+    chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' }), makeChar('shade', { kind: 'pc', unique: true, owner: 'Аня', name: 'Тень' }), makeChar('goblin', { name: 'Гоблин' })],
+    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p }), ...beside] },
   });
   const t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), chronicle: false, sceneKind: '2d', map: { walls, w: 20, h: 10 } });
   try {
@@ -76,4 +76,13 @@ test('not onto a thing that lies there: the next side; with a thing on every sid
   assert.ok(Math.hypot(p[0] - 5.95, p[2] - 5) > 0.3, `${p}`);
   const all = Array.from({ length: 8 }, (_, i): Vec3 => [5 + Math.cos((i * Math.PI) / 4) * 0.9, 0, 5 + Math.sin((i * Math.PI) / 4) * 0.9]);
   near(await laid('feet-all', [], [5, 0, 5], [5.9, 0, 5], all), [5.9, 0, 5]);
+});
+
+test('not under a figurine he sees beside; one he does not see changes nothing', async () => {
+  const foe = (over: Parameters<typeof makeToken>[2]) => [makeToken('t-goblin', 'goblin', { p: [6.5, 0, 5], ...over })];
+  for (const [name, beside] of [['friend', [makeToken('t-shade', 'shade', { p: [6.5, 0, 5] })]], ['foe', foe({})]] as const) {
+    const p = await laid(`feet-${name}`, [], [5, 0, 5], [5.9, 0, 5], [], [...beside]);
+    assert.ok(Math.hypot(p[0] - 6.5, p[2] - 5) > 0.75, `${name}: ${p}`);
+  }
+  near(await laid('feet-hidden', [], [5, 0, 5], [5.9, 0, 5], [], foe({ hidden: true })), [5.9, 0, 5]);
 });

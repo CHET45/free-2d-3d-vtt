@@ -134,6 +134,7 @@ test('death saves show at 0 hit points and below only; a mark sets the count, a 
   const b = opened({ vitals: { hp: 0, hpMax: 7, hpTemp: 0, counters: [] }, deathSaves: { ok: 1, fail: 0 } });
   const death = () => drawer(b).querySelector('.sheet-row2 .sheet-death');
   assert.ok(death());
+  assert.deepEqual(death().querySelectorAll('.death-marks').map((x) => [text(x).trim(), x.querySelectorAll('button').length]), [['успехи', 3], ['провалы', 3]]);
   const ok = () => death().querySelectorAll('button[data-kind="ok"]');
   assert.deepEqual(ok().map((x) => x.getAttribute('aria-pressed')), ['true', 'false', 'false']);
   click(ok()[1]);

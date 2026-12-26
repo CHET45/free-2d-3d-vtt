@@ -10,6 +10,7 @@ import type { Condition, Id } from '../../../shared/model.ts';
 import type { CharView, TokenView, TurnQueueView } from '../../../shared/view.ts';
 import { isMine } from './can.ts';
 import type { Me } from './mirror.ts';
+import type { TableStore } from './store.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** «Раунд 3», «Р3» on a phone. */
@@ -23,6 +24,8 @@ export interface TurnCall { now: Id | null; next: Id | null }
 /**
  * Read from what this viewer was sent and nothing else, so it cannot tell of a figurine he does not see: one between him and
  * the figurine that goes leaves the words as they are. After the last of the list comes its first, in the next round.
+ * One that has fallen still counts: whether the turn steps over it hangs on what other players know (server/ops.ts
+ * `stepsOver`), and this page does not promise what it cannot tell.
  */
 export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boolean): TurnCall {
   const i = queue?.at == null ? -1 : queue.list.findIndex((s) => s.token === queue.at);
@@ -30,6 +33,17 @@ export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boo
   if (mine(queue.list[i].token)) return { now: queue.list[i].token, next: null };
   const next = queue.list[(i + 1) % queue.list.length].token;
   return { now: null, next: mine(next) ? next : null };
+}
+
+/** What of the store tells whether a figurine lies: its hit points where the page has them, else the server's word. */
+type FallSource = Pick<TableStore, 'token' | 'hpOf'>;
+
+/** At zero hit points, as far as this page is told. */
+export function fallenHere(s: FallSource, id: Id): boolean {
+  const tok = s.token(id);
+  if (!tok) return false;
+  const hp = s.hpOf({ char: tok.char, token: id });
+  return tok.down === true || (hp !== null && hp.hpMax > 0 && hp.hp <= 0);
 }
 
 /** One lasting thing on a figurine as its chip shows it. */

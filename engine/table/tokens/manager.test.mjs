@@ -1166,3 +1166,36 @@ test('with reduced motion a summoned figurine neither manifests nor lingers', ()
   w.manager.remove('osip');
   assert.equal(osip.parent, null);
 });
+
+test('from above the plate stands past the top of its figurine, not on it: a card leans back, a figure has its far rim', (t) => {
+  const make = document.createElement;
+  t.after(() => { document.createElement = make; });
+  // a card is painted: a canvas that takes every call and draws nothing
+  const pen = new Proxy({}, { get: (o, k) => o[k] ?? (k === 'measureText' ? () => ({ width: 10 }) : () => pen), set: (o, k, v) => { o[k] = v; return true; } });
+  document.createElement = (tag) => Object.assign(make(tag), tag === 'canvas' ? { getContext: () => pen } : {});
+  const w = stage();
+  const look = { ...LOOK, kind: 'standee', standee: null };
+  w.manager.upsert(display('card', 0, 0, { look }));
+  w.manager.upsert(display('doll', 3, 0));
+  w.settle();
+  assert.equal(w.manager.isCard('card'), true);
+  assert.equal(w.manager.isCard('doll'), false);
+  const bottom = (name) => Number(/translate\([^,]+, ([-\d.]+)px/.exec(plateOf(w, name).style.transform)[1]);
+  const topIs = (name) => {
+    const box = new THREE.Box3().setFromObject(body(w, name));
+    const ys = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) ys.push(screen(w.camera, x, y, z)[1]);
+    return [Math.min(...ys), Math.max(...ys)];
+  };
+  for (const [y, z] of [[24, 4], [60, 12]]) {
+    w.camera.position.set(0, y, z);
+    w.camera.lookAt(0, 0, 0);
+    w.camera.updateMatrixWorld();
+    w.frame();
+    w.scene.updateMatrixWorld(true);
+    for (const name of ['card', 'doll']) {
+      const [top, low] = topIs(name);
+      assert.ok(bottom(name) < top + (low - top) * 0.25, `${name} from ${y}: the plate ends at ${bottom(name)}, the figurine is ${top}..${low}`);
+    }
+  }
+});

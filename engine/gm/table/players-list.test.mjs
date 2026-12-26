@@ -101,6 +101,29 @@ test('«+ персонаж» gives a character: its owner becomes the player', a
   assert.equal(b.rowOf('Baz').querySelector('.gm-player-give-list'), null);
 });
 
+test('a second player added leaves the choice of the first open; a character given closes the list of its player alone', async () => {
+  const b = bench({ roster: [], players: [{ name: 'Baz', key: BAZ }] });
+  b.socket.answer('players:set', () => ({ ok: true }));
+  const lists = () => b.rows().filter((r) => r.querySelector('.gm-player-give-list')).map((r) => r.dataset.name);
+  const roster = [{ name: 'Baz', key: BAZ }];
+  for (const [name, key] of [['Аня', NEW], ['Боря', NEW.replace('N', 'M')]]) {
+    const input = b.host.querySelector('.gm-player-add');
+    type(input, name);
+    press(input, 'Enter');
+    await settle();
+    roster.push({ name, key });
+    b.socket.fire('players', [...roster]);
+    dom.flush();
+  }
+  assert.deepEqual(lists(), ['Аня', 'Боря']);
+  click(b.rowOf('Аня').querySelector('.gm-player-give-list [data-char="free"]'));
+  dom.flush();
+  assert.deepEqual(lists(), ['Боря']);
+  click(byText(b.rowOf('Боря'), 'button', 'Отмена'));
+  dom.flush();
+  assert.deepEqual(lists(), []);
+});
+
 test('«×» takes a character back: it has no owner then', async () => {
   const b = bench();
   click(b.rowOf('Ember').querySelector('[data-char="osip"] .gm-player-take'));

@@ -5,8 +5,8 @@ import type { Vec3 } from '../model.ts';
 /** Metres from the middle of a figurine of one cell to what lies at its feet: past its rim, or it would lie under it out of reach. */
 export const FEET = 0.9;
 const SIDES = 8;
-/** Two things nearer than this are one on top of the other. */
-const APART = 0.3;
+/** Two things nearer than this are one on top of the other; a thing nearer than this to a figurine lies under its disc. */
+export const APART = { thing: 0.3, figure: 0.75 } as const;
 
 /** How far off the middle of a figurine of this size its feet are. */
 export const feetOf = (scale: number | undefined): number => FEET * Math.max(1, scale ?? 1);
@@ -22,8 +22,8 @@ export function feetSpots(p: Readonly<Vec3>, press: Readonly<Vec3> | null, r: nu
   });
 }
 
-/** The first of the spots that is `open` and has none of the `things` on it; then one with a thing; null: none is open. */
-export function freeSpot(spots: readonly Vec3[], things: ReadonlyArray<Readonly<Vec3>>, open: (p: Vec3) => boolean): Vec3 | null {
+/** The first of the spots that is `open` and has nothing `taken` within its `r`; then a taken one; null: none is open. */
+export function freeSpot(spots: readonly Vec3[], taken: ReadonlyArray<{ p: Readonly<Vec3>; r: number }>, open: (p: Vec3) => boolean): Vec3 | null {
   const may = spots.filter(open);
-  return may.find((p) => !things.some((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < APART && Math.abs(p[1] - q[1]) < 1)) ?? may[0] ?? null;
+  return may.find((p) => !taken.some((q) => Math.hypot(p[0] - q.p[0], p[2] - q.p[2]) < q.r && Math.abs(p[1] - q.p[1]) < 1)) ?? may[0] ?? null;
 }

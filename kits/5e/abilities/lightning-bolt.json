@@ -2,7 +2,7 @@
   "v": 1,
   "id": "lightning-bolt",
   "name": "Молния",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "↯", "color": "#ffe14d", "frame": "technique", "svg": "<polygon points='40,8 18,35 30,35 22,56 47,26 35,26 45,8' fill='currentColor' stroke='#0b0b10' stroke-width='3' stroke-linejoin='round'/><polygon points='39,13 26,31 34,31 30,43 40,29 32,29' fill='#ffffff'/>" },
   "description": "От заклинателя прямой линией на 100 футов бьёт ослепительная молния и задевает каждого на своём пути; брошенные горючие вещи на линии вспыхивают. Ячейка выше 3-го круга: +1d6 урона за каждый круг.",

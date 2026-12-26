@@ -55,7 +55,7 @@ async function begin(gm: TestClient) {
 async function befall(gm: TestClient) {
   await ok(gm, 'char:patch', { id: 'guard', set: { name: 'Король', look: { ...makeChar('x').look, color: '#123456' } } });
   await ok(gm, 'token:patch', { id: 't-guard', label: 'Мертвец' });
-  await ok(gm, 'char:patch', { id: 'guard', set: { vitals: { hp: 0 } } });
+  await ok(gm, 'token:patch', { id: 't-guard', vitals: { hp: 0, hpMax: 10 } });
 }
 const NEWS = /Король|Мертвец|#123456/;
 
@@ -183,6 +183,13 @@ describe('the order of turns on a flat map', () => {
       assert.doesNotMatch(heard(mio) + heard(late), NEWS);
       assert.doesNotMatch(heard(mio) + heard(late), /lurker|Засада|t-rin/);
       late.close();
+      // fallen out of his sight it gets its turn as before; the lurker nobody met is stepped over between Илья and Рин
+      const pass = async () => {
+        await ok(gm, 'turn:set', { op: { kind: 'pass' } });
+        return (await order(gm, mio)).at;
+      };
+      await ok(gm, 'token:patch', { id: 't-lurker', vitals: { hp: 0, hpMax: 10 } });
+      assert.deepEqual([await pass(), await pass(), await pass()], ['t-ilya', 't-ilya', 't-guard']);
       await ok(gm, 'token:patch', { id: 't-guard', hidden: true });
       assert.deepEqual((await order(gm, mio)).list, ['t-ilya']);
       await ok(gm, 'token:patch', { id: 't-guard', hidden: false });

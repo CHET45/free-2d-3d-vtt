@@ -2,11 +2,11 @@
 
 import { nameKey } from '../../shared/ids.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
-import { feetOf, feetSpots, freeSpot } from '../../shared/objects/feet.ts';
+import { APART, feetOf, feetSpots, freeSpot } from '../../shared/objects/feet.ts';
 import { catalogOf, CONSTRUCT_ABILITY, CONSTRUCT_LIST, d20Face, makeOf } from '../../shared/objects/traits/jjk/construct.ts';
 import type { ObjectOp, ObjectRequests, RollVis } from '../../shared/protocol.ts';
 import { modifier } from '../../shared/sheet-calc.ts';
-import { objectHidden, owns } from '../../shared/view.ts';
+import { objectHidden, owns, tokenHidden } from '../../shared/view.ts';
 import type { Actor } from '../../shared/view.ts';
 import { captureWorld, changeLines } from '../chronicle-diff.ts';
 import { constructThing, makeThing, objectSet, takeFromStash } from '../object-ops.ts';
@@ -68,7 +68,10 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     const y = Math.abs(op.at[1] - at[1]) < 1.5 ? op.at[1] : at[1];
     const spots = feetSpots(at, op.at, feetOf(w.char(t.char)?.look.scale)).map(([x, , z]): Vec3 => [x, y, z]);
     const lying = [...w.objects()].filter((o) => o.id !== op.id && o.carrier === undefined && o.wreck === null && o.body.kind !== 'zone' && !objectHidden(w, a, o));
-    return { ...op, at: freeSpot(spots, lying.map((o) => o.p), open) ?? at };
+    // of the figurines those he sees alone: a side skipped for another would tell of one he does not
+    const beside = [...w.tokens()].filter((o) => o.id !== t.id && !tokenHidden(w, a, o));
+    const taken = [...lying.map((o) => ({ p: o.p, r: APART.thing })), ...beside.map((o) => ({ p: o.p, r: APART.figure * Math.max(1, w.char(o.char)?.look.scale ?? 1) }))];
+    return { ...op, at: freeSpot(spots, taken, open) ?? at };
   };
 
   return {

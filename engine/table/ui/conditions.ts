@@ -267,8 +267,8 @@ function deathSaves(h: Holder, d: DeathSaves, live: boolean, bare: boolean): Tem
   // the word goes when the head's line is short (CondFit.bare): kept out of the flow, invisible, measured; the title stays
   return html`<span class="sh-chip sheet-death" title=${t('Спасброски от смерти: успехи и провалы. Бросьте d20: 10 и больше — успех')}><span class=${bare ? 'death-word sheet-out' : 'death-word'}
     aria-hidden=${bare ? 'true' : nothing}>${t('Спасброски')}</span>
-    <span class="death-marks" aria-label=${t('Успехи')}>${deathMarks(h, d, live, 'ok', t('Успех'))}</span>
-    <span class="death-marks" aria-label=${t('Провалы')}>${deathMarks(h, d, live, 'fail', t('Провал'))}</span>${end}</span>`;
+    <span class="death-marks" role="group" aria-label=${t('Успехи')}><small aria-hidden="true">${t('успехи')}</small>${deathMarks(h, d, live, 'ok', t('Успех'))}</span>
+    <span class="death-marks" role="group" aria-label=${t('Провалы')}><small aria-hidden="true">${t('провалы')}</small>${deathMarks(h, d, live, 'fail', t('Провал'))}</span>${end}</span>`;
 }
 
 /**
@@ -279,7 +279,7 @@ function deathSaves(h: Holder, d: DeathSaves, live: boolean, bare: boolean): Tem
 export interface CondFit {
   compact: boolean;
   fold: boolean;
-  /** The death saves without their word «Спасброски». */
+  /** The death saves without their word «Спасброски»; what each three marks are stays said. */
   bare?: boolean;
   /** false: neither «+ состояние» nor «+» stands on the line (with conditions on, «состояния: N» offers it). */
   add?: boolean;

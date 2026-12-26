@@ -2,7 +2,7 @@
   "v": 1,
   "id": "thunderwave",
   "name": "Волна грома",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "≫", "color": "#6fa8ff", "frame": "technique", "svg": "<rect x='13' y='13' width='38' height='38' rx='3' fill='none' stroke='currentColor' stroke-width='4'/><rect x='21' y='21' width='22' height='22' rx='2' fill='none' stroke='#ffffff' stroke-width='3.5'/><rect x='28' y='28' width='8' height='8' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><path d='M8 32h4M52 32h4M32 8v4M32 52v4' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/>" },
   "description": "От заклинателя катится громовая волна: всех в кубе 15 футов перед ним бьёт звуком и отбрасывает прочь, незакреплённые вещи разлетаются, а грохот слышен очень далеко. Кто устоял, остаётся на месте. Ячейка выше 1-го круга: +1d8 урона за каждый круг.",

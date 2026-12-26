@@ -49,6 +49,7 @@ export const COMMON = [
   'engine/table/objects/note-view.ts',
   'engine/table/objects/control.ts',
   'engine/table/objects/hand.ts',
+  'engine/table/objects/held.ts',
   'engine/table/objects/traits/index.ts',
   'engine/table/objects/traits/types.ts',
   'engine/table/objects/traits/container.ts',

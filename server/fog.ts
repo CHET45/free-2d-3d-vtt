@@ -319,6 +319,8 @@ export function openFog(o: {
   cellsLink?: (thread: boolean) => CellLink;
   /** Milliseconds the worker may take to pack the memory before this thread makes it (default 10 s). */
   packMs?: number;
+  /** How long the fog waits for a geometry before the GM is told there is none, ms (20 000). */
+  blindMs?: number;
   /** Milliseconds a worker must stay up for its deaths to start counting again (default 30 s). */
   stableMs?: number;
   /** Milliseconds the worker may stay silent while an answer is owed before it is killed and started again (default 15 s). */
@@ -1118,6 +1120,23 @@ export function openFog(o: {
     build();
   }
 
+  /** The GM is told that no geometry serves only when none comes in a while: his page sends one right after a new level or a new build. */
+  let blindTimer: ReturnType<typeof setTimeout> | null = null;
+  function tellBlind(): void {
+    calmBlind();
+    blindTimer = setTimeout(() => {
+      blindTimer = null;
+      if (o.sight.current() !== null) return;
+      o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
+    }, o.blindMs ?? 20_000);
+    blindTimer.unref?.();
+  }
+  /** A geometry came, or the fog is off: there is nothing to tell. */
+  function calmBlind(): void {
+    if (blindTimer !== null) clearTimeout(blindTimer);
+    blindTimer = null;
+  }
+
   /** The core follows the geometry that serves: rebuilt on a new one (about a second), null without (fail closed). */
   function placeGeometry(): boolean {
     const scene = o.sight.current();
@@ -1140,11 +1159,10 @@ export function openFog(o: {
         c.eyes.clear();
         c.live.clear();
       }
-      if (enabled) {
-        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
-      }
+      if (enabled) tellBlind();
       return true;
     }
+    calmBlind();
     const start = performance.now();
     core = createSightCore(indexTriangles(scene.triangles));
     src = { origin: scene.geometry.origin, frames: scene.frames };
@@ -1432,9 +1450,7 @@ export function openFog(o: {
       loading = null;
       left = null;
       const out = refresh(o.clock(), new Set(), new Set());
-      if (o.sight.current() === null) {
-        o.notice({ level: 'warn', code: 'fog', text: 'Туман войны включён, но геометрии обзора нет: всё, что туман может скрыть, скрыто, пока страница ведущего её не пришлёт' });
-      }
+      if (o.sight.current() === null) tellBlind();
       emitChange(out);
       wake();
     });
@@ -1445,6 +1461,7 @@ export function openFog(o: {
   function stop(): Promise<void> {
     enabled = false;
     gen++;
+    calmBlind();
     stopTicker();
     const l = link;
     // asked of the worker before anything is cleared; the answer comes while this switch waits

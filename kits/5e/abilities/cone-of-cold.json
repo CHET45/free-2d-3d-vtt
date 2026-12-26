@@ -2,7 +2,7 @@
   "v": 1,
   "id": "cone-of-cold",
   "name": "Конус холода",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "❄", "color": "#5fd8ff", "frame": "technique", "svg": "<path d='M10 32L52 12V52z' fill='currentColor' fill-opacity='.35' stroke='currentColor' stroke-width='3.5' stroke-linejoin='round'/><path d='M38 20v24M28 26l20 12M28 38l20-12' stroke='#ffffff' stroke-width='3.5' stroke-linecap='round'/><path d='M34 22l4 3l4-3M34 42l4-3l4 3' fill='none' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/><circle cx='12' cy='32' r='4' fill='#ffffff' stroke='#0b0b10' stroke-width='2'/>" },
   "description": "Из ладоней вырывается ледяной вихрь и прокатывается конусом на 60 футов; того, кого он убьёт, мороз сковывает в ледяную статую, пока та не оттает. Ячейка выше 5-го круга: +1d8 урона за каждый круг.",

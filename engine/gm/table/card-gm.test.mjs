@@ -86,6 +86,40 @@ test('«Состояние…» of the menu: a condition with its rounds in thre
   assert.deepEqual(b.store.token('g1').conditions, []);
 });
 
+test('damage and healing stand in the menu of one figurine, temporary hit points first; a wrong number is said, one without hit points has no row', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  const vitals = { hp: 7, hpMax: 9, hpTemp: 2, counters: [] };
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false }), gm('post', 'Столб', { unique: false })],
+    tokens: [token('g1', 'goblin', { vitals, conditions: [] }), token('g2', 'goblin', { vitals, conditions: [] }), token('p1', 'post', { vitals: { ...vitals, hp: 0, hpMax: 0 }, conditions: [] })],
+  }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  const pop = () => b.hud.querySelector('.sh-pop');
+  const menu = (id) => {
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    return pop().querySelector('.hpop-in');
+  };
+  const press = (label) => {
+    click([...pop().querySelectorAll('button')].find((x) => text(x).trim() === label));
+    dom.flush();
+  };
+  let input = menu('g1');
+  press('Нанести урон');
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(pop().hidden, false);
+  input.value = '5';
+  press('Нанести урон');
+  assert.equal(pop().hidden, true);
+  assert.deepEqual([b.store.token('g1').vitals.hp, b.store.token('g1').vitals.hpTemp, b.store.token('g2').vitals.hp], [4, 0, 7]);
+  input = menu('g1');
+  input.value = '20';
+  press('Вылечить');
+  assert.equal(b.store.token('g1').vitals.hp, 9, 'no more than the most');
+  assert.equal(menu('p1') ?? null, null);
+});
+
 test('«Показать хиты игрокам» of the menu and back; no such row for a character of a player', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = tableBench({ role: 'gm', name: '' });

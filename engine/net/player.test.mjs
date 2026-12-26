@@ -660,6 +660,14 @@ test('a personal link: no name is asked, the key is kept, taken off the address 
   assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
   assert.deepEqual(told(socket.auth), { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
   assert.equal(socket.connects, 1);
+  // one character of his own, played at once: nothing to change; a second one, and there is
+  const you = { role: 'player', name: 'Аня', keyed: true };
+  socket.up();
+  socket.fire('snapshot', snapshot({ you, chars: [sheet('yuli', 'Юлий')] }));
+  await settle();
+  assert.equal(statusOf().title, '');
+  socket.fire('delta', { chars: [sheet('lis', 'Лис')] });
+  await settle();
   assert.equal(statusOf().title, 'Щёлкните, чтобы сменить персонажа');
 });
 

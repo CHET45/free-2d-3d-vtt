@@ -2,7 +2,7 @@
   "v": 1,
   "id": "flying-cut",
   "name": "Летящий разрез",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "斬", "color": "#f2f2f2" },
   "description": "Лезвие воздуха летит по прямой и ранит всех на пути. Линия 30 футов.",

@@ -19,11 +19,18 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A kit for 5e (SRD 5.1)**: 33 spells and class features of the SRD 5.1 with animations, and 41 things for dungeons, taverns and
   roads. A new table offers it in the card of first steps instead of the starter set; later it can be added under “Abilities” →
   “Kits”. A campaign that is there already changes only when you press the button.
+- **The abilities that come with the table** arrive approved, not as drafts for the game master to check.
 - **Saving throws of abilities.** An ability can name the saving throw of its targets; its card and the line of the aim read “8d6 · DEX save,
   DC 14 · half on a success”, with the DC of the caster's sheet. Eleven spells and features of the 5e (SRD 5.1) kit and Fireball of the
   starter set say it; Guiding Bolt and Magic Missile roll their dice, the others tell their damage in the description. The table rolls no
   saves and takes no hit points by itself; “Damage the targets” reminds the game master of the save.
-- **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, darkvision and features, found by
+- **The fallen in the order of turns** lie on their side in the strip, and “Next turn” steps over a fallen opponent when the players
+  know that it has fallen (“See how wounded an enemy is”, or its hit points are open). It never steps over a player's character,
+  which has a death save to roll.
+- **Damage and healing in the menu of one figure**, as in the menu of a group.
+- **Smaller things**: the marks of death saves say which are successes and which failures; adding a second player keeps the choice of
+  a character for the first one open.
+- **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, skills, saves, darkvision and features, found by
   name or by challenge.
 - **Without a mouse.** `Tab` reaches the map or the scene and there chooses your figures one after another; the arrows lead
   the chosen one a cell at a time (in 3D a step along the floor) with the same line, walls, pause and rights as the mouse,
@@ -60,8 +67,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   and in a 3D scene the panel says “Enter the scene” in words.
 - **In a crowd on a flat map** your own figure and the one whose turn it is are named first; the others give way.
 - The round leaves the screen with the end of the fight. Whoever has rolled initiative reads that the game master is waited for.
+- In 3D, looked at from above, the plate of a figure stands behind its top and no longer lies on it.
 - Whoever is given a thing reads what it is and from whom; nobody else is told.
-- An ability another used goes by over the bottom panel, “Mirra: Thunderwave”, for those who see its figure, two lines at most.
+- What a figure holds stands in its menu (long press, right click) and opens from there: on a flat map the figure used to take every
+  tap, so whoever was given a torch could neither put it down nor pass it on.
+- An ability another used goes by over the bottom panel, “Rin: Thunderwave”, for those who see its figure, two lines at most.
 - “English” in the windows before the table keeps what you have typed: the personal link and the name of a new character too.
 - The sheet calls its list “Abilities”; “Techniques” stays at a table with cursed energy. On a phone a button at the top of the sheet
   leads to them, and hints speak of a long press where there is no right button.

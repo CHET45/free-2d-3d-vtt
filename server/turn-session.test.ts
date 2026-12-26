@@ -269,6 +269,64 @@ describe('the order of turns over real sockets', () => {
     }
   });
 
+  test('«Следующий ход» steps over a fallen opponent, never a character of a player, and tells a player of no hidden one', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      const mio = await r.player('Мио');
+      await op(r, gm, { kind: 'queue', on: true });
+      await op(r, gm, { kind: 'join', tokens: ['t-gob', 't-ambush'] });
+      for (const [token, init] of [['t-rin', 20], ['t-ambush', 15], ['t-gob', 10], ['t-aoi', 5]] as const) await op(r, gm, { kind: 'init', token, init });
+      const hp = (id: string, n: number) => send(r, gm, 'token:patch', { id, vitals: { hp: n, hpMax: 10 } });
+      const both = async () => {
+        await gm.sync();
+        await mio.sync();
+        return `${held(gm)!.round} ${held(gm)!.queue!.at} ${held(mio)!.queue!.at}`;
+      };
+      const pass = async () => {
+        assert.equal(await op(r, gm, { kind: 'pass' }), 'ok');
+        return both();
+      };
+      assert.equal(await hp('t-gob', 0), 'ok');
+      assert.equal(await send(r, gm, 'char:patch', { id: 'aoi', set: { vitals: { hp: 0, hpMax: 10 } } }), 'ok');
+      // the table keeps the wounds back, as every table does at first: the skip would tell what Мио is not told
+      assert.deepEqual([await pass(), await pass(), await pass(), await pass(), await pass()], ['1 t-rin t-rin', '1 t-ambush t-rin', '1 t-gob t-gob', '1 t-aoi t-aoi', '2 t-rin t-rin']);
+      assert.doesNotMatch(JSON.stringify(mio.events), /"down"|"wounds"/);
+      // the numbers of this one opened to everybody say it
+      assert.equal(await send(r, gm, 'token:patch', { id: 't-gob', openHp: true }), 'ok');
+      assert.deepEqual([await pass(), await pass(), await pass()], ['2 t-ambush t-rin', '2 t-aoi t-aoi', '3 t-rin t-rin']);
+      assert.equal(await send(r, gm, 'token:patch', { id: 't-gob', openHp: false }), 'ok');
+      await op(r, gm, { kind: 'at', token: 't-ambush' });
+      assert.equal(await pass(), '3 t-gob t-gob');
+      await op(r, gm, { kind: 'end' });
+      // so does the word of the wounds, once the GM switched it on
+      assert.equal(await send(r, gm, 'campaign:patch', { policy: { showWounds: true } }), 'ok');
+      await op(r, gm, { kind: 'queue', on: true });
+      await op(r, gm, { kind: 'join', tokens: ['t-gob', 't-ambush'] });
+      for (const [token, init] of [['t-rin', 20], ['t-ambush', 15], ['t-gob', 10], ['t-aoi', 5]] as const) await op(r, gm, { kind: 'init', token, init });
+      assert.deepEqual([await pass(), await pass(), await pass(), await pass()], ['1 t-rin t-rin', '1 t-ambush t-rin', '1 t-aoi t-aoi', '2 t-rin t-rin']);
+      await op(r, gm, { kind: 'back' });
+      assert.equal(await both(), '1 t-aoi t-aoi');
+      assert.equal(await op(r, gm, { kind: 'at', token: 't-gob' }), 'ok');
+      assert.equal(await both(), '1 t-gob t-gob', 'by hand it gets the turn');
+      assert.equal(await hp('t-gob', 3), 'ok');
+      await op(r, gm, { kind: 'at', token: 't-ambush' });
+      assert.equal(await pass(), '1 t-gob t-gob', 'healed, it goes');
+
+      // the hidden one falls: the turn that ends at the player's own press waits at it as before, the GM's steps over it
+      assert.equal(await hp('t-ambush', 0), 'ok');
+      await op(r, gm, { kind: 'at', token: 't-rin' });
+      assert.equal(await op(r, mio, { kind: 'done', round: 1, at: 't-rin' }), 'ok');
+      assert.equal(await both(), '1 t-ambush t-rin');
+      assert.equal(await pass(), '1 t-gob t-gob');
+      await op(r, gm, { kind: 'at', token: 't-rin' });
+      assert.equal(await pass(), '1 t-gob t-gob');
+      assert.doesNotMatch(JSON.stringify(mio.events), /ambush|Засада/);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('of two figurines of one sheet the initiative goes to the one that rolled', async () => {
     const r = await fight();
     try {

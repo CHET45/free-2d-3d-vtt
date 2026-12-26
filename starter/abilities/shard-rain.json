@@ -2,7 +2,7 @@
   "v": 1,
   "id": "shard-rain",
   "name": "Град осколков",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "✦", "color": "#ff8a3c" },
   "description": "Осколки осыпают круг радиусом 15 футов, а затем взрываются все разом.",

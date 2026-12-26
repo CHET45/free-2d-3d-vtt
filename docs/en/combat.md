@@ -83,6 +83,13 @@ possible out of turn as well.
   back, and from the first in the list to the turn at which the round before ended. If the last one leaves the order while it is
   its turn, nobody goes, and **Next turn** begins a new round with the first one. **Turn** in **List** gives the turn
   to any figure, and **Next round** there begins a round without waiting for the end of the list.
+- **The fallen.** A figure at zero hit points lies on its side in the list too. **Next turn** and “‹” step over a fallen
+  opponent when everybody who sees it knows already that it has fallen: “See how wounded an enemy is” is on, or you
+  opened its hit points. They step over one nobody sees as well. That setting is off at first, and then the turn stops at
+  a fallen one as at one alive, for the skip would tell the players what the table does not. You see that it lies, and
+  press once more, or remove the fallen at once. Nor does the table skip one that fell out of sight of a player who has
+  met it. A player's character at zero hit points is never stepped over: it has a death save to roll. **Turn** in
+  **List** gives the turn to anybody, to a fallen one too.
 - **A player passes the turn on.** While their figure goes, the player has “Your turn” and the button **End my turn**
   under the round. It passes the turn on as your **Next turn** does, and after the last in the list it begins a new
   round. You can press yours too: if you both press at once, the turn passes once. Whoever goes after that reads “You

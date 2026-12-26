@@ -343,7 +343,8 @@ button.sheet-mini { cursor: pointer; }
 .sheet-cond-fold { border-color: var(--warn); }
 .sheet-cond-row { border-color: var(--warn); }
 .sheet-death { position: relative; align-self: stretch; gap: 4px; border-color: var(--acc); }
-.death-marks { display: inline-flex; gap: 2px; }
+.death-marks { display: inline-flex; align-items: center; gap: 2px; }
+.death-marks > small { margin-right: 2px; font-size: 11px; color: var(--mut); }
 .death-mark { display: inline-block; width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid var(--mut); background: none; cursor: pointer; }
 i.death-mark { cursor: default; }
 .death-mark.ok[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }

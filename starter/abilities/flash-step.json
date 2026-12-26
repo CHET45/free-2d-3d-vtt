@@ -2,7 +2,7 @@
   "v": 1,
   "id": "flash-step",
   "name": "Шаг-вспышка",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "瞬", "color": "#9fe8ff" },
   "description": "Мгновенный рывок в точку в пределах 30 футов. За спиной остаются послеобразы.",

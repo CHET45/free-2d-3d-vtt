@@ -374,6 +374,7 @@ export const EN: Readonly<Record<string, string>> = {
   // ── the order of turns (engine/table/ui/turn-strip.ts, engine/table/round.ts) ──
   'Порядок ходов': 'Turn order',
   '{0}: сейчас ходит': '{0}: taking a turn now',
+  '{0}: 0 хитов': '{0}: 0 hit points',
   '{0}: вне поля зрения': '{0}: out of sight',
   '{0}: сейчас ходит, вне поля зрения': '{0}: taking a turn now, out of sight',
   'Бросить инициативу': 'Roll initiative',
@@ -884,8 +885,10 @@ export const EN: Readonly<Record<string, string>> = {
   'Бросьте d20: 10 и больше — успех, меньше — провал. Отметьте сами.': 'Roll a d20: 10 or more is a success, less is a failure. Mark it yourself.',
   'Спасброски': 'Death saves',
   'Успехи': 'Successes',
+  'успехи': 'successes',
   'Успех': 'Success',
   'Провалы': 'Failures',
+  'провалы': 'failures',
   'Провал': 'Failure',
   '{0}: изменить или снять': '{0}: change or remove',
   '+ состояние': '+ condition',

@@ -2,13 +2,14 @@
 // stash; the map's view and the token layer are stand-ins. Footprints from above, a pick that selects and opens the
 // card, the aim's thing, the GM's drag, a thing in a hand riding with its disc, a zone held by its chip's «Карточка».
 
-import { dom, text } from '../engine/table/ui/fake-html.mjs';
+import { click, dom, text } from '../engine/table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { render } from 'lit-html';
 import { rawOf, viewV2 } from '../engine/table/objects/view-kit.mjs';
 
 const { createFloors } = await import('../engine/floors/core.ts');
-const { snapshot, tableBench, sheet, token } = await import('../engine/table/ui/bench.mjs');
+const { settle, snapshot, tableBench, sheet, token } = await import('../engine/table/ui/bench.mjs');
 const { attachThings2d, fitPicture, footGap, pictureFrame, thingFeet } = await import('./things.ts');
 
 const CRATE = { kind: 'parts', parts: [{ kind: 'box', size: [2, 1, 1], at: [0, 0, 0], color: '#a07a4a' }, { kind: 'cyl', r: 0.3, h: 0.5, at: [0, 1, 0], color: '#303030' }] };
@@ -192,6 +193,26 @@ test('a player cannot drag a thing; a thing in a hand rides with its disc, over 
   const moved = b.paint('over').find(([k]) => k === 'moveTo');
   assert.ok(Math.abs(moved[1] - before[1] - 30) < 1e-6 && Math.abs(moved[2] - before[2] - 10) < 1e-6, `rides along: ${before} → ${moved}`);
   assert.equal(b.frames.length, 0, 'a thing in the hand of a resting figurine asks no frames');
+});
+
+test('a thing in a hand is reached from the menu of its figurine, whose disc takes every tap', async () => {
+  const b = setup({ chars: [sheet('rin', 'Рин'), sheet('thunder', 'Гром')], tokens: [token('t-rin', 'rin'), token('t-thunder', 'thunder')], at: { 't-rin': [5, 5], 't-thunder': [9, 9] } });
+  b.show([shape('knife', { name: 'Нож', p: [5, 1, 5], carrier: { kind: 'token', id: 't-rin', offset: [0, 0, 0], ry: 0 } }), shape('crate')]);
+  b.store.select('t-rin');
+  const host = document.createElement('div');
+  document.body.append(host);
+  let closed = 0;
+  const rows = (id) => render(b.table.slots.figurineRows(id, { at: host, close: () => closed++, redraw() {} }), host);
+  rows('t-thunder');
+  assert.equal(host.querySelectorAll('.sh-row').length, 0);
+  rows('t-rin');
+  const [row, more] = host.querySelectorAll('.sh-row');
+  assert.equal(more, undefined);
+  assert.equal(text(row), 'В руке: «Нож»');
+  click(row);
+  assert.deepEqual([closed, b.things.selected(), b.store.selection()], [1, 'knife', null]);
+  await settle();
+  assert.match(text(b.card()), /Нож/);
 });
 
 test('a zone selected by its chip keeps the card open, though the things do not draw it', () => {

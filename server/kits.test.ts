@@ -194,6 +194,7 @@ test('the kits of the project: their files share no name with the starter set, a
     for (const kind of ['abilities', 'library'] as const) {
       const own = names(path.join(kits, id, kind));
       assert.deepEqual(own.filter((n) => starter(kind).includes(n)), [], `${id}/${kind}: a name of the starter set`);
+      if (kind === 'abilities') for (const n of own) assert.equal((JSON.parse(readFileSync(path.join(kits, id, kind, n), 'utf8')) as { status: string }).status, 'approved', `${n} comes checked`);
       assert.deepEqual((kit.also[kind] ?? []).filter((n) => !starter(kind).includes(`${n}.json`)), [], `${id}: also.${kind} names what the starter set has not`);
     }
   }

@@ -123,7 +123,7 @@ body.gm-mode .caption {
 .gm-desk-things { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gm-desk-error { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* the hit points of several figurines at once, in their menu (table/figure-group.ts) */
+/* the hit points of one figurine or several at once, in their menu (table/card-gm.ts, table/figure-group.ts) */
 .hpop-row.gm-group-hp .inp.hpop-in { flex: none; width: 88px; }
 /* «Урон целям» at a cast's line of the journal (table/cast-damage.ts) */
 .gm-hits { display: flex; flex-direction: column; gap: 4px; }

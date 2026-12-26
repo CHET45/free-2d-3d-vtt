@@ -58,15 +58,19 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   status.type = 'button';
   const text = el('span', 'net-text');
   status.append(el('span', 'net-dot'), text);
-  const showTitle = (): void => {
-    status.title = key ? t('Щёлкните, чтобы сменить персонажа') : t('Щёлкните, чтобы сменить персонажа или имя');
-  };
-  showTitle();
   // in the top-left row after the scene button, the notices on the line under it
   const { top, notices: noticeLine } = host.ui.shell;
   top.appendChild(status);
   const notices = createNotices(noticeLine, () => press());
   const { store } = table;
+  /** By a personal link the lobby has his own characters alone: with one, and playing it, there is nothing to change. */
+  const showTitle = (): void => {
+    const mine = store.myChars().length;
+    status.title = !key ? t('Щёлкните, чтобы сменить персонажа или имя')
+      : mine > 1 || (mine === 1 && store.mainChar() === null) ? t('Щёлкните, чтобы сменить персонажа') : '';
+  };
+  showTitle();
+  store.on(['phase', 'chars', 'selection'], showTitle);
 
   /** The store stays connecting until the first connect, so a link that cannot be made would never show as lost. */
   let failed = false;

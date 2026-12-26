@@ -2,7 +2,7 @@
   "v": 1,
   "id": "pull-sphere",
   "name": "Сфера притяжения",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "蒼", "color": "#2a6bff", "frame": "technique", "svg": "<g transform='rotate(0 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(90 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(180 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><g transform='rotate(270 32 32)'><path d='M52 32Q51 19 38 19' stroke='#a9c8ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><path d='M42 15l-4 4 5 3' stroke='#a9c8ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g><circle cx='32' cy='32' r='10' fill='currentColor' stroke='#ffffff' stroke-width='1.5'/><circle cx='29' cy='29' r='3' fill='#ffffff' fill-opacity='.8'/>" },
   "description": "В точке возникает сфера притяжения: всё в радиусе 15 футов тянет к ней.",

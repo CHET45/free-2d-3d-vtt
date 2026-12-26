@@ -1517,7 +1517,7 @@ export const EN_GM: Readonly<Record<string, string>> = {
   'Убрано павших: {0}. Вернуть можно кнопкой «↶» или Ctrl+Z.': 'Fallen removed: {0}. “↶” or Ctrl+Z brings them back.',
   'Следующий раунд: длительные эффекты, состояния и зоны отсчитывают один раунд, истёкшие снимаются': 'Next round: lasting effects, conditions and zones count one round, those that ran out are taken off',
   'Назад на раунд: счётчик и длительности вернутся, истёкшие в этом раунде эффекты появятся снова': 'One round back: the counter and the durations return, effects that ran out in this round appear again',
-  'Следующий ход: после последнего в списке начинается новый раунд, и всё, что длится, отсчитывает его': 'Next turn: after the last in the list a new round begins, and everything that lasts counts it',
+  'Следующий ход: после последнего в списке начинается новый раунд, и всё, что длится, отсчитывает его. Павшего противника пропускает, если все, кто его видит, знают, что он пал': 'Next turn: after the last in the list a new round begins, and everything that lasts counts it. Skips a fallen opponent when everybody who sees it knows that it has fallen',
   'Назад на ход: с первого в списке — к ходу, на котором кончился прошлый раунд, длительности вернутся': 'One turn back: from the first in the list to the turn the previous round ended at, the durations return',
   'Закончить бой': 'End the fight',
   'Закончить бой: счётчик раундов начнётся сначала, порядок ходов сотрётся. Сначала спросит': 'End the fight: the round counter starts over, the order of turns is cleared. Asks first',

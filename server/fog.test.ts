@@ -82,7 +82,7 @@ function fakeSight(w: World, opts: { geometry?: boolean } = {}) {
 interface Rig { w: World; fog: Fog; clock: ReturnType<typeof fakeClock>; sight: ReturnType<typeof fakeSight>; notices: Notice[]; file: string; dir: string }
 
 /** Ilya (Мио) in room A, Akira (Катя) and the shade (an NPC) in room B behind the wall, the door open. */
-function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open' | 'closed'; tickMs?: number; thread?: boolean; cellsLink?: (thread: boolean) => CellLink; packMs?: number; stableMs?: number; answerMs?: number; retryMs?: number; reopenMs?: number; log?: (line: string) => void } = {}): Rig {
+function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open' | 'closed'; tickMs?: number; thread?: boolean; cellsLink?: (thread: boolean) => CellLink; packMs?: number; blindMs?: number; stableMs?: number; answerMs?: number; retryMs?: number; reopenMs?: number; log?: (line: string) => void } = {}): Rig {
   const clock = fakeClock();
   const w = memoryWorld({
     chars: [
@@ -107,7 +107,7 @@ function rig(o: { dir?: string; fog?: boolean; geometry?: boolean; door?: 'open'
   const file = path.join(dir, 'fog', 'example.bin');
   const fog = openFog({
     world: w, sight, file, tmpDir: path.join(dir, 'tmp'), log: o.log ?? (() => {}), notice: (n) => notices.push(n), clock: () => clock.now(),
-    thread: o.thread ?? false, saveMs: 20, tickMs: o.tickMs ?? 10, cellsLink: o.cellsLink, packMs: o.packMs, stableMs: o.stableMs, answerMs: o.answerMs, retryMs: o.retryMs, reopenMs: o.reopenMs,
+    thread: o.thread ?? false, saveMs: 20, tickMs: o.tickMs ?? 10, cellsLink: o.cellsLink, packMs: o.packMs, blindMs: o.blindMs, stableMs: o.stableMs, answerMs: o.answerMs, retryMs: o.retryMs, reopenMs: o.reopenMs,
   });
   return { w, fog, clock, sight, notices, file, dir };
 }
@@ -465,12 +465,15 @@ describe('the fog of war on the server: sight per character', () => {
     assert.equal(off.fog.verdict(MIO, 't:t-shade'), 'live', 'Ilya stands in the doorway');
     await off.fog.close();
 
-    const blind = rig({ geometry: false });
+    const blind = rig({ geometry: false, blindMs: 300 });
     await blind.fog.settled();
     assert.equal(blind.fog.verdict(MIO, 't:t-shade'), 'none');
     assert.equal(blind.fog.verdict(MIO, 't:t-ilya'), 'live');
     assert.equal(blind.fog.status().cells, 'none');
-    assert.ok(blind.notices.some((n) => n.code === 'fog' && /геометрии обзора нет/.test(n.text)));
+    const toldBlind = () => blind.notices.filter((n) => n.code === 'fog' && /геометрии обзора нет/.test(n.text)).length;
+    assert.equal(toldBlind(), 0, 'the page of the GM may be sending it right now');
+    await new Promise((res) => setTimeout(res, 600));
+    assert.equal(toldBlind(), 1, 'nothing came in a while: the GM is told, once');
     // the geometry comes, then goes again: every verdict is told as changed when it fails closed
     blind.sight.setGeometry(true);
     await new Promise((res) => setImmediate(res));
@@ -494,6 +497,8 @@ describe('the fog of war on the server: sight per character', () => {
     await blind.fog.settled();
     assert.ok(blind.fog.cells(MIO)!.visible.includes(cellAt([9, 0, 0.5])));
     assert.ok(idsIn(blind.fog.cells(MIO)!.explored).length > before, 'explored grows after the gap');
+    await new Promise((res) => setTimeout(res, 400));
+    assert.equal(toldBlind(), 1, 'a gap that closed at once is not told');
     await blind.fog.close();
   });
 

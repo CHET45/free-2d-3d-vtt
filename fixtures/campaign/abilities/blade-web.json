@@ -2,7 +2,7 @@
   "v": 1,
   "id": "blade-web",
   "name": "Сеть разрезов",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "網", "color": "#ff3030", "frame": "technique", "svg": "<circle cx='32' cy='32' r='19' fill='currentColor' fill-opacity='.18' stroke='currentColor' stroke-opacity='.6' stroke-width='1.5'/><path d='M14 22L50 40M18 47L47 14M22 12L37 54M12 35L52 28M30 10L52 46' stroke='currentColor' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/><path d='M14 22L50 40M18 47L47 14M22 12L37 54M12 35L52 28M30 10L52 46' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>" },
   "description": "Область радиусом 20 футов покрывается сетью режущих линий.",

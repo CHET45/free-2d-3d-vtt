@@ -2,7 +2,7 @@
   "v": 1,
   "id": "fire-bolt",
   "name": "Огненный снаряд",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "▲", "color": "#ff7b22", "frame": "technique", "svg": "<path d='M14 50L36 22L44 30z' fill='#ffb347' fill-opacity='.55'/><path d='M18 49L37 25L41 29z' fill='#ffe08a'/><circle cx='42' cy='24' r='10' fill='currentColor' stroke='#0b0b10' stroke-width='2'/><circle cx='42' cy='24' r='5.5' fill='#ffd36a'/><circle cx='43.5' cy='22.5' r='2.4' fill='#ffffff'/><circle cx='24' cy='46' r='2' fill='#ffd36a'/><circle cx='18' cy='38' r='1.6' fill='#ffb347'/>" },
   "description": "Бросает в существо или предмет искру огня; горючая вещь, которую никто не держит, от попадания вспыхивает. Урон 1d10, с 5-го уровня 2d10, с 11-го 3d10, с 17-го 4d10.",

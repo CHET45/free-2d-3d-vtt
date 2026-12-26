@@ -1,11 +1,12 @@
 // The GM's chip beside the name in the bottom panel, through the panel's slot: «скрыт» or «виден», a button that hides
-// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, a condition, its hit points for the
+// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, damage and healing, a condition, its hit points for the
 // players, take off the scene (asked once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
 
 import { html, nothing } from 'lit-html';
 import { icon } from '../../shell/icons.ts';
 import { conditionHolder, openFigureConditions } from '../../table/ui/conditions.ts';
 import { errorText } from '../../table/ui/errors.ts';
+import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
@@ -51,6 +52,28 @@ function openHpRow(table: Table, id: string, off: boolean, close: () => void): T
     }}>${icon('eye')}${shown ? t('Не показывать хиты игрокам') : t('Показать хиты игрокам')}</button>`;
 }
 
+/** Damage and healing right in the menu, as the menu of a group has them; nothing for one without hit points. */
+function hpRow(table: Table, id: string, off: boolean, close: () => void): Tpl {
+  const { store } = table;
+  const tok = store.token(id);
+  if (!tok || (store.hpOf({ char: tok.char, token: id })?.hpMax ?? 0) <= 0) return nothing;
+  const go = (act: 'dmg' | 'heal') => (e: Event): void => {
+    const input = (e.currentTarget as HTMLElement).parentElement!.querySelector('input')!;
+    const n = readAmount(input.value);
+    if (n === undefined) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return;
+    }
+    changeHp(store, { char: tok.char, token: id }, act, n);
+    close();
+  };
+  return html`<div class="hpop-row gm-group-hp"><input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов')} placeholder=${t('Число')}
+      @input=${(e: Event) => (e.currentTarget as HTMLElement).removeAttribute('aria-invalid')}>
+    <button class="sh-btn" type="button" ?disabled=${off} title=${t('Урон сначала снимает временные хиты. Число вводите вы, стол сам ничего не снимает.')} @click=${go('dmg')}>${t('Нанести урон')}</button>
+    <button class="sh-btn" type="button" ?disabled=${off} @click=${go('heal')}>${t('Вылечить')}</button></div>`;
+}
+
 export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRows']> {
   const { store } = table;
   /** The figurine whose taking off is asked about; another menu asks anew. */
@@ -65,6 +88,7 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
         store.patchToken(id, { hidden: !tok.hidden });
         menu.close();
       }}>${icon('eye')}${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}</button>
+      ${hpRow(table, id, off, () => menu.close())}
       ${held === null ? nothing : html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
         @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}
       ${queueRow(table, id, () => menu.close())}

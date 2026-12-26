@@ -2,7 +2,7 @@
   "v": 1,
   "id": "shadow-beast",
   "name": "Зверь из тени",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "影", "color": "#3b2a66" },
   "description": "Тень на земле расходится лужей, и из неё поднимается зверь.",

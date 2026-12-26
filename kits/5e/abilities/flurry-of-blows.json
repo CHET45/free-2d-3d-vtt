@@ -2,7 +2,7 @@
   "v": 1,
   "id": "flurry-of-blows",
   "name": "Шквал ударов",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "≡", "color": "#4ec8ff", "frame": "attack", "svg": "<path d='M9 18h14M13 24h10M7 38h12M11 44h8' stroke='currentColor' stroke-width='3' stroke-linecap='round'/><rect x='27' y='13' width='20' height='15' rx='5' fill='#e9eef5' stroke='#0b0b10' stroke-width='2.2'/><path d='M32 13v6M37 13v6M42 13v6M27 22h7' stroke='#0b0b10' stroke-width='2' stroke-linecap='round'/><rect x='21' y='33' width='20' height='15' rx='5' fill='#e9eef5' stroke='#0b0b10' stroke-width='2.2'/><path d='M26 33v6M31 33v6M36 33v6M21 42h7' stroke='#0b0b10' stroke-width='2' stroke-linecap='round'/><path d='M50 16l4-3M50 25l5 1M44 36l5-2M44 45l5 2' stroke='currentColor' stroke-width='3' stroke-linecap='round'/>" },
   "description": "Сразу после атаки монах тратит очко ци и наносит ещё два быстрых безоружных удара.",

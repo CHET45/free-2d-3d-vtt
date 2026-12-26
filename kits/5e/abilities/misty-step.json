@@ -2,7 +2,7 @@
   "v": 1,
   "id": "misty-step",
   "name": "Туманный шаг",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "T", "color": "#cfd8e6", "frame": "technique", "svg": "<path d='M8 40Q14 32 22 38Q28 30 36 36Q44 30 50 38Q56 38 56 44Q56 50 48 50H14Q8 50 8 44z' fill='currentColor' stroke='#ffffff' stroke-width='3' stroke-linejoin='round'/><path d='M16 26q8-14 24-10' stroke='#ffffff' stroke-width='3.5' fill='none' stroke-linecap='round'/><path d='M36 10l6 6-8 3' stroke='#ffffff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='48' cy='22' r='3' fill='#ffffff'/>" },
   "description": "Заклинателя на миг окутывает серебристый туман, и он переносится до 30 футов в свободное место, которое видит.",

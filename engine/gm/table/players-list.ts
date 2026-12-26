@@ -128,8 +128,13 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       table.toast(t`${k.name} входит с нового устройства: ответьте вверху слева`);
     }
   };
-  /** The row whose «+ персонаж» list is open. */
-  let open: string | null = null;
+  /** The rows whose «+ персонаж» list is open: each until its player got a character or the GM closed it. */
+  let open: string[] = [];
+  const isOpen = (name: string): boolean => open.some((n) => sameName(n, name));
+  const shut = (name: string): void => {
+    open = open.filter((n) => !sameName(n, name));
+    view.refresh();
+  };
   /** A name just added: its list opens once the roster arrives with it. */
   let added: string | null = null;
   /** The row whose link was copied a moment ago. */
@@ -155,7 +160,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     if (added !== null && list.some((k) => sameName(k.name, added))) {
       const name = added;
       added = null;
-      if (!store.chars().some((c) => c.kind === 'pc' && sameName(c.owner, name))) open = name;
+      if (!store.chars().some((c) => c.kind === 'pc' && sameName(c.owner, name)) && !isOpen(name)) open.push(name);
     }
     view.refresh();
   });
@@ -171,8 +176,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   const give = (c: CharView, owner: string | null): void => {
     store.patchChar(c.id, { owner });
     table.toast(owner === null ? t`«${c.name}» больше ни за кем не закреплён` : t`«${c.name}» теперь у игрока ${owner}`);
-    open = null;
-    view.refresh();
+    shut(owner ?? '');
   };
 
   const send = async (op: PlayersOp, done: string): Promise<boolean> => {
@@ -322,7 +326,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${free.length ? html`<div class="gm-assign-sub">${t('Свободные')}</div><div class="gm-picks">${free.map((c) => pick(c, c.name))}</div>` : nothing}
       ${taken.length ? html`<div class="gm-assign-sub">${t('У других игроков')}</div><div class="gm-picks">${taken.map((c) => pick(c, `${c.name} · ${c.owner}`))}</div>` : nothing}
       ${!free.length && !taken.length ? html`<p class="gm-empty">${t('Нет персонажей игроков. Создайте их в «Фигурках».')}</p>` : nothing}
-      <button class="btn" type="button" @click=${() => { open = null; view.refresh(); }}>${t('Отмена')}</button>
+      <button class="btn" type="button" @click=${() => shut(l.name)}>${t('Отмена')}</button>
     </div>`;
   };
 
@@ -403,15 +407,19 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
               <button class="gm-player-take" type="button" aria-label=${t`Забрать «${c.name}» у игрока ${l.name}`} title=${t('Забрать персонажа у игрока')}
                 ?disabled=${off} @click=${() => { const ch = chars.find((x) => x.id === c.id); if (ch) give(ch, null); }}>×</button></span>`)
           : html`<span class="gm-player-none">${t('персонажа нет')}</span>`}
-        <button class="sh-chip gm-player-give" type="button" aria-expanded=${open !== null && sameName(open, l.name) ? 'true' : 'false'} ?disabled=${off}
-          @click=${() => { open = open !== null && sameName(open, l.name) ? null : l.name; view.refresh(); }}>${t('+ персонаж')}</button>
+        <button class="sh-chip gm-player-give" type="button" aria-expanded=${String(isOpen(l.name))} ?disabled=${off}
+          @click=${() => {
+            if (isOpen(l.name)) return shut(l.name);
+            open.push(l.name);
+            view.refresh();
+          }}>${t('+ персонаж')}</button>
       </div>
       ${key !== undefined
         ? linkRow({ ...l, key }, off)
         : first?.at === 'row' && sameName(first.name, l.name) ? askFirst(l.name, off)
         : html`<div class="gm-player-link"><button class="btn gm-player-invite" type="button" ?disabled=${off}
             title=${t('Добавить в список игроков и дать личную ссылку')} @click=${() => invite(l.name)}>${t('Дать личную ссылку')}</button></div>`}
-      ${open !== null && sameName(open, l.name) ? choices(l, off) : nothing}
+      ${isOpen(l.name) ? choices(l, off) : nothing}
     </div>`;
   };
 

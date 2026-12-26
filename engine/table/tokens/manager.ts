@@ -12,7 +12,7 @@ import { createVisualSlot } from '../figure/visual.ts';
 import type { Skin, VisualEnv, VisualSlot } from '../figure/types.ts';
 import { BARE_COLOR, BASE_TRIANGLES, GHOST_OPACITY, createBase, createRings } from './chrome.ts';
 import type { RingSpot } from './chrome.ts';
-import { billboardAngles, plateLevel } from './math.ts';
+import { billboardAngles, plateLevel, TILT_MOST } from './math.ts';
 import { createMoveMeasure } from './measure.ts';
 import { pickToken, screenBox, type PickHit } from './pick.ts';
 import type { PickItem } from './pick.ts';
@@ -475,8 +475,12 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
   const showMeasure = (m: MeasureRequest): void => {
     const e = entries.get(m.id);
     if (!e) return hideMeasure();
-    const rise = m.over === 'figure' ? e.view.lift + e.view.handle.height + PLATE_RISE : SPOT_RISE;
-    labelAt.set(m.to.x, m.to.y + rise, m.to.z);
+    // over the plate, wherever the plate stands (topOf)
+    topOf(e, top);
+    const figure = m.over === 'figure';
+    const back = figure ? top.back : 0;
+    const rise = figure ? e.view.lift + top.up + PLATE_RISE : SPOT_RISE;
+    labelAt.set(m.to.x - Math.sin(angles.azimuth) * back, m.to.y + rise, m.to.z - Math.cos(angles.azimuth) * back);
     measure.show(m.from, m.to, labelAt, e.view.display.look?.color ?? BARE_COLOR, m.fromUp);
     measuring = { id: m.id, over: m.over };
     dirty = true;
@@ -637,6 +641,22 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     }
   };
 
+  /**
+   * How far the top of a figurine on a floor goes back from the viewer and up, for its plate: from above the head falls on
+   * the body, and a plate over it would cover the figurine. A card leans back by itself; of any other the far rim is behind.
+   */
+  const topOf = (e: Entry, out: { up: number; back: number }): void => {
+    const h = e.view.handle.height;
+    out.up = h;
+    out.back = 0;
+    if (angles.tilt === 0 || e.view.up.y < 0.99 || e.view.display.down === true) return;
+    if (e.view.slot?.billboard === true) {
+      out.up = h * Math.cos(angles.tilt);
+      out.back = h * Math.sin(angles.tilt);
+    } else out.back = e.view.radius * angles.tilt / TILT_MOST;
+  };
+  const top = { up: 0, back: 0 };
+
   const placePlates = (width: number, height: number): void => {
     const labels = host.flags().labels;
     let n = 0;
@@ -654,8 +674,9 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       // overHead (math.ts) without its arrays: this runs for every figurine on every drawn frame
       const root = e.view.root.position;
       const up = e.view.up;
-      const rise = e.view.handle.height + PLATE_RISE;
-      item.over.set(root.x + up.x * rise, root.y + up.y * rise, root.z + up.z * rise);
+      topOf(e, top);
+      const rise = top.up + PLATE_RISE;
+      item.over.set(root.x + up.x * rise - Math.sin(angles.azimuth) * top.back, root.y + up.y * rise, root.z + up.z * rise - Math.cos(angles.azimuth) * top.back);
       item.distance = host.camera.position.distanceTo(item.over);
       item.level = plateLevel({
         shown: drawn(e),

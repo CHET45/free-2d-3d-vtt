@@ -1,7 +1,7 @@
 # The game master's console
 
 You have the same screen as a player and the console beside it: `G` opens and closes it. Bold words are the buttons as they
-stand on the screen. A right click on a figure or a thing opens its menu: the sheet, hide or show, take off the scene.
+stand on the screen. A right click on a figure or a thing opens its menu: the sheet, hide or show, damage and healing of a figure, take off the scene.
 
 ![The console over a flat map: the party with its hit points, the sections on the left](../images/console.webp)
 

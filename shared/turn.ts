@@ -19,11 +19,20 @@ export function roundOf(t: TurnState | null | undefined): number {
 /** How many cut rounds an order of turns remembers; «Назад» past them comes to the last turn of the round. */
 const CUTS = 50;
 
+/** Whom «Следующий ход» and «Назад» step over: the server says who has fallen (server/ops.ts `stepsOver`). */
+export type StepOver = (token: Id) => boolean;
+
+/** Those of the list who get a turn; the whole of it when nobody else is left. */
+function goers(list: readonly TurnSlot[], over: StepOver | undefined): readonly TurnSlot[] {
+  const up = over === undefined ? list : list.filter((s) => !over(s.token));
+  return up.length === 0 ? list : up;
+}
+
 /** Whose turn it was when `round` ended: the one it was cut short at, null when nobody's, else the last of the list. */
-function endOf(q: TurnQueue, round: number): Id | null {
+function endOf(q: TurnQueue, round: number, over?: StepOver): Id | null {
   const cut = q.cuts?.find((c) => c.round === round);
   if (cut?.at === null) return null;
-  return cut !== undefined && q.list.some((s) => s.token === cut.at) ? cut.at : (q.list.at(-1)?.token ?? null);
+  return cut !== undefined && q.list.some((s) => s.token === cut.at) ? cut.at : (goers(q.list, over).at(-1)?.token ?? null);
 }
 
 /** The order with the turn given to `at`. */
@@ -55,9 +64,9 @@ export function endFight(t: TurnState | null): TurnState | null {
  * «Следующий раунд»: the counter one up (at most the top of LIMITS.rounds); the same object at the top. An order of turns
  * that has begun starts over from its first.
  */
-export function nextRound(t: TurnState | null | undefined): TurnState {
+export function nextRound(t: TurnState | null | undefined, over?: StepOver): TurnState {
   const round = Math.min(LIMITS.rounds[1], roundOf(t) + 1);
-  const first = t?.queue?.list[0]?.token ?? null;
+  const first = goers(t?.queue?.list ?? [], over)[0]?.token ?? null;
   if (t && t.round === round && (t.queue === undefined || (t.queue.at === null && !t.queue.spent) || t.queue.at === first)) return t;
   return atRound(t, round, () => first);
 }
@@ -67,13 +76,14 @@ export function nextRound(t: TurnState | null | undefined): TurnState {
  * the round before ended at: its last, or the one «Следующий раунд» cut it short at. null in the first round with nothing to
  * take back.
  */
-export function backRound(t: TurnState | null | undefined): TurnState | null {
+export function backRound(t: TurnState | null | undefined, over?: StepOver): TurnState | null {
   const q = t?.queue;
-  if (t && q?.spent) return { ...t, queue: goesOn(q, q.list.at(-1)?.token ?? null) };
+  if (t && q?.spent) return { ...t, queue: goesOn(q, goers(q.list, over).at(-1)?.token ?? null) };
   const i = q === undefined || q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
-  if (t && q && i > 0) return { ...t, queue: { ...q, at: q.list[i - 1].token } };
+  const before = q === undefined || i < 0 ? undefined : goers(q.list, over).filter((s) => q.list.indexOf(s) < i).at(-1);
+  if (t && q && before) return { ...t, queue: { ...q, at: before.token } };
   const round = roundOf(t);
-  if (round > FIRST_ROUND) return atRound(t, round - 1, (o) => endOf(o, round - 1));
+  if (round > FIRST_ROUND) return atRound(t, round - 1, (o) => endOf(o, round - 1, over));
   // the first turn of all is taken back to the collecting of initiative
   return t && q && q.at !== null ? { ...t, queue: { ...q, at: null } } : null;
 }
@@ -95,11 +105,12 @@ export function queueOn(t: TurnState | null, on: boolean, tokens: readonly Id[])
 }
 
 /** «Следующий ход»: the first turn, the next one, or after the last the next round. Without anybody in the list: the next round. */
-export function passTurn(t: TurnState | null): TurnState {
+export function passTurn(t: TurnState | null, over?: StepOver): TurnState {
   const q = t?.queue;
-  if (!t || !q || q.list.length === 0 || q.spent) return nextRound(t);
+  if (!t || !q || q.list.length === 0 || q.spent) return nextRound(t, over);
   const i = q.at === null ? -1 : q.list.findIndex((s) => s.token === q.at);
-  return i + 1 < q.list.length ? { ...t, queue: { ...q, at: q.list[i + 1].token } } : nextRound(t);
+  const next = goers(q.list, over).find((s) => q.list.indexOf(s) > i);
+  return next ? { ...t, queue: { ...q, at: next.token } } : nextRound(t, over);
 }
 
 /** Changes the list of the order; the same object when `change` gives the same list, or there is no order. */

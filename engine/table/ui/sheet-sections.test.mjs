@@ -344,6 +344,23 @@ test('the features stop at their limit with «40 из 40»', () => {
 
 // ── «Достаток», own sections, «Экспорт», folding ──
 
+test('the sheet of an opponent tells no wealth that nobody set, and no source of a feature that says nothing', () => {
+  const c = yuliFile();
+  Object.assign(c, { wealth: null, kind: 'npc', owner: null });
+  c.features[0].source = 'other';
+  const b = tableBench({ role: 'gm' });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [view(c, 'gm')], tokens: [token('t-yuli', c.id)] }));
+  b.table.openSheet({ char: c.id, token: null });
+  dom.flush();
+  const main = () => section(b, 'main');
+  assert.equal(heading(main(), 'Достаток'), undefined);
+  assert.doesNotMatch(text(main()), /прочее/);
+  assert.match(text(main()), /происхождение/, 'one that says something stays');
+  edit(b);
+  assert.ok(fieldOf(main(), 'Уровень достатка'), '«Правка» can still set it');
+  assert.match(text(main()), /прочее/);
+});
+
 test('«Достаток»: «что это значит?» opens the level\'s description and the buying rule, without sums; «Правка» sets the level', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = player();

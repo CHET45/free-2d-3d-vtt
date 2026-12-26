@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { effectiveStatus } from '../approval.ts';
 import { LIMITS } from '../limits.ts';
 import { migrate, SCHEMA } from '../migrate.ts';
 import type { Ability } from '../model.ts';
@@ -58,9 +59,9 @@ test('every starter file is in the canonical form of the writer, byte for byte',
   }
 });
 
-test('every starter is a draft the GM has not seen: no tag, no remarks, no notes', () => {
+test('every starter comes checked, as those of the kits do: nothing for the GM to approve, no remarks, no notes', () => {
   for (const { id, ability } of starters) {
-    assert.equal(ability.status, 'draft', id);
+    assert.equal(effectiveStatus(ability), 'approved', id);
     assert.equal(ability.approvedTag, undefined, id);
     assert.deepEqual(ability.remarks, [], id);
     assert.equal(ability.gmNotes, '', id);

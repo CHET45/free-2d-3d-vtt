@@ -9,6 +9,7 @@ import type { Id } from '../../../shared/model.ts';
 import type { TurnOp } from '../../../shared/protocol.ts';
 import { icon } from '../../shell/icons.ts';
 import type { Table } from '../../table/table.ts';
+import { fallenHere } from '../../table/state/turn.ts';
 import { avatar } from '../../table/ui/parts.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
@@ -49,7 +50,7 @@ function queueBox(table: Table): Tpl {
       const c = store.charOf(s.token);
       const name = store.nameOf(s.token);
       const now = s.token === queue.at;
-      return html`<div class=${`gm-queue-row${now ? ' at' : ''}`}>${c ? avatar(c, 26, table.assetUrl) : nothing}
+      return html`<div class=${`gm-queue-row${now ? ' at' : ''}${fallenHere(store, s.token) ? ' down' : ''}`}>${c ? avatar(c, 26, table.assetUrl) : nothing}
         <span class="gm-queue-name" title=${name}>${name}${store.token(s.token)?.hidden ? html` <small>${t('скрыта')}</small>` : nothing}</span>
         <input class="inp" type="text" inputmode="decimal" size="4" placeholder="—" aria-label=${t`Инициатива: ${name}`} ?disabled=${off}
           ${field<number | null>({ value: s.init ?? null, format: written, parse: initiative, commit: (init) => void sendTurn(table, { kind: 'init', token: s.token, init }) })}>

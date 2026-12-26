@@ -2,7 +2,7 @@
   "v": 1,
   "id": "eldritch-blast",
   "name": "Мистический заряд",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "✶", "color": "#a35cff", "frame": "technique", "svg": "<circle cx='32' cy='32' r='17' fill='#0b0b10' stroke='currentColor' stroke-width='3.5'/><path d='M8 40L20 30L26 36L38 22L44 28L56 16' fill='none' stroke='#6dff9e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><path d='M8 40L20 30L26 36L38 22L44 28L56 16' fill='none' stroke='#ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><circle cx='32' cy='32' r='4' fill='currentColor'/>" },
   "description": "Из руки вырывается трещащий луч чистой силы. С ростом уровня лучей становится больше, и их можно направить в разные цели. У каждого луча своя атака и урон 1d10; лучей два с 5-го уровня, три с 11-го, четыре с 17-го.",

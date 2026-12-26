@@ -2,7 +2,7 @@
   "v": 1,
   "id": "lightning-line",
   "name": "Разряд",
-  "status": "draft",
+  "status": "approved",
   "remarks": [],
   "icon": { "glyph": "雷", "color": "#8fd0ff" },
   "description": "Молния бьёт по прямой на 60 футов и задевает всех на линии.",
