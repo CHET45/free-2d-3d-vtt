@@ -1465,6 +1465,7 @@ export const EN: Readonly<Record<string, string>> = {
   'неизвестный предмет в левой руке': 'unknown thing in the left hand',
   'неизвестное дополнение': 'unknown extra',
   'ожидался объект с частями фигуры или null': 'expected an object with the parts of a figure or null',
+  'в имени половина знака: он обрезан посередине': 'the name has half of a character, cut through the middle',
   'ожидалось имя копии удалённого': 'the name of a copy of something deleted was expected',
   'неизвестное поле фигуры': 'unknown field of a figure',
   'ожидался идентификатор части: строка': 'expected the id of a part: a string',

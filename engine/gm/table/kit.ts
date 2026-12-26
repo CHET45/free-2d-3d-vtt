@@ -91,10 +91,12 @@ export function opponentRequest(table: Sender, o: Opponent, count: number, hidde
     color: o.color,
     look: templateOf(store.chars(), o)?.look ?? { ...normalizeLook({}, o.color), scale: o.scale },
     count,
+    hidden,
     async commit(points) {
+      const unseen = hidden();
       const id = templateOf(store.chars(), o)?.id ?? await (making ??= make(table, o).finally(() => { making = null; }));
       if (id === null) return;
-      const res = await store.addTokens({ char: id, at: points, hidden: hidden() });
+      const res = await store.addTokens({ char: id, at: points, hidden: unseen });
       if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     },
   };
@@ -102,8 +104,8 @@ export function opponentRequest(table: Sender, o: Opponent, count: number, hidde
 
 const COUNT_MAX = 12;
 
-/** «Готовые противники»: folded until asked for. `hidden`: «Скрытно» of the form above, which these obey too. */
-export function kitBlock(table: Table, hidden: () => boolean, refresh: () => void): (off: boolean) => Tpl {
+/** «Готовые противники»: folded until asked for. `hidden`: «Скрытно» of the form above, which these obey too; `box`: the same box once more, the form may be scrolled away. */
+export function kitBlock(table: Table, hidden: () => boolean, box: (off: boolean) => Tpl, refresh: () => void): (off: boolean) => Tpl {
   let open = false;
   let count = 1;
   let query = '';
@@ -132,6 +134,7 @@ export function kitBlock(table: Table, hidden: () => boolean, refresh: () => voi
       refresh();
     }}>${t`${open ? '▾' : '▸'} Готовые противники`}</button>
     ${open ? html`<div class="gm-quick-row"><span class="gm-note">${t('Лист с атаками готов, правьте как угодно. Сколько ставить:')}</span>
+        ${box(off)}
         <span class="stepper gm-count">
           <button type="button" class="icon-btn small" aria-label=${t('Убавить')} ?disabled=${off || count <= 1} @click=${() => step(-1)}>−</button>
           <b role="status">${count}</b>

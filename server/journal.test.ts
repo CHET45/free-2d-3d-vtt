@@ -489,6 +489,16 @@ describe('the journal: history', () => {
   });
 });
 
+test('a return to the start takes the steps of the GM’s helper out too, and leaves the line of the start', () => {
+  const r = room();
+  r.journal.began();
+  r.journal.line({ kind: 'help:sound', did: 'stop' }, player('Мио'));
+  const kinds = () => r.journal.history(r.gm.socket).map((e) => e.kind);
+  assert.deepEqual(kinds(), ['say', 'service']);
+  r.journal.takeBack(-1, Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(kinds(), ['say']);
+});
+
 test('the pictures shown: a flood of talk pushes none out, a return to the start keeps them for the shelf, a new name takes them along', () => {
   const saved: ShownLine[][] = [];
   const mio = probe('p1', player('Мио'));

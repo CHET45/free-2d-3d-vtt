@@ -264,6 +264,18 @@ test('the instruction is shown again while the mode lasts', () => {
 
 // ── the preview ───────────────────────────────────────────────────────────────
 
+test('a group that would be hidden says so in the hint and at the pointer, as the box stands now', () => {
+  const s = stage();
+  setPlaceHidden(true);
+  const { req } = request({ hidden: placeHidden });
+  startPlacing(s.table, req);
+  assert.match(s.app.hints.at(-1), /куда поставить: Гоблин ×3, скрытно\. Shift/);
+  assert.equal(s.hover(3, 4).hover.hover.tip, 'Гоблин ×3, скрытно');
+  setPlaceHidden(false);
+  assert.match(s.app.hints.at(-1), /куда поставить: Гоблин ×3\. Shift/, 'said again when the box is cleared with the group at the pointer');
+  assert.equal(s.hover(5, 4).hover.hover.tip, 'Гоблин ×3');
+});
+
 test('the preview follows the pointer: one ring per figurine on the floor, the tip is the title', () => {
   const s = stage();
   startPlacing(s.table, request().req);
@@ -343,7 +355,7 @@ test('on touch there is no preview: the tap point is the centre', async () => {
 
 // ── the remembered «Скрытно» ──────────────────────────────────────────────────
 
-test('«Скрытно» is remembered between placements', () => {
+test('«Скрытно» is remembered between placements', async () => {
   const store = new Map();
   globalThis.localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -355,6 +367,8 @@ test('«Скрытно» is remembered between placements', () => {
     setPlaceHidden(true);
     assert.equal(store.get('dnd3d-gm-place-hidden'), '1');
     assert.equal(placeHidden(), true);
+    // another evening, the page read anew
+    assert.equal((await import('./place.ts?evening')).placeHidden(), true);
     setPlaceHidden(false);
     assert.equal(placeHidden(), false);
   } finally {
@@ -362,7 +376,7 @@ test('«Скрытно» is remembered between placements', () => {
   }
 });
 
-test('without storage «Скрытно» starts off and a change does not throw', () => {
+test('without storage «Скрытно» starts off, and what is ticked holds for this page', async () => {
   globalThis.localStorage = {
     getItem: () => {
       throw new Error('denied');
@@ -372,8 +386,15 @@ test('without storage «Скрытно» starts off and a change does not throw'
     },
   };
   try {
-    assert.equal(placeHidden(), false);
-    setPlaceHidden(true);
+    const place = await import('./place.ts?private');
+    assert.equal(place.placeHidden(), false);
+    let told = 0;
+    const off = place.onPlaceHidden(() => told++);
+    place.setPlaceHidden(true);
+    assert.equal(place.placeHidden(), true);
+    off();
+    place.setPlaceHidden(false);
+    assert.equal(told, 1);
   } finally {
     delete globalThis.localStorage;
   }

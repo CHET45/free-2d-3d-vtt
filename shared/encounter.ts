@@ -54,6 +54,25 @@ export function numbered(name: string, n: number): string {
   return head.trimEnd() + tail;
 }
 
+/** The number a figurine of a template goes by: 1 for the one with the name alone, 0 for a name the GM gave it («Пост 12» too). */
+export function numberOf(name: string, label: string | null): number {
+  if (label === null) return 1;
+  const n = Number(/\d+$/.exec(label)?.[0] ?? 0);
+  return label === numbered(name, n) ? n : 0;
+}
+
+/** What a figurine goes by when the name of its own is taken off: the number it has, else the first that none of `others` of its character has, so a figurine named and unnamed is back at its own; null: the name alone, there is nobody to mix it up with. `told`: those of `others` it may show that it knows of, where not all of them. */
+export function plainLabel(c: { name: string; unique: boolean }, label: string | null, others: ReadonlyArray<string | null>, told = others): string | null {
+  const numbers = (list: ReadonlyArray<string | null>): Set<number> => new Set(c.unique ? [] : list.map((l) => numberOf(c.name, l)).filter((n) => n > 0));
+  if (numbers(others).size === 0) return null;
+  if (label !== null && numberOf(c.name, label) > 0) return label;
+  const taken = numbers(told);
+  if (taken.size === 0) return null;
+  let n = 1;
+  while (taken.has(n)) n++;
+  return numbered(c.name, n);
+}
+
 const collator = new Intl.Collator('ru', { numeric: true });
 
 /**
@@ -70,8 +89,7 @@ export function kept<T extends { char: Id; p: Vec3; ry: number; label: string | 
     if (!c || c.owner !== null || from.summon !== undefined || (c.unique && seen.has(from.char))) return [];
     seen.add(from.char);
     // a number the server gave is given anew each time; a word of the GM's stays
-    const n = c.unique ? null : /\d+$/.exec(from.label ?? '');
-    const label = n && from.label === numbered(c.name, Number(n[0])) ? null : from.label;
+    const label = !c.unique && numberOf(c.name, from.label) > 0 ? null : from.label;
     return [{ from, p: from.p, label, by: from.label ?? c.name }];
   }).sort((a, b) => collator.compare(a.by, b.by));
   return arrangement(some).map(({ from, at, label }) => ({ from, figure: { char: from.char, at, ry: from.ry, label } }));

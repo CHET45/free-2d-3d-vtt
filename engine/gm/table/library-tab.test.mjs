@@ -15,6 +15,7 @@ registerHooks({
 });
 
 const { charChips, createNew, deleteConfirm, ownerChoices, placeRequest } = await import('./library-tab.ts');
+const { setPlaceHidden } = await import('./place.ts');
 
 const look = (color = '#c8644a') => ({ kind: 'standee', color, scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 });
 const gmChar = (over = {}) => ({
@@ -22,15 +23,6 @@ const gmChar = (over = {}) => ({
   stats: [10, 10, 10, 10, 10, 10], defense: 10, speed: 30, vitals: { hp: 10, hpMax: 10, hpTemp: 0, counters: [] },
   notes: '', gmNotes: '', abilities: [], ...over,
 });
-
-function withStorage(values, fn) {
-  globalThis.localStorage = { getItem: (k) => values[k] ?? null, setItem: (k, v) => (values[k] = String(v)) };
-  try {
-    return fn();
-  } finally {
-    delete globalThis.localStorage;
-  }
-}
 
 // ── chips ─────────────────────────────────────────────────────────────────────
 
@@ -76,6 +68,7 @@ function table(answer) {
   return {
     t: {
       store: {
+        char: () => undefined,
         async createChar(req) {
           sent.push(['char:create', req]);
           return answer ?? { ok: true, id: 'new-1' };
@@ -119,10 +112,33 @@ test('«Поставить» places the character with its look and the remember
   assert.equal(req.count, 3);
   assert.equal(req.color, '#3366cc');
   assert.equal(req.look, c.look);
-  await withStorage({ 'dnd3d-gm-place-hidden': '1' }, () => req.commit([[0, 0, 0], [1, 0, 0], [2, 0, 0]]));
+  setPlaceHidden(true);
+  assert.equal(req.hidden(), true);
+  await req.commit([[0, 0, 0], [1, 0, 0], [2, 0, 0]]);
   assert.deepEqual(r.sent, [['token:add', { char: 'goblins', at: [[0, 0, 0], [1, 0, 0], [2, 0, 0]], hidden: true }]]);
-  await withStorage({}, () => req.commit([[5, 0, 5]]));
-  assert.equal(r.sent[1][1].hidden, false);
+  setPlaceHidden(false);
+  await req.commit([[5, 0, 5]]);
+  assert.equal(r.sent[1][1].hidden, false, 'as the box stands at the click');
+});
+
+test('a character of a player, a free one for a player and a companion are put down in sight, whatever the box says', async () => {
+  const r = table();
+  setPlaceHidden(true);
+  try {
+    for (const over of [{ kind: 'pc', owner: 'Аня' }, { kind: 'pc', owner: null }, { kind: 'npc', owner: 'Аня', unique: false }]) {
+      const req = placeRequest(r.t, gmChar(over), 2);
+      assert.equal(req.hidden(), false);
+      await req.commit([[0, 0, 0], [1, 0, 0]]);
+      assert.equal(r.sent.at(-1)[1].hidden, false);
+    }
+    // given to a player while the group is at the pointer
+    const req = placeRequest(r.t, gmChar({ id: 'free' }), 1);
+    r.t.store.char = () => gmChar({ id: 'free', owner: 'Мио' });
+    await req.commit([[0, 0, 0]]);
+    assert.equal(r.sent.at(-1)[1].hidden, false);
+  } finally {
+    setPlaceHidden(false);
+  }
 });
 
 test('a refused placement says why', async () => {

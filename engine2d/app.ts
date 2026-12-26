@@ -97,6 +97,8 @@ export interface App2d extends TableHost {
   setView(v: View, glide?: boolean): void;
   /** The whole map (Home, «Вся карта»), beside the docked panel when one is open. */
   fit(glide?: boolean): void;
+  /** A bar over the bottom panel covers `px` of the screen from its lower edge: a map shown whole stands above it. */
+  keepAbove(px: number): void;
   /** The view to a map point, keeping the scale unless it is far out. */
   lookAt(x: number, z: number, glide?: boolean): void;
   screen(): Size;
@@ -905,6 +907,10 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       setView(v, smooth);
     },
     fit,
+    keepAbove(px) {
+      fitRoom.over(px);
+      if (whole) fit();
+    },
     lookAt: look,
     screen: () => screen,
     room() {

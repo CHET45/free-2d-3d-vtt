@@ -117,7 +117,11 @@ export interface ChronicleHold { vitalsMs: number; moveMs: number; awayMs: numbe
 export const HOLD: ChronicleHold = { vitalsMs: 5000, moveMs: 10_000, awayMs: 60_000, moveMinM: 0.3 };
 
 /** Where a session stood when its server closed for another scene, or fell: enough for the next server to go on with it. */
-export interface ChronicleCarry { session: string; file: string; part: number; n: number; scene: string }
+export interface ChronicleCarry {
+  session: string; file: string; part: number; n: number; scene: string;
+  /** What the GM was told a moment before he changed the scene and may not have read (`goOn` of play-session.ts). */
+  news?: string;
+}
 
 /** Lines do not reach the disk, `why` in Russian. `stopped`: none is written any more; else each next line is tried. */
 export interface ChronicleTrouble { stopped: boolean; why: string }

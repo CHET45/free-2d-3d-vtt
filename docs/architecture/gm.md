@@ -5,9 +5,12 @@
 «Повтор»: `model.ts` (pure: the chronicle's lines → a timeline on the replay's clock with pauses shortened, the table at any moment, the start from the `snapshot` line or read off an old file's lines, `shownTo`/`viewOf` for one player's eyes)
 
 - `cast.ts` — a cast line → the CastEvent, through `prepareCast` and the ability as it is now
-- `play.ts` — what the server would have sent: snapshots on a jump, glides, casts, deltas, journal lines
+- `play.ts` — what the server would have sent: snapshots on a jump, glides, casts, deltas, journal lines, the fog drawn by hand; without the walls and the pencil's lines of the table now; by a player's eyes other people's sheets are cards
 - `wire.ts` — a Wire that refuses every request
-- `page.ts` — `/gm/?replay=<session>`: the table on that wire, the GM socket used once for the sheets and closed, the timeline bar, `window.__replay`
+- `storage.ts` — `localStorage` of a replay page, read as it is and written into the tab alone (`keepStorageApart`, before anything mounts)
+- `note.ts` — the note of the bar: what the recording does not tell
+- `run.ts` — `/gm/?replay=<session>`, common to both clients: the GM socket used once for the sheets and closed, the timeline bar, `window.__replay`; the page gives it `mount`, its table on that wire
+- `page.ts` — `mount` of a 3D scene; `engine2d/gm/replay.ts` — of a flat one, which keeps its map above the bar (`keepAbove`) and draws the fog by a player's eyes. The raised view sends the address to the flat page
 - `entry.ts` — the block «Повтор» of «Сцена»
 
 ## `engine/gm/`

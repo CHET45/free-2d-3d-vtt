@@ -11,7 +11,7 @@ import type { Vec3 } from '../../shared/model.ts';
 import type { KnownWalls } from '../../shared/protocol.ts';
 import type { InputMode } from '../../engine/input-core.ts';
 import { mountCopies } from '../../engine/gm/table/copy.ts';
-import { PLACE_TOKEN_MODE, type PlaceRequest } from '../../engine/gm/table/place.ts';
+import { onPlaceHidden, PLACE_TOKEN_MODE, placeTitle, type PlaceRequest } from '../../engine/gm/table/place.ts';
 import { touchPage } from '../../engine/gm/touch-page.ts';
 import { clusterOffsets } from '../../engine/table/state/geometry.ts';
 import type { Table } from '../../engine/table/table.ts';
@@ -154,16 +154,18 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
     });
   };
   const finger = touchPage();
-  const instruction = (finger ? t`Коснитесь места, куда поставить: ${req.title}` : t`Щёлкните по карте, куда поставить: ${req.title}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`)
+  const instruction = (): string => (finger ? t`Коснитесь места, куда поставить: ${placeTitle(req)}` : t`Щёлкните по карте, куда поставить: ${placeTitle(req)}. Alt — не по клеткам. Shift — поставить ещё. Esc — отмена`)
     + (group && !finger ? `. ${t('Красный пунктир: фигурка окажется за стеной')}` : '');
   let pointer: { x: number; y: number; alt: boolean } | null = null;
   let hinted = performance.now();
+  /** The words of the hint as they were said last. */
+  let said = '';
   // Each click's commit waits for the one before: a second group of a new NPC must find the first one's character
   let queue: Promise<void> = Promise.resolve();
 
   const flash = (): void => {
     hinted = performance.now();
-    ctx.ui.flashHint(instruction);
+    ctx.ui.flashHint((said = instruction()));
   };
   const spots = (px: number, py: number, alt: boolean): Array<[number, number]> => {
     const [x, z] = ctx.toMap(px, py);
@@ -199,6 +201,7 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
     if (performance.now() - hinted >= HINT_EVERY_MS) flash();
   }, 1000);
 
+  const offHidden = onPlaceHidden(flash);
   const mode: InputMode = {
     id: PLACE_TOKEN_MODE,
     bodyClass: 'placing',
@@ -206,7 +209,7 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
     hover(p) {
       pointer = { x: p.x, y: p.y, alt: p.alt };
       ctx.markDirty('tools');
-      return { tip: req.title, cursor: 'crosshair' };
+      return { tip: placeTitle(req), cursor: 'crosshair' };
     },
     click(p) {
       const points: Vec3[] = spots(p.x, p.y, p.alt).map(([x, z]) => [x, ctx.floors.now().y, z]);
@@ -222,12 +225,13 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
       return true;
     },
     exit() {
+      offHidden();
       offDraw();
       window.clearInterval(hintTimer);
       pointer = null;
       // the chip would go on asking for a click that nothing hears any more
       const chip = ctx.ui.hud.querySelector('.hint-chip');
-      if (chip && chip.textContent === instruction) chip.classList.remove('show');
+      if (chip && chip.textContent === said) chip.classList.remove('show');
       ctx.markDirty('tools');
     },
   };

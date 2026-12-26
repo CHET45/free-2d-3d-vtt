@@ -17,7 +17,7 @@ import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { removedList } from '../removed-list.ts';
-import { groupTitle, placeHidden, placeTokens } from './place.ts';
+import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -65,15 +65,21 @@ export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openShee
   table.openSheet({ char: res.id, token: null }, { fresh: true });
 }
 
-/** What the place mode gets for «Поставить»: the character's own look, the remembered «Скрытно». */
+/** A character for a player, or already with one, and a companion of theirs: whoever plays it must see it. */
+const ofPlayers = (c: CharView): boolean => c.kind === 'pc' || c.owner !== null;
+
+/** What the place mode gets for «Поставить»: the character's own look, and «Скрытно» for all but the players' own. */
 export function placeRequest(table: Pick<Table, 'store' | 'toast'>, c: CharView, count: number): PlaceRequest {
+  // given to a player while the group is at the pointer
+  const hidden = (): boolean => placeHidden() && !ofPlayers(table.store.char(c.id) ?? c);
   return {
     title: groupTitle(c.name, count),
     color: c.look.color,
     look: c.look,
     count,
+    hidden,
     async commit(points) {
-      const res = await table.store.addTokens({ char: c.id, at: points, hidden: placeHidden() });
+      const res = await table.store.addTokens({ char: c.id, at: points, hidden: hidden() });
       if (!res.ok) table.toast(t`Не получилось: ${errorText(res)}`);
     },
   };
@@ -233,7 +239,8 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     follow(chars);
     const long = chars.length >= SEARCH_FROM;
     const found = long ? chars.filter((c) => finds(find, [c.name, c.subtitle, c.owner])) : chars;
-    return html`<h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
+    return html`<div class="gm-lib-top"><h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
+        ${hiddenBox(off, t('Игроки не увидят фигурки, пока вы их не покажете. Персонажи игроков и их спутники всегда на виду'))}</div>
       <div class="gm-lib-head">
         <button class="btn" type="button" ?disabled=${off} @click=${() => make('pc')}>${t('+ Персонаж')}</button>
         <button class="btn" type="button" ?disabled=${off} @click=${() => make('npc')}>${t('+ Шаблон')}</button>
@@ -248,6 +255,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   };
 
   const view = mountView(tab.body, store, ['chars', 'tokens', 'roster', 'phase'], template, () => visible);
+  const offHidden = onPlaceHidden(() => view.refresh());
   // Above the drag (30), the sheet (20) and the selection (10): one Escape closes the open «⋯» first
   const offKey = ctx.input.bindKey('Escape', () => visible && closeMenu(), 40);
   tab.onShow(() => {
@@ -264,6 +272,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     host: tab.body,
     refresh: view.refresh,
     dispose() {
+      offHidden();
       offKey();
       view.dispose();
     },

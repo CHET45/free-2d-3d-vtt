@@ -22,6 +22,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **“Start the session” leaves the log.** It puts the line “The session has begun” there; before, everything said and rolled
   until then was gone for good. “Return to the start” takes out only the rolls, abilities and messages of the session, which stay in its
   recording; if a part of it did not reach the disk, the log stays whole.
+- **The replay works on a flat map too.** “Scene” → “Replay” plays a recorded evening there: the figures walk, abilities play, hit points and
+  rounds change, and the fog drawn by hand is as it was; through the eyes of a player it hides what it hid. The recording does not keep
+  walls, things and zones. A button closes the replay, and on a phone its bar is shorter and no longer covers the open log.
+  Through a player's eyes the hit points of others stay hidden, and the lines of the log have the time of that evening.
 - A long log has a search over its lines. A long entry of the diary shows its beginning, and “Show all of it” the rest.
 - The log stays at its last line when a phone is turned or the window changes its size. The words “It is dark here” and a request for
   a roll no longer lie over an open panel at the side.
@@ -71,6 +75,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   words about cursed energy are gone from the journal, the tips and the loading screen: they stand only where the addition is on.
 - **A recording outlives a fall of the server.** The session goes on by itself in the same record, with the same “Return to the start”,
   when its last event is not older than two hours, and the game master reads how long the break was. A server stopped in order ends the recording as before.
+- **A name for one figure**: the field in its menu names an ambush or a leader among figures of one kind, for everybody who sees it; an
+  empty field brings the character's name back, with its number among others of its kind.
+- **“Hidden” over the list of characters** is the box of the quick NPC: what you put down obeys it at the click, and the hint says so. A
+  player's character placed from the list is always in sight; before, a box ticked another evening hid it from its own player.
+- A session begun after the clock of the computer was put right goes on after a fall of the server like any other.
 - **A single opponent has no number**: the first goblin is “Goblin”, the next “Goblin 2”; several put down at once are numbered from 1.
 - **A turn given by hand to a hidden figure** changes nothing on a player's page. Before, the page went back up the list to the last
   figure the player sees above the hidden one, and could say “Your turn” to one whose turn it was not. The same holds when the

@@ -10,6 +10,7 @@ import { lookAtPoint } from '../net/marks.ts';
 import { calledLook } from './call-look.ts';
 import { mountGmFloors } from './floors.ts';
 import { startGmSession } from './net.ts';
+import { replaySession } from './replay/run.ts';
 import { isFreshScene, markFreshScene } from './scenes-tab.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -18,6 +19,8 @@ export function startRaisedGm(page: ScenePage): void {
     markFreshScene(page.id);
     location.assign(otherView('gm', true));
   };
+  // a recorded session plays on the flat map: a player's eyes and the fog of the moment are drawn there
+  if (replaySession()) return location.replace(otherView('gm', true) + location.search);
   // a scene just made: its map is set up first
   if (isFreshScene(page.id)) return editFlat();
   startGmSession(sceneOfMap(page), undefined, {

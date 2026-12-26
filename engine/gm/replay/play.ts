@@ -2,11 +2,12 @@
 // that no server is behind. A jump is a fresh snapshot; playing on sends the events as their moments pass — a move as a
 // glide, a cast as the cast itself, hit points and the round as deltas, rolls and messages to the journal. DOM-free.
 
+import { emptyMask, type MaskChange } from '../../../shared/mask.ts';
 import type { Ability } from '../../../shared/model.ts';
 import { baseRadius, lookHeight } from '../../../shared/figure.ts';
 import type { Id, Vec3, Vitals } from '../../../shared/model.ts';
 import type { CastEvent, Delta, JournalEntry, RollEvent, Snapshot, TokenMove } from '../../../shared/protocol.ts';
-import type { CharView, TokenView } from '../../../shared/view.ts';
+import { viewChar, type CharGm, type CharView, type TokenView } from '../../../shared/view.ts';
 import { replayCast } from './cast.ts';
 import { applyLine, copyState, hiddenFor, shownTo, viewOf } from './model.ts';
 import type { Replay, ReplayEvent, ReplayHp, ReplayState, ReplayToken, Viewer } from './model.ts';
@@ -54,8 +55,14 @@ function resolver(base: Snapshot): (t: ReplayToken) => Id | null {
 
 const withHp = (v: Vitals, hp: ReplayHp | undefined): Vitals => (hp ? { ...v, ...hp } : v);
 
-/** The views of a moment: figurines and sheets as a GM snapshot carries them. */
-export function viewsOf(state: ReplayState, base: Snapshot, rev: () => number): { tokens: TokenView[]; chars: CharView[]; unknown: string[] } {
+/**
+ * The views of a moment: figurines and sheets as a GM snapshot carries them. Through a player's eyes the sheets that are not
+ * his come as cards, with the hit points of players' characters alone, and somebody else's figurine without its own: neither
+ * those of the moment nor those of the table now. The recording does not tell whose the GM had opened, so none show.
+ */
+export function viewsOf(full: ReplayState, base: Snapshot, rev: () => number, viewer: Viewer | null = null): { tokens: TokenView[]; chars: CharView[]; unknown: string[] } {
+  const state = viewOf(full, viewer);
+  const theirs = (char: Id): boolean => viewer !== null && !viewer.chars.has(char);
   const charOf = resolver(base);
   const chars = new Map(base.table.chars.map((c) => [c.id, c]));
   const now = new Map(base.table.tokens.map((t) => [t.id, t]));
@@ -70,7 +77,7 @@ export function viewsOf(state: ReplayState, base: Snapshot, rev: () => number): 
     }
     const was = now.get(t.token);
     const unique = 'unique' in c ? c.unique : true;
-    const vitals = unique ? null : withHp(was?.vitals ?? ('vitals' in c ? c.vitals : { hp: 0, hpMax: 0, hpTemp: 0, counters: [] } as unknown as Vitals), t.hp);
+    const vitals = unique || theirs(char) ? null : withHp(was?.vitals ?? ('vitals' in c ? c.vitals : { hp: 0, hpMax: 0, hpTemp: 0, counters: [] } as unknown as Vitals), t.hp);
     tokens.push({
       rev: rev(), id: t.token, char, p: [...t.p] as Vec3, ry: t.ry, label: t.label, hidden: t.hidden, vitals,
       ...(was?.up && was.p.every((x, i) => Math.abs(x - t.p[i]) < 1e-3) ? { up: was.up } : {}),
@@ -78,7 +85,9 @@ export function viewsOf(state: ReplayState, base: Snapshot, rev: () => number): 
     });
   }
   const sheets = base.table.chars.map((c): CharView => {
-    const hp = state.chars.get(c.id);
+    // the numbers of a player's character are everybody's, on its card
+    const hp = full.chars.get(c.id);
+    if (theirs(c.id) && c.view === 'gm') return viewChar({ ...c, vitals: withHp(c.vitals, hp) } as CharGm, rev(), 'card');
     if (!hp || !('vitals' in c)) return c;
     return { ...c, rev: rev(), vitals: withHp(c.vitals, hp) } as CharView;
   });
@@ -88,7 +97,10 @@ export function viewsOf(state: ReplayState, base: Snapshot, rev: () => number): 
 const sameToken = (a: TokenView, b: TokenView): boolean =>
   a.char === b.char && a.ry === b.ry && a.hidden === b.hidden && a.label === b.label && a.p.every((x, i) => x === b.p[i])
   && JSON.stringify(a.vitals) === JSON.stringify(b.vitals);
-const hpKey = (c: CharView): string => ('vitals' in c ? `${c.vitals.hp}/${c.vitals.hpMax}/${c.vitals.hpTemp}` : '');
+const hpKey = (c: CharView): string => {
+  const hp = 'vitals' in c ? c.vitals : c.hp;
+  return hp ? `${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : '';
+};
 
 /** A replay id for a line's thing: the same line played again after a jump is a new event on the page. */
 const playId = (id: string, epoch: number): Id => `${id.slice(0, 30)}-${epoch.toString(36)}`.slice(0, 40);
@@ -98,18 +110,21 @@ export function createPlayer(d: PlayerDeps): Player {
   const abilities = new Map<Id, Ability>(base.table.abilities.flatMap((a) => ('fx' in a ? [[a.id, a as unknown as Ability] as const] : [])));
   const looks = new Map(base.table.chars.flatMap((c) => ('look' in c ? [[c.id, c.look] as const] : [])));
   let revs = 1_000_000;
+  /** Counts the changes of the fog drawn by hand, as a server does. */
+  let maskRev = 0;
   const rev = () => ++revs;
   let at = 0;
   let epoch = 0;
   let viewer: Viewer | null = null;
   let state: ReplayState = replay.stateAt(0);
-  let shown = viewsOf(viewOf(state, null), base, rev);
+  let shown = viewsOf(state, base, rev);
   let missing: string[] = [];
 
   function journalOf(e: ReplayEvent, before: ReplayState): JournalEntry | null {
     const l = e.line;
     const id = playId(`${l.kind.replace(/[^a-z]/g, '')}${l.n}`, epoch);
-    const time = d.now();
+    // the evening's own time, not that of the watching
+    const time = l.at;
     if (l.kind === 'turn:round') return { id, at: time, kind: 'round', phase: 'round', round: l.round };
     if (l.kind === 'turn:stop') return { id, at: time, kind: 'round', phase: 'stop', round: l.round };
     if (l.kind === 'message') return { id, at: time, kind: 'say', by: l.who === 'player' ? l.player ?? '' : '', role: l.who === 'player' ? 'player' : 'gm', to: l.to, text: l.text, ...(l.names ? { names: viewer === null || l.to === 'player' ? l.names : [viewer.name] } : {}) };
@@ -141,7 +156,7 @@ export function createPlayer(d: PlayerDeps): Player {
   function rollOf(e: ReplayEvent, before: ReplayState): RollEvent {
     const l = e.line;
     if (l.kind !== 'roll') throw new Error('not a roll');
-    const time = d.now();
+    const time = l.at;
     // a viewer reads the name of a figurine he sees; else the roll goes by the character
     const t = l.figure === undefined ? undefined : before.tokens.get(l.figure.token);
     const figure = viewer === null || (t !== undefined && !hiddenFor(before, t, viewer)) ? l.figure : undefined;
@@ -155,7 +170,7 @@ export function createPlayer(d: PlayerDeps): Player {
     epoch++;
     state = replay.stateAt(at);
     const seen = viewOf(state, viewer);
-    shown = viewsOf(seen, base, rev);
+    shown = viewsOf(state, base, rev, viewer);
     missing = shown.unknown;
     // the journal up to this moment, as the viewer had it
     const journal: JournalEntry[] = [];
@@ -178,6 +193,7 @@ export function createPlayer(d: PlayerDeps): Player {
       problems: [],
       casts: [],
       journal: journal.slice(-JOURNAL_KEEP),
+      mask: { ...(state.mask ?? emptyMask()), rev: maskRev },
       table: {
         ...base.table,
         chars: shown.chars,
@@ -186,6 +202,9 @@ export function createPlayer(d: PlayerDeps): Player {
       },
     };
     delete (snap as { playSession?: unknown }).playSession;
+    // of the table now, and the recording holds neither
+    delete snap.walls;
+    delete snap.sketch;
     delete snap.table.env;
     if (seen.round === null) delete snap.table.turn;
     d.emit('cast:stop', null);
@@ -199,7 +218,7 @@ export function createPlayer(d: PlayerDeps): Player {
     applyLine(after, e.line);
     state = after;
     const visible = shownTo(e, before, viewer);
-    const next = viewsOf(viewOf(after, viewer), base, rev);
+    const next = viewsOf(after, base, rev, viewer);
     missing = next.unknown;
     const l = e.line;
     const prevTokens = new Map(shown.tokens.map((t) => [t.id, t]));
@@ -234,6 +253,9 @@ export function createPlayer(d: PlayerDeps): Player {
         d.emit('cast', { ...cast, committed: false });
       }
     }
+    // a part on another scene begins without the fog of the one before
+    const op = l.kind === 'mask' ? l.op : before.mask && !after.mask ? { kind: 'fill', base: 'open' } as const : null;
+    if (op) d.emit('mask', { rev: ++maskRev, op } satisfies MaskChange);
     if (l.kind === 'roll' && visible) d.emit('roll', rollOf(e, before));
     if (visible) {
       const j = journalOf(e, before);

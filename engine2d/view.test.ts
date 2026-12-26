@@ -131,6 +131,15 @@ test('a panel over the map moves nothing; «Вся карта» pressed beside i
   assert.deepEqual(room.fit(), free);
 });
 
+test('a bar over the bottom panel takes its height from the whole map, a lower one does not', () => {
+  const room = createFitRoom({ top: 56, bottom: 92, dock: () => 0, width: () => 1366 });
+  room.over(178);
+  assert.equal(room.fit().bottom, 178);
+  assert.equal(room.limits().bottom, 178);
+  room.over(40);
+  assert.equal(room.fit().bottom, 92);
+});
+
 test('on a phone the sheet takes the screen, and «Вся карта» does not squeeze the map into the strip beside it', () => {
   const room = createFitRoom({ top: 56, bottom: 92, dock: () => 374, width: () => 390 });
   room.ask();

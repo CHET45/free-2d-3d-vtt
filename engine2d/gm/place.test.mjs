@@ -58,19 +58,21 @@ test('the mode: a disc for each, dashes for the one behind a wall, one commit on
   const input = createInputCore({ bodyClass() {} });
   const draws = [];
   const asked = [];
+  const hints = [];
   const ctx = {
     ...map(), input, toMap: (x, y) => [x / 10, y / 10], markDirty() {},
     floors: { now: () => ({ id: 'up', y: 4 }) }, addDraw: (_layer, fn) => (draws.push(fn), () => draws.pop()),
-    ui: { flashHint() {}, hud: { querySelector: () => null } },
+    ui: { flashHint: (text) => hints.push(text), hud: { querySelector: () => null } },
   };
   // a wall along x = 12 between the second and the third
   const wire = { request: async (event, req) => (asked.push([event, req]), { ok: true, walls: [12, 0, 12, 15], low: [], doors: [] }) };
   const calls = [];
   const look = { color: '#112233', scale: 1 };
-  startPlacing2d({ ctx, store: { wire } }, { title: 'Стая', color: '#fff', count: 3, commit: (p) => void calls.push(p), figures: [0, 1.5, 3].map((x) => ({ look, at: [x, 0, 0] })) });
+  startPlacing2d({ ctx, store: { wire } }, { title: 'Стая', color: '#fff', hidden: () => true, count: 3, commit: (p) => void calls.push(p), figures: [0, 1.5, 3].map((x) => ({ look, at: [x, 0, 0] })) });
   const at = (o = {}) => ({ id: 1, x: 100, y: 70, button: 0, buttons: 0, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...o });
   input.move(at());
-  input.frame();
+  assert.equal(input.frame().hover.hover.tip, 'Стая, скрытно');
+  assert.match(hints[0], /куда поставить: Стая, скрытно\. Alt/);
   const rims = [];
   const g = { beginPath() {}, arc() {}, fill() {}, stroke() { rims.push([this.strokeStyle, this.dash.length]); }, setLineDash(d) { this.dash = d; } };
   const paint = () => draws[0](g, { view: { scale: 10 }, toScreen: (x, z) => [x * 10, z * 10] });

@@ -87,6 +87,7 @@ export function placeRequest(table: Sender, e: ToPlace): PlaceRequest | null {
     title: e.name,
     color: store.char(now[0].char)?.look.color ?? DEFAULT_COLOR,
     count: now.length,
+    hidden: () => now.every((f) => f.hidden !== false),
     figures: now.map((f) => ({ look: store.char(f.char)?.look, at: f.at })),
     async commit(points) {
       const spots = now.map(({ at: _, ...f }, i) => ({ ...f, p: points[i] }));

@@ -20,6 +20,9 @@ import { SHEET_FILE, vitalsFile } from './character.ts';
 import { spareCarrier } from './objects.ts';
 
 export const LABEL = text(LIMITS.label, { min: 1 });
+/** The same from a page: half of a pair says that the page cut an emoji, and is refused; in a file it is replaced like any other. */
+export const ASKED_LABEL: Read<string> = (v, path, out, ctx) =>
+  (typeof v === 'string' && /\p{Cs}/u.test(v) ? refuse(out, path, 'format', 'в имени половина знака: он обрезан посередине') : LABEL(v, path, out, ctx));
 
 // ── A rig's states and act ───────────────────────────────────────────────────
 

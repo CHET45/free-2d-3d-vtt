@@ -52,7 +52,9 @@ import { mountUndo } from './undo.ts';
 import { calledLook } from './call-look.ts';
 import { isFreshScene, isSetUp, mountScenesTab, type SceneEditor } from './scenes-tab.ts';
 import { mountReplayEntry } from './replay/entry.ts';
-import { attachReplay, replaySession } from './replay/page.ts';
+import { attachReplay } from './replay/page.ts';
+import { replaySession } from './replay/run.ts';
+import { keepStorageApart } from './replay/storage.ts';
 import './net.css';
 import { t, titleHere } from '../../shared/i18n.ts';
 
@@ -550,5 +552,6 @@ export function startGmSession(scene: SceneDef, gmModule: GmModule | undefined, 
   const toggles = [{ id: 'sound', label: t('Звук'), tip: t('Приёмы, музыка и фон на этом устройстве'), on: loadPref(SOUND_KEY) !== '0' }];
   // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
   const replay = replaySession();
+  if (replay) keepStorageApart();
   setTimeout(() => startGm(scene, gmModule, { extend: replay ? attachReplay(replay) : (ctx, data, tab, shell) => attach(ctx, data, tab, shell, raised, settings), toggles, actions: (place) => actionsOf?.(place) ?? null }), 40);
 }

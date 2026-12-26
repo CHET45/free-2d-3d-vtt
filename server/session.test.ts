@@ -54,13 +54,13 @@ interface Room {
 }
 
 async function room(o: {
-  files?: Parameters<typeof writeCampaign>[1] | null; clock?: FakeClock; pollMs?: number; probe?: TableServerProbe; dir?: string; publicOrigin?: string;
+  files?: Parameters<typeof writeCampaign>[1] | null; clock?: FakeClock; pollMs?: number; probe?: TableServerProbe; dir?: string; publicOrigin?: string; carry?: Parameters<typeof startTable>[0]['carry'];
 } = {}): Promise<Room> {
   const root = o.dir ?? scratch('session');
   const campaignDir = path.join(root, 'campaign');
   const stateDir = path.join(root, 'state');
   if (o.files !== null && o.dir === undefined) writeCampaign(campaignDir, o.files ?? campaign());
-  const t = await startTable({ campaignDir, stateDir, clock: o.clock?.now, pollMs: o.pollMs, probe: o.probe, publicOrigin: o.publicOrigin });
+  const t = await startTable({ campaignDir, stateDir, clock: o.clock?.now, pollMs: o.pollMs, probe: o.probe, publicOrigin: o.publicOrigin, carry: o.carry });
   const clients: TestClient[] = [];
   const join = async (auth: ClientAuth, opts?: { cookie?: string; origin?: string }) => {
     const c = await connectClient(t.url, auth, opts);
@@ -1329,6 +1329,10 @@ describe('the campaign folder', () => {
     clock.advance(2 * 60_000);
     assert.equal(await news(await back.gm()), 0, 'not a page that connects again later');
     await back.done();
+
+    const next = await room({ clock, carry: { session: '2026-01-01-1', file: 'x', part: 1, n: 1, scene: 'before', news: 'Запись сессии продолжена после перерыва в 10 мин' } });
+    assert.equal(await news(await next.gm()), 1, 'a scene changed at once: its server says it again');
+    await next.done();
   });
 
   test('characters made under one name after another run into a pace of all the players; the GM has none', async () => {

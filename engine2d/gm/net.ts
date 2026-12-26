@@ -10,6 +10,9 @@ import { mountStairs } from '../../engine/floors/stairs.ts';
 import { CONSOLE_BUTTON, CONSOLE_ID, createConsole } from '../../engine/gm/console.ts';
 import { mountGmLink } from '../../engine/gm/link.ts';
 import { mountPlaySession } from '../../engine/gm/play-session.ts';
+import { mountReplayEntry } from '../../engine/gm/replay/entry.ts';
+import { replaySession } from '../../engine/gm/replay/run.ts';
+import { keepStorageApart } from '../../engine/gm/replay/storage.ts';
 import { mountUndo } from '../../engine/gm/undo.ts';
 import { isFreshScene, mountScenesTab, postScenes } from '../../engine/gm/scenes-tab.ts';
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
@@ -51,6 +54,7 @@ import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
 import { mountCopies2d, startPlacing2d } from './place.ts';
+import { attachReplay2d } from './replay.ts';
 import { t } from '../../shared/i18n.ts';
 
 /** Where Alt means «not on the cells» (touch.ts). */
@@ -96,6 +100,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
       ctx.ui.shell.dock.show(CONSOLE_ID);
     },
   });
+  mountReplayEntry(playHost);
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
   // the console's button and key G need the table's buttons
@@ -178,5 +183,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
 
 /** The GM's page of a 2D scene. */
 export function startGm2d(scene: ScenePage): void {
-  startApp2d(scene, { extend: (ctx) => attach(ctx, scene) });
+  // /gm/?replay=<session>: a recorded session plays again in this tab, on a table of its own
+  const replay = replaySession();
+  if (replay) keepStorageApart();
+  startApp2d(scene, { extend: (ctx) => (replay ? attachReplay2d(ctx, scene.id, replay) : attach(ctx, scene)) });
 }

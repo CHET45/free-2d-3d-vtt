@@ -16,7 +16,7 @@ import {
 import type { Read, Shape } from './common.ts';
 import { charPatchShape, COUNTER_OPS_LIST, SHEET_OPS_LIST, SHEET_REQUEST, TOKEN_CONDITIONS, vitalsSet } from './character.ts';
 import { libOp, objectOp } from './objects.ts';
-import { actReq, LABEL, pathReq, stateReq, tokenAura, tokenStates, turnOp } from './table.ts';
+import { actReq, ASKED_LABEL, pathReq, stateReq, tokenAura, tokenStates, turnOp } from './table.ts';
 import { blockOp, CHOICE_POINTS, remarkOp, saveOp } from './ability.ts';
 import { darkness, POLICY_PATCH, STAT_LABELS, WEALTH_TEXTS } from './settings.ts';
 import { helpList, isPlayerKey } from './players.ts';
@@ -54,7 +54,7 @@ const buildId: Read<string> = (v, path, out) =>
   typeof v === 'string' && BUILD_RE.test(v) ? v : refuse(out, path, 'format', 'сборка: 16 знаков из 0-9 и a-f или пусто'); // lang: gm
 
 const ENCOUNTER_SPOT: Shape<EncounterSpot> = {
-  char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true }, height: { read: int(LIMITS.heightFeet), optional: true },
+  char: { read: entityId }, p: { read: vec3 }, ry: { read: angle }, label: { read: nullable(ASKED_LABEL) }, hidden: { read: flag, optional: true }, aura: { read: tokenAura('request'), optional: true }, height: { read: int(LIMITS.heightFeet), optional: true },
 };
 
 /** One reader per request; the mapped type makes a missing reader a compile error. */
@@ -154,7 +154,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       ry: { read: angle, optional: true },
       up: { read: surfaceUp, optional: true },
       hidden: { read: flag, optional: true },
-      label: { read: nullable(LABEL), optional: true },
+      label: { read: nullable(ASKED_LABEL), optional: true },
     }),
     'token:move': request<Req<'token:move'>>({
       id: { read: entityId },
@@ -167,7 +167,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'token:patch': request<Req<'token:patch'>>({
       id: { read: entityId },
       hidden: { read: flag, optional: true },
-      label: { read: nullable(LABEL), optional: true },
+      label: { read: nullable(ASKED_LABEL), optional: true },
       vitals: { read: vitalsSet, optional: true },
       counters: { read: COUNTER_OPS_LIST, optional: true },
       conditions: { read: TOKEN_CONDITIONS, optional: true },

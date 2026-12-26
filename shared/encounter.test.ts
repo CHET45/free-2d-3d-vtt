@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrangement, kept } from './encounter.ts';
+import { arrangement, kept, plainLabel } from './encounter.ts';
 import type { Encounter } from './encounter.ts';
 import type { Vec3 } from './model.ts';
 import { printEncounter } from './stable-json.ts';
@@ -15,6 +15,21 @@ test('offsets go from the figurine nearest to the middle, the order is kept', ()
   assert.deepEqual(at([7, 2, 7]), [[0, 0, 0]]);
   assert.deepEqual(at(), []);
   assert.deepEqual(at([0.1, 0, 0], [0.4, 0, 0]), [[0, 0, 0], [0.3, 0, 0]], 'no tails of floating point');
+});
+
+test('without a name of its own a figurine goes by its number when others of its kind stand there', () => {
+  const goblin = { name: 'Гоблин', unique: false };
+  assert.equal(plainLabel(goblin, 'Гоблин 2', []), null, 'nobody to mix it up with');
+  assert.equal(plainLabel(goblin, 'Гоблин 2', ['Пост 12']), null);
+  assert.equal(plainLabel(goblin, 'Гоблин 2', ['Гоблин 5']), 'Гоблин 2');
+  assert.equal(plainLabel(goblin, 'Пост 12', ['Гоблин 1', 'Гоблин 3', 'Главарь']), 'Гоблин 2');
+  assert.equal(plainLabel(goblin, 'Главарь', [null]), 'Гоблин 2');
+  // the others the players do not see are not told of by a number
+  assert.equal(plainLabel(goblin, null, ['Гоблин 2', 'Гоблин 3'], []), null);
+  assert.equal(plainLabel(goblin, 'Главарь', ['Гоблин 2', 'Гоблин 3'], []), null);
+  assert.equal(plainLabel(goblin, 'Главарь', [null, 'Гоблин 2', 'Гоблин 3'], ['Гоблин 3']), 'Гоблин 1');
+  assert.equal(plainLabel(goblin, 'Гоблин 4', ['Гоблин 2'], []), 'Гоблин 4', 'a number they have read already stays');
+  assert.equal(plainLabel({ name: 'Рин', unique: true }, 'Тень', [null, 'Рин 2']), null);
 });
 
 test('who is kept: no player’s character, no summoned one, one of a unique; a number is given anew, a word stays', () => {

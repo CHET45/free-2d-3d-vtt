@@ -52,6 +52,8 @@ export interface FitRoom {
   ask(): void;
   /** The screen changed its size: a panel that has closed or narrowed since is no longer kept clear of. */
   resized(): void;
+  /** A bar over the bottom panel (the replay's) covers this much of the screen from its lower edge. */
+  over(px: number): void;
 }
 
 /**
@@ -60,18 +62,23 @@ export interface FitRoom {
  */
 export function createFitRoom(o: { top: number; bottom: number; dock(): number; width(): number }): FitRoom {
   let aside = 0;
+  let covered = 0;
+  const bottom = (): number => Math.max(o.bottom, covered);
   const beside = (): number => {
     const px = o.dock();
     return o.width() - px >= MIN_BESIDE ? px : 0;
   };
   return {
-    fit: () => ({ top: o.top, bottom: o.bottom, right: aside }),
-    limits: () => ({ top: o.top, bottom: o.bottom, right: Math.max(aside, beside()) }),
+    fit: () => ({ top: o.top, bottom: bottom(), right: aside }),
+    limits: () => ({ top: o.top, bottom: bottom(), right: Math.max(aside, beside()) }),
     ask() {
       aside = beside();
     },
     resized() {
       aside = Math.min(aside, beside());
+    },
+    over(px) {
+      covered = px;
     },
   };
 }

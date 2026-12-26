@@ -303,6 +303,9 @@ test('a server that fell while recording: the next one goes on with the same ses
   next.close();
 });
 
+/** The clock set back by a day. */
+const BACK=-86_400_000;
+
 test('the recording does not go on by itself after a stop, a close in order, a long time, or another record made since', async () => {
   const again=async (o: {stop?:boolean;fell?:boolean;after?:number;other?:boolean})=>{
     const s=setup(); await s.act('start');
@@ -314,7 +317,10 @@ test('the recording does not go on by itself after a stop, a close in order, a l
     }
     s.clock.advance(o.after??1000);
     const next=openPlaySessions(s.options);
-    const on=await next.goOn()!==null;
+    const told=await next.goOn();
+    const on=told?.level==='info';
+    assert.equal(told?.level==='error',o.after===BACK,'a refusal the GM cannot guess is told');
+    if(o.after===BACK) assert.match(told!.text,/Проверьте часы/);
     assert.equal(next.status().active,on);
     assert.equal(JSON.parse(fs.readFileSync(path.join(s.root,'.runtime','play-sessions','example.json'),'utf8')).status.active,on);
     next.close();
@@ -323,10 +329,50 @@ test('the recording does not go on by itself after a stop, a close in order, a l
   assert.equal(await again({fell:true}),true);
   assert.equal(await again({fell:true,after:GO_ON_MS+1}),false,'the next evening is another session');
   assert.equal(await again({fell:true,after:-60_000}),true,'a clock put right by a minute');
-  assert.equal(await again({fell:true,after:-86_400_000}),false,'a clock set back: nobody knows how old the record is');
+  assert.equal(await again({fell:true,after:BACK}),false,'a clock set back: nobody knows how old the record is');
   assert.equal(await again({fell:false}),false,'closed in order');
   assert.equal(await again({fell:true,stop:true}),false,'stopped by the GM');
   assert.equal(await again({fell:true,other:true}),false,'the evening went on in another record');
+});
+
+test('a recording begun after the clock was set back goes on after a fall, whatever stands ahead of the clock', async () => {
+  for(const back of [-6*60_000,BACK]) for(const ended of [false,true]) {
+    const s=setup(); await s.act('start');
+    s.play.append({kind:'mark',p:[1,0,0],look:false},{role:'gm'});
+    s.play.close(!ended);
+    s.clock.advance(back);
+    let play=openPlaySessions(s.options);
+    const told=await play.goOn();
+    assert.equal(told?.level,ended?undefined:'error');
+    s.clock.advance(1000);
+    assert.equal((await play.control({role:'gm'},{action:'start',rev:play.status().rev})).ok,true);
+    const file=path.basename(play.file()!,'.jsonl');
+    play.close(true);
+    s.clock.advance(60_000);
+    play=openPlaySessions(s.options);
+    assert.equal((await play.goOn())?.level,'info',`${back} ${ended}`);
+    assert.equal(linesOf(play.file()!)[0].session,file,'the one begun last, not the one with the latest line');
+    // and once more: its second part stands among them now
+    play.close(true);
+    s.clock.advance(60_000);
+    play=openPlaySessions(s.options);
+    assert.equal((await play.goOn())?.level,'info');
+    play.close();
+  }
+});
+
+test('the state file of a server that did not name its record: the newest one goes on, as it did', async () => {
+  const s=setup(); await s.act('start'); s.play.close(true);
+  const file=path.join(s.root,'.runtime','play-sessions','example.json');
+  const {record:named,...old}=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.deepEqual(named.ahead,[]);
+  for(const v of [old,{...old,record:'x'},{...old,record:{session:1}}]) {
+    fs.writeFileSync(file,JSON.stringify(v));
+    s.clock.advance(1000);
+    const next=openPlaySessions(s.options);
+    assert.equal((await next.goOn())?.level,'info');
+    next.close(true);
+  }
 });
 
 test('a server that falls again before the recording went on leaves it to the next one', async () => {
@@ -337,6 +383,30 @@ test('a server that falls again before the recording went on leaves it to the ne
   const next=openPlaySessions(s.options);
   assert.equal((await next.goOn())?.level,'info');
   next.close();
+});
+
+test('a session handed over that cannot go on here leaves no mark of a recording behind', async () => {
+  const s=setup(); await s.act('start');
+  s.play.close(true);
+  const next=openPlaySessions({...s.options,chronicle:{maxFiles:1}});
+  assert.equal(await next.resume({session:'2026-01-01-1',file:'x',part:1,n:1,scene:'other'}),false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(s.root,'.runtime','play-sessions','example.json'),'utf8')).status.active,false);
+  next.close();
+});
+
+test('a scene changed right after the recording went on takes the word of it along; later or with a session the GM began himself it does not', async () => {
+  const go=async (wait: number,...end: ReadonlyArray<'stop'|'reset'>)=>{
+    const s=setup(); await s.act('start'); s.play.close(true);
+    const next=openPlaySessions(s.options);
+    const told=await next.goOn();
+    if(end.length) for(const action of [...end,'start'] as const) assert.ok((await next.control({role:'gm'},{action,rev:next.status().rev})).ok);
+    s.clock.advance(wait);
+    next.leave('harbour','Гавань'); next.close();
+    const news=next.carried()!.news;
+    if(news!==undefined) assert.equal(news,told!.text);
+    return news!==undefined;
+  };
+  assert.deepEqual([await go(1000),await go(10*60_000),await go(1000,'stop'),await go(1000,'reset')],[true,false,false,false]);
 });
 
 test('a recording that cannot go on after a fall says so to the GM', async () => {

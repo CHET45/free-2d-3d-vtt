@@ -2,7 +2,7 @@
 // and the whole section «Фигурки» on the stand-in document, with the characters' list under the figurines.
 
 // the stand-in document first: lit-html reads it once, when it is first loaded
-import { byText, click, dom, text, type } from '../../table/ui/fake-html.mjs';
+import { byText, click, dom, FakeEvent, text, type } from '../../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -21,6 +21,7 @@ registerHooks({
 const { NPC_COLORS, findTemplate, mountFigurines, nextColor, parseQuick, quickRequest, readRowHp, tokenGroups } = await import('./tokens-tab.ts');
 const bench = await import('../../table/ui/bench.mjs');
 const { createConsole } = await import('../console.ts');
+const { placeHidden, setPlacer } = await import('./place.ts');
 
 const look = (color = '#c8644a') => ({ kind: 'standee', color, scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 });
 const vitals = (hp) => ({ hp, hpMax: hp, hpTemp: 0, counters: [] });
@@ -100,7 +101,7 @@ test('a unique NPC, a PC, another colour or another name is not a template to re
 test('a new NPC is created as a template with its HP and colour, then its figurines are added', async () => {
   const t = table();
   let placed = 0;
-  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: true }, () => placed++);
+  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: () => true }, () => placed++);
   assert.equal(req.title, 'Гоблин ×2');
   assert.equal(req.count, 2);
   assert.equal(req.color, '#3366cc');
@@ -121,7 +122,7 @@ test('a new NPC is created as a template with its HP and colour, then its figuri
 
 test('a matching template takes the new figurines; nothing is created', async () => {
   const t = table([gmChar({ id: 'goblins', look: look('#3366cc') })]);
-  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: false }, () => {});
+  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: () => false }, () => {});
   await req.commit(POINTS);
   assert.deepEqual(t.sent, [['token:add', { char: 'goblins', at: POINTS, hidden: false }]]);
 });
@@ -129,7 +130,7 @@ test('a matching template takes the new figurines; nothing is created', async ()
 test('a second group of the same NPC goes to the template the first one made', async () => {
   const t = table();
   let placed = 0;
-  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 1, color: '#3366cc', hidden: false }, () => placed++);
+  const req = quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 1, color: '#3366cc', hidden: () => false }, () => placed++);
   await req.commit([[0, 0, 0]]);
   await req.commit([[3, 0, 3]]);
   assert.deepEqual(t.sent.map(([e]) => e), ['char:create', 'token:add', 'token:add']);
@@ -141,7 +142,7 @@ test('a refused create says why and adds nothing', async () => {
   const t = table();
   t.answers.create = { ok: false, code: 'offline' };
   let placed = 0;
-  await quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: false }, () => placed++).commit(POINTS);
+  await quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: () => false }, () => placed++).commit(POINTS);
   assert.deepEqual(t.sent.map(([e]) => e), ['char:create']);
   assert.deepEqual(t.toasts, ['Не получилось: текст offline']);
   assert.equal(placed, 0);
@@ -151,7 +152,7 @@ test('refused figurines say why', async () => {
   const t = table([gmChar({ id: 'goblins', look: look('#3366cc') })]);
   t.answers.add = { ok: false, code: 'limit', msg: '200 фигурок' };
   let placed = 0;
-  await quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: false }, () => placed++).commit(POINTS);
+  await quickRequest(t.table, { name: 'Гоблин', hp: 7, count: 2, color: '#3366cc', hidden: () => false }, () => placed++).commit(POINTS);
   assert.deepEqual(t.toasts, ['Не получилось: текст limit']);
   assert.equal(placed, 0);
 });
@@ -344,4 +345,69 @@ test("a click on a figurine's name selects it, flies the camera there and opens 
   assert.equal(b.store.selection(), 'g1');
   assert.equal(b.app.flights.length, 1);
   assert.deepEqual(sheets, [[{ char: 'goblin', token: 'g1' }, undefined]]);
+});
+
+test('«Скрытно» stands beside the ready opponents too: one box in two places, and what is placed obeys it', async () => {
+  const { b, tab } = section();
+  const placed = [];
+  setPlacer(b.table, (req) => placed.push(req));
+  click(tab.body.querySelector('.gm-kit-open'));
+  dom.flush();
+  const boxes = () => tab.body.querySelectorAll('.gm-quick-row input[type="checkbox"]');
+  const press = (box, on) => {
+    box.checked = on;
+    box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    dom.flush();
+  };
+  assert.deepEqual(boxes().map((x) => x.checked), [false, false]);
+  press(boxes()[1], true);
+  assert.deepEqual(boxes().map((x) => x.checked), [true, true], 'ticked beside the opponents, the form shows it');
+  assert.equal(placeHidden(), true);
+  b.table.store.chars = () => [];
+  click(tab.body.querySelector('.gm-kit-row .btn'));
+  const added = [];
+  b.table.store.addTokens = async (req) => (added.push(req), { ok: true, ids: [] });
+  b.table.store.createChar = async () => ({ ok: true, id: 'made' });
+  b.table.store.patchChar = () => {};
+  await placed[0].commit([[0, 0, 0]]);
+  press(boxes()[0], false);
+  await placed[0].commit([[1, 0, 0]]);
+  assert.deepEqual(boxes().map((x) => x.checked), [false, false]);
+  assert.deepEqual(added.map((a) => a.hidden), [true, false]);
+});
+
+test('«Скрытно» stands over the characters too; the quick NPC and a template obey it at the click, a player’s character never does', async () => {
+  const { b, tab } = section();
+  const placed = [];
+  setPlacer(b.table, (req) => placed.push(req));
+  const added = [];
+  b.table.store.addTokens = async (req) => (added.push(req), { ok: true, ids: [] });
+  b.table.store.createChar = async () => ({ ok: true, id: 'made' });
+  const box = () => tab.body.querySelector('.gm-lib-top input');
+  const form = () => tab.body.querySelector('.gm-quick input[type="checkbox"]');
+  const press = (at, on) => {
+    at.checked = on;
+    at.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    dom.flush();
+  };
+  const place = (name) => click(byText(tab.body.querySelectorAll('.gm-lrow').find((x) => text(x.querySelector('.gm-lrow-name')) === name), 'button', 'Поставить'));
+  try {
+    press(form(), true);
+    assert.equal(box().checked, true, 'what was ticked above is seen beside the list');
+    place('Рин');
+    place('Гоблин');
+    // a character deleted and brought back is in the list like the rest
+    b.socket.fire('delta', { chars: [bench.gm('mio', 'Мио', { kind: 'pc', owner: 'Мио' })] });
+    dom.flush();
+    place('Мио');
+    assert.deepEqual(placed.map((r) => r.hidden()), [false, true, false]);
+    for (const r of placed) await r.commit([[0, 0, 0]]);
+    assert.deepEqual(added.map((a) => a.hidden), [false, true, false]);
+    press(box(), false);
+    assert.equal(form().checked, false);
+    await placed[1].commit([[1, 0, 0]]);
+    assert.equal(added.at(-1).hidden, false);
+  } finally {
+    press(box(), false);
+  }
 });

@@ -649,11 +649,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   void assets.scanInbox().catch((e: unknown) => o.log(`Папка inbox не просмотрена: ${textOf(e)}`));
 
-  if (o.carry) await play.resume(o.carry);
-  else {
-    const text = await play.goOn();
-    if (text !== null) recordNews = { notice: text, rev: play.status().rev, until: null };
-  }
+  const told = !o.carry ? await play.goOn()
+    : await play.resume(o.carry) && o.carry.news !== undefined ? { level: 'info', code: 'internal', text: o.carry.news } as const : null;
+  if (told !== null) recordNews = { notice: told, rev: play.status().rev, until: null };
 
   /** The last word of a process that is exiting. */
   const closeSync = () => {

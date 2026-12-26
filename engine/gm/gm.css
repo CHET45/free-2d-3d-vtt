@@ -123,6 +123,7 @@ body.gm-mode .caption {
 
 /* the hit points of one figurine or several at once, in their menu (table/card-gm.ts, table/figure-group.ts) */
 .hpop-row.gm-group-hp .inp.hpop-in { flex: none; width: 88px; }
+.gm-name-row .gm-name-in { flex: 1; min-width: 0; }
 /* «Урон целям» at a cast's line of the journal (table/cast-damage.ts) */
 .gm-hits { display: flex; flex-direction: column; gap: 4px; }
 .gm-hits .hpop-row > .sh-btn:disabled { opacity: 0.45; cursor: default; }

@@ -1,11 +1,11 @@
 // The GM's chip beside the name in the bottom panel: «виден» or «скрыт», a button that hides or shows the figurine.
 
-import { dom, click, text } from '../../table/ui/fake-html.mjs';
+import { dom, click, press, text, type } from '../../table/ui/fake-html.mjs';
 import { gm, settle, snapshot, tableBench, token } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-const { gmFigurineRows, gmVitalsChip, vitalsChipState } = await import('./card-gm.ts');
+const { cutText, gmFigurineRows, gmVitalsChip, vitalsChipState } = await import('./card-gm.ts');
 
 beforeEach(() => dom.reset());
 
@@ -84,6 +84,120 @@ test('«Состояние…» of the menu: a condition with its rounds in thre
   press('Ошеломлён · 1/2');
   press('Снять');
   assert.deepEqual(b.store.token('g1').conditions, []);
+});
+
+test('«Имя этой фигурки»: Enter or «Назвать» gives it, an empty field brings the character’s name back, the same name asks nothing', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false }), gm('rin', 'Рин', { kind: 'pc', owner: 'Мио' })], tokens: [token('g1', 'goblin', { label: 'Гоблин 1' }), token('t-rin', 'rin')] }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  const pop = () => b.hud.querySelector('.sh-pop');
+  b.socket.answer('token:patch', () => ({ ok: true }));
+  const field = (id) => {
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    return pop().querySelector('.gm-name-in');
+  };
+  const sent = async () => {
+    t.mock.timers.tick(1000);
+    await settle();
+    return b.socket.requests('token:patch').length;
+  };
+  let input = field('g1');
+  assert.deepEqual([input.value, input.getAttribute('placeholder')], ['Гоблин 1', 'Гоблин']);
+  press(input, 'Enter');
+  assert.equal(pop().hidden, true);
+  assert.equal(await sent(), 0);
+  input = field('g1');
+  input.value = '  Одноглазый   гоблин ';
+  press(input, 'Enter');
+  assert.equal(b.store.nameOf('g1'), 'Одноглазый гоблин');
+  await sent();
+  assert.deepEqual(b.socket.requests('token:patch').at(-1), { id: 'g1', label: 'Одноглазый гоблин' });
+  input = field('g1');
+  input.value = ' ';
+  click([...pop().querySelectorAll('button')].find((x) => text(x) === 'Назвать'));
+  assert.equal(b.store.nameOf('g1'), 'Гоблин');
+  await sent();
+  assert.deepEqual(b.socket.requests('token:patch').at(-1), { id: 'g1', label: null });
+  assert.ok(field('t-rin'), 'a player’s character too, for the GM');
+});
+
+test('«Имя этой фигурки» among others of its kind: an empty field gives the number back, and the field says which', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false })],
+    tokens: [token('g1', 'goblin'), token('g2', 'goblin', { label: 'Гоблин 2' }), token('g3', 'goblin', { label: 'Главарь' })],
+  }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  b.socket.answer('token:patch', () => ({ ok: true }));
+  const name = async (id, typed) => {
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    const input = b.hud.querySelector('.sh-pop').querySelector('.gm-name-in');
+    const said = [input.getAttribute('placeholder'), /вернёт «(.*)»/.exec(input.getAttribute('title'))[1]];
+    assert.equal(said[0], said[1]);
+    input.value = typed;
+    const before = b.socket.requests('token:patch').length;
+    press(input, 'Enter');
+    t.mock.timers.tick(1000);
+    await settle();
+    return [said[0], ...b.socket.requests('token:patch').slice(before).map((r) => r.label)];
+  };
+  assert.deepEqual(await name('g2', ''), ['Гоблин 2'], 'it keeps the number it has');
+  assert.deepEqual(await name('g3', ''), ['Гоблин 3', 'Гоблин 3']);
+  assert.deepEqual(await name('g3', 'Гоблин'), ['Гоблин 3', null], 'the bare name is typed by hand');
+});
+
+test('the empty name of a figurine in sight tells nothing of the hidden ones of its kind, and sends nothing when nothing changed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({
+    you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false })],
+    tokens: [token('g0', 'goblin'), token('g1', 'goblin', { label: 'Главарь' }), token('g2', 'goblin', { label: 'Гоблин 2', hidden: true }), token('g3', 'goblin', { label: 'Стрелок', hidden: true })],
+  }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  b.socket.answer('token:patch', () => ({ ok: true }));
+  const empty = async (id) => {
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    const input = b.hud.querySelector('.gm-name-in');
+    input.value = '';
+    press(input, 'Enter');
+    t.mock.timers.tick(1000);
+    await settle();
+    return [input.getAttribute('placeholder'), b.socket.requests('token:patch').at(-1)?.label];
+  };
+  b.socket.fire('delta', { tokens: [token('g1', 'goblin', { label: 'Главарь', hidden: true })] });
+  dom.flush();
+  assert.deepEqual(await empty('g0'), ['Гоблин', undefined]);
+  b.socket.fire('delta', { tokens: [token('g1', 'goblin', { label: 'Главарь' })] });
+  dom.flush();
+  assert.deepEqual(await empty('g1'), ['Гоблин 2', 'Гоблин 2'], 'one in sight, and the number of the hidden one is not stepped over');
+  assert.deepEqual(await empty('g3'), ['Гоблин 3', 'Гоблин 3'], 'a hidden one is numbered after all of them');
+});
+
+test('a name too long is cut between the signs, never through an emoji', (t) => {
+  assert.equal(cutText('я'.repeat(41), 40), 'я'.repeat(40));
+  assert.equal(cutText(`${'я'.repeat(39)}\u{1f642}`, 40), 'я'.repeat(39));
+  assert.equal(cutText(`${'я'.repeat(38)}\u{1f642}`, 40), `${'я'.repeat(38)}\u{1f642}`);
+  const family = '\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}';
+  assert.equal(cutText(`${'я'.repeat(35)}${family}`, 40), 'я'.repeat(35));
+  // Firefox before 125
+  t.mock.property(Intl, 'Segmenter', undefined);
+  assert.equal(cutText(`${'я'.repeat(39)}\u{1f642}`, 40), 'я'.repeat(39));
+});
+
+test('the field of the name cuts what is typed or pasted over its length at once', () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false })], tokens: [token('g1', 'goblin')] }));
+  b.table.slots.figurineRows = gmFigurineRows(b.table);
+  b.table.records.figurineMenu('g1', 300, 200);
+  dom.flush();
+  const input = b.hud.querySelector('.gm-name-in');
+  type(input, `${'я'.repeat(39)}\u{1f642}`);
+  assert.equal(input.value, 'я'.repeat(39));
 });
 
 test('damage and healing stand in the menu of one figurine, temporary hit points first; a wrong number is said, one without hit points has no row', async (t) => {

@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-let asked, phase, listeners, posted, toasts;
+let asked, phase, listeners, posted, toasts, replay, played, lists;
 Object.assign(page, {
   t: (s) => String(s),
   el: (tag) => document.createElement(tag),
@@ -38,6 +38,9 @@ Object.assign(page, {
   postScenes: async (at, body) => (posted.push([at, body.small]), { ok: true, data: {} }),
   prepareImage: async () => ({ blob: new Blob(['less'], { type: 'image/webp' }), ext: 'webp' }),
   startApp2d: (_scene, o) => o.extend(page.any),
+  replaySession: () => replay,
+  attachReplay2d: (_ctx, scene, session) => played.push([scene, session]),
+  mountReplayEntry: () => lists++,
 });
 const { startGm2d } = await import('./net.ts');
 
@@ -50,7 +53,7 @@ const linked = async () => {
 
 beforeEach(() => {
   dom.reset();
-  [asked, posted, toasts, phase, listeners] = [[], [], [], 'connecting', new Set()];
+  [asked, posted, toasts, phase, listeners, replay, played, lists] = [[], [], [], 'connecting', new Set(), null, [], 0];
 });
 
 test('the tablet of the GM of a flat scene stays lit once linked and asks after its link when it comes back', async (t) => {
@@ -77,4 +80,13 @@ test('a large map without a copy gets one from this page once it is linked, and 
   assert.deepEqual(fetched, [SCENE.image]);
   assert.deepEqual(posted, [['small', undefined], ['small', `${'e5'.repeat(10)}.webp`]]);
   assert.deepEqual(toasts, ['Для телефонов игроков сделана уменьшенная копия карты']);
+});
+
+test('the page of a flat scene lists the recorded sessions, and under the address of one plays it with no link to the table', () => {
+  startGm2d(SCENE);
+  assert.deepEqual([lists, played, listeners.size > 0], [1, [], true]);
+  listeners.clear();
+  replay = '2026-11-20-1';
+  startGm2d(SCENE);
+  assert.deepEqual([lists, played, listeners.size], [1, [['yard', '2026-11-20-1']], 0]);
 });

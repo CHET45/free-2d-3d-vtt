@@ -510,6 +510,8 @@ describe('token:add', () => {
     assert.deepEqual(add().map((t) => t.label), ['Гоблин 2']);
     assert.equal(w.token(first.id)!.label, null);
     assert.deepEqual(add(2).map((t) => t.label), ['Гоблин 3', 'Гоблин 4']);
+    ok(tokenPatch(w, GM, { id: first.id, label: 'Пост 12' }, opEnv()));
+    assert.deepEqual(add().map((t) => t.label), ['Гоблин 5'], 'a number in a name of the GM’s is no number of the row');
     for (const t of [...w.tokensOf('goblin')]) w.dropToken(t.id);
     assert.deepEqual(add(2).map((t) => t.label), ['Гоблин 1', 'Гоблин 2'], 'two at once are told apart from the start');
   });

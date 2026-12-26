@@ -1,5 +1,5 @@
 // The GM's chip beside the name in the bottom panel, through the panel's slot: «скрыт» or «виден», a button that hides
-// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, damage and healing, a condition, its hit points for the
+// or shows the figurine; and his rows of the figurine's menu (right click): hide or show, a name of its own, damage and healing, a condition, its hit points for the
 // players, take off the scene (asked once more). «На стену» is in «Инструменты»; more figurines of a template are placed from «Персонажи».
 
 import { html, nothing } from 'lit-html';
@@ -7,6 +7,8 @@ import { icon } from '../../shell/icons.ts';
 import { conditionHolder, openFigureConditions } from '../../table/ui/conditions.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
+import { plainLabel } from '../../../shared/encounter.ts';
+import { LIMITS } from '../../../shared/limits.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
@@ -52,6 +54,51 @@ function openHpRow(table: Table, id: string, off: boolean, close: () => void): T
     }}>${icon('eye')}${shown ? t('Не показывать хиты игрокам') : t('Показать хиты игрокам')}</button>`;
 }
 
+/** At most `max` units of text, cut between the signs a person sees: no half of a pair, no emoji of several parts torn. */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  // a browser without Segmenter (Firefox before 125) may take an emoji of several parts apart, never a pair
+  const signs = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), (s) => s.segment) : [...text];
+  let out = '';
+  for (const sign of signs) {
+    if (out.length + sign.length > max) break;
+    out += sign;
+  }
+  return out;
+}
+
+/** A name of its own for one figurine: what everybody who sees it reads on its plate and in the lines after; empty: its number among those of its kind, or its character's name alone. */
+function nameRow(table: Table, id: string, off: boolean, close: () => void): Tpl {
+  const { store } = table;
+  const tok = store.token(id);
+  const c = store.charOf(id);
+  if (!tok || !c) return nothing;
+  const own = c.name;
+  const others = store.tokensOf(tok.char).filter((x) => x.id !== id);
+  // one in sight of the players is numbered after those in sight alone, or its number would tell of an ambush
+  const plain = plainLabel({ name: own, unique: c.view !== 'gm' || c.unique }, tok.label, others.map((x) => x.label), tok.hidden ? undefined : others.flatMap((x) => (x.hidden ? [] : x.label)));
+  const go = (input: HTMLInputElement): void => {
+    if (off) return;
+    const typed = cutText(input.value.trim().replace(/\s+/g, ' '), LIMITS.label).trim();
+    const label = typed === '' ? plain : typed === own ? null : typed;
+    if (label !== store.token(id)?.label) store.patchToken(id, { label });
+    close();
+  };
+  return html`<div class="hpop-row gm-name-row"><input class="inp gm-name-in" type="text" autocomplete="off" enterkeyhint="done" aria-label=${t('Имя этой фигурки')}
+      placeholder=${plain ?? own} title=${t`Имя этой фигурки: на табличке, в порядке ходов и в журнале у всех, кто её видит. Пустое поле вернёт «${plain ?? own}».`} .value=${tok.label ?? ''}
+      @input=${(e: InputEvent) => {
+        // not `maxlength`: the browser cuts through the middle of an emoji
+        const input = e.currentTarget as HTMLInputElement;
+        if (!e.isComposing && input.value.length > LIMITS.label) input.value = cutText(input.value, LIMITS.label);
+      }}
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        go(e.currentTarget as HTMLInputElement);
+      }}>
+    <button class="sh-btn" type="button" ?disabled=${off} @click=${(e: Event) => go((e.currentTarget as HTMLElement).parentElement!.querySelector('input')!)}>${t('Назвать')}</button></div>`;
+}
+
 /** Damage and healing right in the menu, as the menu of a group has them; nothing for one without hit points. */
 function hpRow(table: Table, id: string, off: boolean, close: () => void): Tpl {
   const { store } = table;
@@ -88,6 +135,7 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
         store.patchToken(id, { hidden: !tok.hidden });
         menu.close();
       }}>${icon('eye')}${tok.hidden ? t('Показать игрокам') : t('Скрыть от игроков')}</button>
+      ${nameRow(table, id, off, () => menu.close())}
       ${hpRow(table, id, off, () => menu.close())}
       ${held === null ? nothing : html`<button type="button" class="sh-row" role="menuitem" ?disabled=${off}
         @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}

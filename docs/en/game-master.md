@@ -14,13 +14,23 @@ number between them to type one: 17, then **Deal damage** or **Heal**. A click o
 
 - **Quick NPC**: a name, hit points, how many of them. **Ready opponents**: 39 creatures of the SRD 5.1,
   challenge 1/8 to 5, found by name or challenge, each with a portrait, attacks, darkvision and features on its sheet.
-- **Hidden** places a figure only you see; **Show to the players** reveals it.
+- **Hidden**, one box for the quick NPC, the ready opponents and the list of characters, places a figure only you see; **Show to the
+  players** reveals it. It counts at the click on the scene, and the hint at the pointer says “hidden”. The players' characters and
+  their companions always come in sight.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
 - From nine characters on, a search over the list finds one by its name, the line under it or its player.
 - “Deleted” at the bottom keeps the characters you deleted, the newest hundred: **Restore** returns one with the same
   sheet and the same owner; put the figure down yourself. **Library** in “Objects” has such a list too. When another character
   or thing has taken the name of the file meanwhile, it stays, and the one that comes back gets a new one. Players do not see these lists.
+
+**A name for one figure.** The menu of a figure (a right click, or a long press on a touch screen) has a field with its name: type
+one and press **Name it**. Everybody who sees the figure reads that name on its plate, in the order of turns, among the targets and
+in the new lines of the log; the old lines keep the old one. An empty field brings the character's name back, with
+a number when others of its kind stand beside; the empty field shows which. For a figure in sight only those in sight count, so the number never tells of the hidden. Opponents of one
+kind are numbered by themselves, and a number tells the players that there were others: “Goblin 3” beside two they see. Name an
+ambush before you show it; the name of a hidden figure never reaches the players. Ctrl+Z brings the old name back, a copy and a
+saved encounter keep the name. Only you have the field, for the players' characters too.
 
 Several figures at once, on a flat map and in 3D: `Shift` and a click adds one or takes it out, a frame drawn with `Shift`
 takes everyone inside it. Drag one and the others go along, in the same order. A right click on any of them hides, hurts,
@@ -161,6 +171,13 @@ Stopping the server ends the session in the same way: the lines before it go, an
 is back stays. If the disk did not take a part of the recording, the log stays whole.
 If the server falls, the recording goes on by itself when it is back, and with it the session. When the disk does not take
 the recording, the button on top says “Session: not recorded” and the section says why.
+
+**Replay** in the same section lists the recorded sessions; **Watch** opens one in a tab of its own, on a flat map and on a 3D
+scene alike. Figures walk, abilities play, hit points and rounds change as they did that evening. The bar at the bottom has the
+time, the rounds, the speed and **Through the eyes of**: a player's replay hides what the table hid from him, on a flat map also
+under the fog drawn by hand, and the hit points of what is not his: whether you had opened them the recording does not say. The recording does not keep walls: his replay also shows what was behind them, and the bar says so.
+Things and zones of the scene are not shown, and the map is always that of the scene on the table now. Nothing changes on the
+table or in your browser, and the players see none of it.
 
 ## Scenes and the map
 

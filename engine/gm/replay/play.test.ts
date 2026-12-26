@@ -31,11 +31,11 @@ function base(): Snapshot {
   } as unknown as Snapshot;
 }
 
-function setup(from = lines()) {
+function setup(from = lines(), now: object = {}) {
   const sent: Array<[string, unknown]> = [];
   let clock = 1_000_000;
   const replay = buildReplay(from, { present: [{ token: 't-rin', char: 'rin', name: 'Рин', p: [3, 0, 4], ry: 0, hidden: false, label: null }] });
-  const player = createPlayer({ replay, base: base(), emit: (e, v) => sent.push([e, v]), now: () => clock });
+  const player = createPlayer({ replay, base: { ...base(), ...now }, emit: (e, v) => sent.push([e, v]), now: () => clock });
   const of = <T>(kind: string) => sent.filter(([e]) => e === kind).map(([, v]) => v as T);
   const rtOf = (n: number) => replay.events.find((e) => e.line.n === n)!.rt;
   return { sent, player, replay, of, rtOf, tick: (ms: number) => (clock += ms) };
@@ -90,6 +90,51 @@ describe('a replay played into a page', () => {
     assert.equal(s.of('roll').length, 0, 'the GM\'s roll');
     assert.equal(s.of('cast').length, 1, 'only the cast everyone saw');
     assert.ok(!s.of<Delta>('delta').some((d) => d.tokens?.some((t) => t.id === 't-new')), 'added hidden');
+  });
+
+  test('as a player: neither the hit points of then nor those of now of what is not his; a player\'s character shows its own', () => {
+    const s = setup(lines(), { table: { ...base().table, tokens: [...base().table.tokens, { rev: 1, id: 't-curse', char: 'curse', p: [1, 0, 1], ry: 0, label: null, hidden: false, vitals: { hp: 11, hpMax: 30, hpTemp: 0, counters: [] } }] } });
+    s.player.setViewer({ name: 'Аня', chars: new Set() });
+    const seen = () => s.of<Snapshot>('snapshot').at(-1)!.table;
+    assert.equal(seen().tokens.find((t) => t.id === 't-curse')?.vitals, null);
+    const card = (id: string) => seen().chars.find((c) => c.id === id)!;
+    assert.deepEqual([card('shade').view, card('curse').view, 'hp' in card('curse') && (card('curse') as { hp: unknown }).hp], ['card', 'card', null]);
+    assert.equal((card('rin') as { hp: { hp: number } }).hp.hp, 12, 'those of the moment, as on its card at the table');
+    s.player.advance(s.replay.duration);
+    assert.ok(!/"vitals":\{/.test(JSON.stringify(s.of('delta').slice(0))), 'nor as it plays on');
+    s.player.setViewer({ name: 'Мио', chars: new Set(['curse']) });
+    assert.equal(card('curse').view, 'gm', 'his own as before');
+  });
+
+  test('the lines of the journal have the time of the evening, not of the watching', () => {
+    const s = setup();
+    s.player.seek(s.replay.duration);
+    const played = s.replay.events.map((e) => e.line.at);
+    const { journal } = s.of<Snapshot>('snapshot').at(-1)!;
+    assert.ok(journal.length > 1 && journal.every((j) => played.includes(j.at)));
+    s.player.seek(0);
+    s.player.advance(s.replay.duration);
+    assert.ok(s.of<{ at: number }>('journal').every((j) => played.includes(j.at)));
+    assert.equal(s.of<{ t0: number }>('roll')[0].t0, s.replay.events.find((e) => e.line.kind === 'roll')!.line.at);
+  });
+
+  test('the fog drawn by hand is that of the moment, not of the table now; what walls and the pen drew now stays out', () => {
+    const mask = (n: number, at: number, op: object) => ({ n, at, t: '21:00:00', who: 'gm', kind: 'mask', op }) as ChronicleLine;
+    const from = lines();
+    const [first, last] = [from.find((l) => l.kind === 'token:move')!, from.at(-1)!];
+    const s = setup([...from.slice(0, 1), mask(0.5, first.at - 1, { kind: 'fill', base: 'closed' }), ...from.slice(1), mask(99, last.at + 1000, { kind: 'fill', base: 'open' })], {
+      mask: { base: 'open', actions: [{ kind: 'poly', mode: 'close', points: [[0, 0], [9, 0], [9, 9]] }], rev: 41 }, walls: { areas: [] }, sketch: [{}],
+    });
+    const start = s.of<Snapshot>('snapshot')[0];
+    assert.deepEqual([start.mask?.base, start.mask?.actions.length, start.walls, start.sketch], ['open', 0, undefined, undefined]);
+    s.player.advance(s.rtOf(0.5));
+    s.player.seek(s.player.rt());
+    const then = s.of<Snapshot>('snapshot').at(-1)!;
+    assert.equal(then.mask?.base, 'closed');
+    s.player.advance(s.replay.duration);
+    const told = s.of<{ rev: number; op: object }>('mask');
+    assert.deepEqual(told.map((m) => m.op), [{ kind: 'fill', base: 'closed' }, { kind: 'fill', base: 'open' }]);
+    assert.equal(told[1].rev, then.mask!.rev + 1, 'the page takes it as the next change');
   });
 
   test('a target kept from a viewer without a character is said to be unseen only when the GM had hidden it', () => {

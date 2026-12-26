@@ -98,6 +98,33 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('the name of one figurine: a player reads it with the figurine and not before, and the step gives the old one back', async () => {
+    const { t, gm, close } = await room('undo-name', { tokens: [
+      makeToken('t-a', 'guard', { p: [4, 0, 4], label: 'Страж 1', vitals: vit(20) }), makeToken('t-b', 'guard', { p: [6, 0, 4], label: 'Страж 2', vitals: vit(20), hidden: true }),
+    ] });
+    const player = await join(t, 'Один');
+    await ok(gm, 'token:patch', { id: 't-b', label: 'Засада' });
+    await ok(gm, 'token:patch', { id: 't-a', label: 'Часовой' });
+    await player.sync();
+    const heard = () => JSON.stringify([player.snapshot, player.events]);
+    assert.ok(heard().includes('Часовой'));
+    assert.equal(heard().includes('Засада') || heard().includes('Страж 2'), false, 'nothing of a hidden one');
+    assert.equal(((await player.request('token:patch', { id: 't-a', label: 'Я' })) as { code?: string }).code, 'forbidden');
+    assert.equal(((await gm.request('token:patch', { id: 't-a', label: 'ш'.repeat(41) })) as { code?: string }).code, 'bad-input');
+    await ok(gm, 'token:patch', { id: 't-b', hidden: false });
+    await player.sync();
+    assert.ok(heard().includes('Засада'));
+    assert.equal(heard().includes('Страж 2'), false, 'nor what it was called while hidden');
+    await press(gm);
+    assert.deepEqual((await head(gm)).back?.label, 'имя фигурки\nСтраж 1');
+    await press(gm);
+    assert.equal((await look(t)).tokens.get('t-a')?.label, 'Страж 1');
+    await press(gm);
+    assert.equal((await look(t)).tokens.get('t-b')?.label, 'Страж 2');
+    player.close();
+    await close();
+  });
+
   test('hit points a player changed since get only the difference back, and one who wrote the old number back is left alone', async () => {
     const { t, gm, close } = await room('undo-player');
     const one = await join(t, 'Один');

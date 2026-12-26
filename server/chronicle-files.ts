@@ -1,6 +1,7 @@
 // The recorded sessions of campaign/chronicle/ as the GM's replay reads them: a list, and one session's lines across all
 // its files. Read only; served to the GM page alone (/gm/api/chronicle in server.mjs).
 
+import fs from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { readChronicle } from './chronicle.ts';
@@ -113,10 +114,36 @@ export async function listSessions(dir: string): Promise<SessionInfo[]> {
   return out.sort((a, b) => (a.started < b.started ? 1 : a.started > b.started ? -1 : b.session.localeCompare(a.session)));
 }
 
-/** Where the newest session of the folder stands when nobody closed it and it was on `scene`, with the time of its last line, server clock; else null. */
-export async function cutSession(dir: string, scene: string): Promise<{ carry: ChronicleCarry; to: number } | null> {
+/** Whether the file or session `a` was numbered after `b`: by the day, then by the number of the day. */
+function after(a: string, b: string): boolean {
+  const of = (name: string): [string, number] => [name.slice(0, 10), Number.parseInt(name.slice(11), 10)];
+  const [[day, n], [day2, n2]] = [of(a), of(b)];
+  return day === day2 ? n > n2 : day > day2;
+}
+
+/** The files numbered after the first one of `session`, as it begins: left by a clock that was ahead, they are no later evening. */
+export function filesAhead(dir: string, session: string): string[] {
+  try {
+    return fs.readdirSync(dir).filter((file) => FILE_RE.test(file) && after(file, session));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Where a recording that fell stands when nobody closed it, it was on `scene` and no other was made since, with the time of
+ * its last line, server clock; else null. `kept`: which one it is and what stood ahead of it (`filesAhead`), for the clock may
+ * have gone back meanwhile; without it, from a server that did not keep it, the newest by its last line.
+ */
+export async function cutSession(dir: string, scene: string, kept?: { session: string; ahead: readonly string[] }): Promise<{ carry: ChronicleCarry; to: number } | null> {
+  const all = await parts(dir);
   let last: Part | null = null;
-  for (const list of (await parts(dir)).values()) {
+  if (kept) {
+    last = all.get(kept.session)?.at(-1) ?? null;
+    for (const list of last === null ? [] : all.values()) {
+      if (list.some((p) => p.session !== kept.session && after(p.file, last!.file) && !kept.ahead.includes(p.file))) return null;
+    }
+  } else for (const list of all.values()) {
     const part = list[list.length - 1];
     if (last === null || part.to > last.to) last = part;
   }

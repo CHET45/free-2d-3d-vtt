@@ -1022,6 +1022,8 @@ test('token requests: points inside the world, facing wrapped, labels and counts
   readBad('token:remove', { ids: Array.from({ length: LIMITS.removeIds + 1 }, (_, i) => `t${i}`) }, '/ids', 'count');
   readBad('token:remove', { ids: ['a', 'a'] }, '/ids/1', 'invariant');
   readBad('token:patch', { id: 'tok1', vitals: { hp: '3' } }, '/vitals/hp', 'type');
+  // an emoji cut in two on the page
+  readBad('token:patch', { id: 'tok1', label: 'Страж \u{d83d}' }, '/label', 'format');
 });
 
 test('ability saves: pointers into the editable parts only, leaf values only, between 1 and 200 operations', () => {

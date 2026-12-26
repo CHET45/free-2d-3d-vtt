@@ -5,7 +5,7 @@
 import { abilityTag, effectiveStatus } from '../shared/approval.ts';
 import { syncAssigned } from '../shared/bar.ts';
 import { isPlainObject } from '../shared/checkers.ts';
-import { numbered } from '../shared/encounter.ts';
+import { numbered, numberOf } from '../shared/encounter.ts';
 import { baseRadius, lookHeight, normalizeLook } from '../shared/figure.ts';
 import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import type { CastToken, SchemaHooks } from '../shared/hooks.ts';
@@ -531,10 +531,7 @@ function labelsFor(w: World, c: Character, count: number, label: string | null |
   if (label !== undefined) return Array.from({ length: count }, () => label);
   if (c.unique) return Array.from({ length: count }, () => null);
   let top = 0;
-  for (const t of w.tokensOf(c.id)) {
-    const m = t.label === null ? ['', '1'] : /(\d+)$/.exec(t.label);
-    if (m) top = Math.max(top, Number(m[1]));
-  }
+  for (const t of w.tokensOf(c.id)) top = Math.max(top, numberOf(c.name, t.label));
   if (top === 0 && together === 1) return [null];
   return Array.from({ length: count }, (_, i) => numbered(c.name, top + i + 1));
 }

@@ -23,7 +23,7 @@ import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
-import { groupTitle, placeHidden, setPlaceHidden, placeTokens } from './place.ts';
+import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -36,7 +36,7 @@ const DEFAULT_HP = '10';
 const CONFIRM_MS = 3_000;
 const collator = new Intl.Collator('ru', { numeric: true });
 
-export interface QuickNpc { name: string; hp: number; count: number; color: string; hidden: boolean }
+export interface QuickNpc { name: string; hp: number; count: number; color: string; hidden(): boolean }
 export interface TokenRow { token: TokenView; char: CharView | undefined; name: string; hp: Hp | null }
 
 /** The form's texts as a quick NPC, or the first field that cannot be read. */
@@ -91,7 +91,9 @@ export function quickRequest(table: Pick<Table, 'store' | 'toast'>, q: QuickNpc,
     color: q.color,
     look,
     count: q.count,
+    hidden: q.hidden,
     async commit(points) {
+      const hidden = q.hidden();
       let char = findTemplate(store.chars(), q.name, q.hp, q.color)?.id;
       if (char === undefined) {
         const made = await store.createChar({
@@ -103,7 +105,7 @@ export function quickRequest(table: Pick<Table, 'store' | 'toast'>, q: QuickNpc,
         }
         char = made.id;
       }
-      const res = await store.addTokens({ char, at: points, hidden: q.hidden });
+      const res = await store.addTokens({ char, at: points, hidden });
       if (!res.ok) {
         table.toast(t`Не получилось: ${errorText(res)}`);
         return;
@@ -140,7 +142,6 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
   let visible = false;
   /** Index into NPC_COLORS of the colour picked for the next quick NPC. */
   let color = 0;
-  let hidden = placeHidden();
   let bad: 'name' | 'hp' | 'count' | null = null;
   /** The row whose «×» asks once more. */
   let confirming: Id | null = null;
@@ -160,7 +161,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
     view.refresh();
     const used = color;
     let fresh = true;
-    placeTokens(table, quickRequest(table, { ...q, color: NPC_COLORS[used], hidden }, () => {
+    placeTokens(table, quickRequest(table, { ...q, color: NPC_COLORS[used], hidden: placeHidden }, () => {
       // the first group that stands frees the form for the next NPC, unless the GM has begun typing it already
       if (!fresh || !f.isConnected || read(f, 'npc-name') !== typed) return;
       fresh = false;
@@ -278,12 +279,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
           aria-invalid=${bad === 'count' ? 'true' : 'false'} ?disabled=${off}>
         <button type="button" class="icon-btn small" tabindex="-1" aria-label=${t('Прибавить')} ?disabled=${off} @click=${(e: Event) => step(e, 1)}>+</button>
       </span>
-      <label class="gm-check" title=${t('Игроки не увидят фигурки, пока вы их не покажете')}>
-        <input type="checkbox" ?checked=${hidden} ?disabled=${off} @change=${(e: Event) => {
-          hidden = (e.target as HTMLInputElement).checked;
-          setPlaceHidden(hidden);
-          view.refresh();
-        }}> ${t('Скрытно')}</label>
+      ${hiddenBox(off)}
       <button class="btn primary gm-quick-go" type="submit" ?disabled=${off}>${t('Поставить')}</button>
     </div>
     <p class="gm-note">${touchPage() ? t('«Поставить», а потом коснитесь места на сцене.') : t('Enter — и щёлкните по сцене, куда ставить.')}</p>
@@ -344,7 +340,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
           ${g.hidden ? html`<button class="btn gm-show-all" type="button" ?disabled=${off} @click=${showAll}>${t('Показать всех скрытых')}</button>` : nothing}`}`;
   };
 
-  const kit = kitBlock(table, () => hidden, () => view.refresh());
+  const kit = kitBlock(table, placeHidden, hiddenBox, () => view.refresh());
   const view = mountView(tab.body, store, ['tokens', 'chars', 'settings', 'selection', 'phase'], template, () => visible);
 
   const badge = (): void => {
@@ -359,7 +355,7 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
       if (id !== null) tab.body.querySelector(`[data-token="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
     });
   };
-  const offs = [store.on(['tokens', 'phase'], badge), store.on('selection', reveal)];
+  const offs = [store.on(['tokens', 'phase'], badge), store.on('selection', reveal), onPlaceHidden(() => view.refresh())];
   tab.onShow(() => {
     visible = true;
     view.refresh();

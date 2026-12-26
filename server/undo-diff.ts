@@ -367,7 +367,7 @@ function deeds(d: PlayDiff): Deed[] {
     if (a && b && !sameSheet(a, b)) return sheetDeed(a, b, who);
     if (was.hidden !== now.hidden) return deed(now.hidden ? 'скрыто' : 'показано');
     if (!samePlace(tokenPlace(was), tokenPlace(now))) return deed(sameSpot(tokenPlace(was), tokenPlace(now)) ? 'поворот' : 'перемещение');
-    return deed(was.label !== now.label ? 'подпись' : !deepEqual(was.aura, now.aura) ? 'аура' : was.height !== now.height ? 'высота'
+    return deed(was.label !== now.label ? 'имя фигурки' : !deepEqual(was.aura, now.aura) ? 'аура' : was.height !== now.height ? 'высота'
       : was.openHp !== now.openHp ? 'хиты для игроков' : 'эффекты');
   });
   return [...d.chars.map((c) => sheetDeed(sheetOf(c.was)!, sheetOf(c.now)!, c.name)), ...tokens];

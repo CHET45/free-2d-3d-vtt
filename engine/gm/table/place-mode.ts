@@ -8,7 +8,7 @@ import type { Look, Vec3 } from '../../../shared/model.ts';
 import type { InputMode } from '../../input-core.ts';
 import { clusterOffsets } from '../../table/state/geometry.ts';
 import type { Table3D as Table } from '../../table/stage3d.ts';
-import { PLACE_TOKEN_MODE, type PlaceRequest } from './place.ts';
+import { onPlaceHidden, PLACE_TOKEN_MODE, placeTitle, type PlaceRequest } from './place.ts';
 import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -124,7 +124,7 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
   const { ctx } = table;
   const { figures } = req;
   const count = figures?.length ?? Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
-  const instruction = touchPage() ? t`Коснитесь места, куда поставить: ${req.title}` : t`Щёлкните по сцене, куда поставить: ${req.title}. Shift — поставить ещё. Esc — отмена`;
+  const instruction = (): string => touchPage() ? t`Коснитесь места, куда поставить: ${placeTitle(req)}` : t`Щёлкните по сцене, куда поставить: ${placeTitle(req)}. Shift — поставить ещё. Esc — отмена`;
   const { markers, dispose } = makeMarkers(table, req, count);
   const group = new THREE.Group();
   group.name = 'place-preview';
@@ -146,12 +146,14 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
   /** Where the mouse is, until the next frame moves the preview there. */
   let pointer: { x: number; y: number } | null = null;
   let hinted = performance.now();
+  /** The words of the hint as they were said last. */
+  let said = '';
   // Each click's commit waits for the one before: a second group of a new NPC must find the first one's character
   let queue: Promise<void> = Promise.resolve();
 
   const flash = () => {
     hinted = performance.now();
-    ctx.ui.flashHint(instruction);
+    ctx.ui.flashHint((said = instruction()));
   };
 
   const layout = (centre: THREE.Vector3 | null): void => {
@@ -176,13 +178,14 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
     },
   });
 
+  const offHidden = onPlaceHidden(flash);
   const mode: InputMode = {
     id: PLACE_TOKEN_MODE,
     bodyClass: 'placing',
     cursor: 'crosshair',
     hover(p) {
       pointer = { x: p.x, y: p.y };
-      return { tip: req.title, cursor: 'crosshair' };
+      return { tip: placeTitle(req), cursor: 'crosshair' };
     },
     click(p) {
       const centre = aimed(p.x, p.y);
@@ -203,12 +206,13 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
       return true;
     },
     exit() {
+      offHidden();
       removeFrame();
       group.removeFromParent();
       dispose();
       // the chip would go on asking for a click that nothing hears any more
       const chip = ctx.ui.hud.querySelector('.hint-chip');
-      if (chip && chip.textContent === instruction) chip.classList.remove('show');
+      if (chip && chip.textContent === said) chip.classList.remove('show');
       ctx.markDirty();
     },
   };
