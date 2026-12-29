@@ -10,6 +10,7 @@ import { lookAtPoint } from '../net/marks.ts';
 import { onTv } from '../net/player-key.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { veilOf } from './veil.ts';
+import { walkedOf } from './walked.ts';
 import type { LevelFloor, LevelPage } from '../../shared/level.ts';
 
 /** Once per page; null: the level is one storey. */
@@ -35,6 +36,7 @@ export function mountLevelFloors(table: Table3D, { level }: Pick<LevelPage, 'lev
     covered: () => false,
     veiled: (p) => veil(p, ctx.rig.camera.position, floors.at()),
     floorEnd: () => Infinity,
+    walkedAt: walkedOf(ctx).heightAt,
   });
   const look = (): void => ctx.storeys.show(floors.at());
   floors.onChange(look);

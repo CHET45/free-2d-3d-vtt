@@ -113,6 +113,7 @@ const gmView = (v, extra = {}) => viewV2({
   ability: null, cast: null, ...extra,
 });
 const buttons = (el) => el.querySelectorAll('button');
+const asked = (b) => b.socket.sent.filter((x) => x.event === 'object:set').map((x) => x.req);
 
 test('the owner can take, put down and throw the shared Core; a small created thing also has a throw action', () => {
   const b = setup({ chars: [sheet('akira', 'Акира')], tokens: [token('t-akira', 'akira')] });
@@ -184,6 +185,39 @@ test('with the right to carry alone, the one who holds the thing puts it elsewhe
   assert.ok(!labels('floor').includes('Переставить'));
   assert.ok(labels('held').includes('Переставить'), 'whichever figurine of his holds it');
   assert.ok(!labels('his').includes('Переставить'));
+});
+
+test('with the right to carry alone «В руку» and «Бросить» say at once that the thing is too far; what the page cannot be sure of it asks the server', () => {
+  const b = setup({
+    chars: [sheet('rin', 'Рин'), charCard('goblin', 'Гоблин')],
+    tokens: [token('t-rin', 'rin'), token('t-goblin', 'goblin', { p: [2.5, 0, 0] }), token('t-far', 'goblin', { p: [9, 0, 0] })],
+  });
+  const lamp = (id, p, o = {}, ...more) => shape(id, { p, traits: { control: { who: 'party', may: ['carry', ...more] }, portable: {} }, ...o });
+  const held = (id) => ({ carrier: { kind: 'token', id, offset: [0, 0, 0], ry: 0 } });
+  const now = b.table.clock.now();
+  b.show([
+    lamp('near', [2.5, 0, 0]), lamp('shelf', [1, 2.3, 0]), lamp('far', [8, 0, 0]), lamp('up', [1, 3, 0]), lamp('his', [2.5, 1, 0], held('t-goblin')), lamp('afar', [9, 1, 0], held('t-far')),
+    lamp('mine', [8, 0, 0], {}, 'move'), lamp('riding', [8, 1, 0], { carrier: { kind: 'object', id: 'mine', offset: [0, 1, 0], ry: 0 } }),
+    lamp('flying', [8, 0, 0], { motion: { from: { p: [0, 1, 0], ry: 0 }, to: { p: [8, 0, 0], ry: 0 }, t0: now, dur: 60_000, curve: 'arc' } }),
+  ]);
+  const press = (id, what) => {
+    b.pick(id);
+    b.toasts.length = 0;
+    const before = asked(b).length;
+    click(buttons(b.card()).find((el) => text(el) === what));
+    return [asked(b).length - before, ...b.toasts];
+  };
+  const FAR = 'До этой вещи не дотянуться: подойдите ближе';
+  for (const id of ['far', 'up', 'afar']) for (const what of ['В руку', 'Бросить']) assert.deepEqual(press(id, what), [0, FAR], `${id}: ${what}`);
+  for (const id of ['near', 'shelf', 'his', 'mine', 'riding', 'flying']) assert.deepEqual(press(id, 'В руку'), [1], id);
+});
+
+test('of two figurines of his own the one that gets to the thing takes it', () => {
+  const b = setup({ chars: [sheet('rin', 'Рин')], tokens: [token('t-rin', 'rin'), token('t-two', 'rin', { p: [7, 0, 0] })] });
+  b.show([shape('knife', { p: [8, 0, 0], traits: { control: { who: 'party', may: ['carry'] }, portable: {} } })]);
+  b.pick('knife');
+  click(buttons(b.card()).find((el) => text(el) === 'В руку'));
+  assert.deepEqual(asked(b).at(-1).op, { kind: 'give', id: 'knife', to: 't-two' });
 });
 
 test('an open card follows the rights: the switch of the GM and the figurine of his own on the scene', () => {

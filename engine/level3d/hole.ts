@@ -54,9 +54,9 @@ ${MAIN}
 		float seeOver = dot( seeUp, seeP );
 		bool seeCut = seeFront > 0.0 && seeOver > 0.0 && seeOver < seeAt.w * gl_FragCoord.w;
 		if ( seeCut ) {
-			vec2 seeKept = texture2D( seeWalk, vec2( dot( seeX, seeP ), dot( seeZ, seeP ) ) / gl_FragCoord.w ).xy;
+			vec4 seeKept = texture2D( seeWalk, vec2( dot( seeX, seeP ), dot( seeZ, seeP ) ) / gl_FragCoord.w );
 			float seeY = seeLow + seeOver / gl_FragCoord.w;
-			seeCut = seeY <= seeKept.x || seeY >= seeKept.y;
+			seeCut = ( seeY <= seeKept.x || seeY >= seeKept.y ) && ( seeY <= seeKept.z || seeY >= seeKept.w );
 		}
 		${act}
 	}${out}
@@ -82,12 +82,12 @@ export interface Hole {
 
 /** The spans as the video card reads them: the place of a point along the sides of the grid, each from 0 to 1. */
 function textureOf({ spans, nx, nz }: Pick<Climb, 'spans' | 'nx' | 'nz'>): THREE.DataTexture {
-  const map = new THREE.DataTexture(spans, nx, nz, THREE.RGFormat, THREE.FloatType);
+  const map = new THREE.DataTexture(spans, nx, nz, THREE.RGBAFormat, THREE.FloatType);
   map.needsUpdate = true;
   return map;
 }
 /** A grid where nothing is walked on. */
-const NOWHERE: Climb = { x: 0, z: 0, cell: 1, nx: 1, nz: 1, spans: new Float32Array([1, 0]) };
+const NOWHERE: Climb = { x: 0, z: 0, cell: 1, nx: 1, nz: 1, spans: new Float32Array([1, 0, 1, 0]) };
 
 /** All under a root but the things of the table one may walk on, which hang in the group of their level. */
 export function eachPart(o: THREE.Object3D, each: (o: THREE.Object3D) => void): void {

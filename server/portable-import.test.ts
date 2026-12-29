@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeAbility, makeChar } from './testkit.ts';
+import { printCharacter } from '../shared/stable-json.ts';
 import { makePortable, readPortable, printPortable, type PortableCharacter } from '../shared/portable.ts';
-import type { Ability, Character, LibraryItem } from '../shared/model.ts';
+import { hasAbility, knownAbilities, usesAbility } from '../shared/item-abilities.ts';
+import type { Ability, Character, Item, LibraryItem } from '../shared/model.ts';
 import { readPortableThings, scaledParts, thingItem, thingOf, type PortableThing } from '../shared/portable-things.ts';
 import type { Issue } from '../shared/issue.ts';
 import { glb, modelId } from '../shared/portable-fixtures.ts';
@@ -83,6 +85,115 @@ test('who casts an ability is the GM\'s: the export carries it, a file without i
   const strike = planImport({ current: c.hero, bundle, abilities: c.abilities, chars: [c.hero, c.other] }).abilities.find(a => a.id === 'strike')!;
   assert.equal(strike.action, 'update');
   assert.equal(strike.value.castBy, 'gm');
+});
+
+test('«only the GM casts it» of a whole archive stays where the campaign holds another ability of that id, updated or copied', () => {
+  const c = campaign();
+  const whole = c.abilities.map(a => ({ ...a, castBy: 'gm' as const, name: 'Приговор' }));
+  const plan = planImport({ current: c.hero, bundle: sent(c.hero, whole, () => {}), abilities: c.abilities, chars: [c.hero, c.other] });
+  assert.deepEqual(plan.abilities.map(a => [a.action, a.value.castBy]), [['update', 'gm'], ['fork', 'gm']]);
+});
+
+/** A campaign where Рин has the GM's wand with an ability, and Тень an ability of his own. */
+function wands() {
+  const item = (id: string, ability: string | null, more: Partial<Item> = {}): Item =>
+    ({ id, name: { wand: 'Жезл', crown: 'Венец' }[id] ?? 'Кольцо', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], attack: null, ability, counter: null, by: '', ...more });
+  const abilities = [makeAbility('fire', { name: 'Пламя' }), makeAbility('spark', { name: 'Искра' }), makeAbility('secret', { name: 'Тайна' }),
+    makeAbility('doom', { name: 'Приговор', castBy: 'gm' }), makeAbility('curse', { name: 'Порча', castBy: 'gm' })];
+  const base = makeChar('rin', { kind: 'pc', name: 'Рин', owner: 'Мио', abilities: ['fire'] });
+  const rin: Character = { ...base, records: { ...base.records, inventory: { vis: { '': 'party' }, items: [item('wand', 'spark'), item('crown', 'curse')] } } };
+  const foe = makeChar('foe', { kind: 'npc', name: 'Тень', abilities: ['secret'] });
+  /** The player's archive, edited, taken back. */
+  const back = (edit: (b: PortableCharacter) => void, whole = false) => {
+    const bundle = makePortable(rin, abilities.filter(a => usesAbility(rin, a.id)), [], undefined, [], whole ? undefined : id => id === 'doom' || id === 'curse');
+    edit(bundle);
+    const read = readPortable(printPortable(bundle));
+    assert.ok(read.ok, read.ok ? '' : JSON.stringify(read.issues));
+    return read.value;
+  };
+  const plan = (bundle: PortableCharacter, over: Partial<Parameters<typeof planImport>[0]> = {}) => planImport({ current: rin, bundle, abilities, chars: [rin, foe], ...over });
+  const items = (c: Character) => c.records.inventory.items.map(i => i.ability);
+  return { item, abilities, rin, foe, back, plan, items };
+}
+
+test('an item of the file gives no ability by its id alone: a new item gets none, the GM\'s item keeps its own, and the GM is told', () => {
+  const { item, back, plan, items } = wands();
+  assert.deepEqual([items(plan(back(() => {})).character), plan(back(() => {})).notes], [['spark', 'curse'], []], 'as it went');
+  for (const id of ['secret', 'doom', 'curse']) {
+    const p = plan(back(b => { b.character.records.inventory.items.push(item('ring', id, { by: 'мио' })); }));
+    assert.deepEqual(items(p.character), ['spark', 'curse', null], id);
+    assert.equal(knownAbilities(p.character).includes('secret') || hasAbility(p.character, 'doom'), false);
+    assert.equal(p.notes.length, 1);
+    assert.match(p.notes[0], /^Предмет «Кольцо» просит способность «(Тайна|Приговор|Порча)» и не получит её/);
+  }
+  const swap = (id: string) => plan(back(b => {
+    b.character.records.inventory.items[0].ability = id;
+    b.abilities = b.abilities.filter(a => a.id !== 'spark');
+  }));
+  for (const [id, name] of [['secret', 'Тайна'], ['doom', 'Приговор'], ['fire', 'Пламя']]) {
+    const p = swap(id);
+    assert.deepEqual(items(p.character), ['spark', 'curse'], id);
+    assert.deepEqual(p.notes, [`Предмет «Жезл» просит способность «${name}», но останется с «Искра». Поменять её можно в инвентаре персонажа`]);
+  }
+  const bare = plan(back(b => {
+    for (const i of b.character.records.inventory.items) i.ability = null;
+    b.abilities = b.abilities.filter(a => a.id !== 'spark');
+  }));
+  assert.deepEqual(items(bare.character), ['spark', 'curse']);
+  assert.deepEqual(bare.notes, ['Предмет «Жезл» в архиве без способности «Искра», она остаётся. Убрать её можно в инвентаре персонажа']);
+});
+
+test('an ability with its definition in the file comes with its item: a whole archive in another campaign, a new item, an edited copy', () => {
+  const { item, abilities, rin, foe, back, plan, items } = wands();
+  const blank = { ...makeChar('rin', { kind: 'pc', name: 'Рин', owner: null }), abilities: [] };
+  const there = plan(back(() => {}, true), { current: blank, abilities: [], chars: [], vitals: true });
+  assert.deepEqual(items(there.character), ['spark', 'curse']);
+  assert.deepEqual(there.abilities.map(s => [s.action, s.id, s.value.castBy ?? null]), [['new', 'fire', null], ['new', 'spark', null], ['new', 'curse', 'gm']]);
+  assert.deepEqual(there.notes, ['Предмет «Жезл» даст способность «Искра»', 'Предмет «Венец» даст способность «Порча»']);
+  // the same id with a definition of his own never opens the foe's one
+  const own = plan(back(b => {
+    b.character.records.inventory.items.push(item('ring', 'secret', { by: 'мио' }));
+    b.abilities.push({ ...structuredClone(b.abilities[0]), id: 'secret', name: 'Своя' });
+  }));
+  assert.deepEqual(items(own.character), ['spark', 'curse', 'secret-rin']);
+  assert.deepEqual(own.notes, ['Предмет «Кольцо» даст способность «Своя»']);
+  // taken a second time, the file finds the copy its item brought
+  const again = plan(back(b => {
+    b.character.records.inventory.items.push(item('ring', 'secret', { by: 'мио' }));
+    b.abilities.push({ ...structuredClone(b.abilities[0]), id: 'secret', name: 'Своя' });
+  }), { current: own.character, abilities: [...abilities, own.abilities.find(s => s.id === 'secret-rin')!.value], chars: [own.character, foe] });
+  assert.deepEqual([again.abilities.every(s => s.action === 'same'), items(again.character), again.notes], [true, ['spark', 'curse', 'secret-rin'], []]);
+  const edited = back(b => { b.abilities.find(a => a.id === 'spark')!.name = 'Искра ярче'; });
+  const shared = plan(edited, { chars: [rin, { ...foe, abilities: ['spark'] }] });
+  assert.deepEqual([items(shared.character), shared.notes], [['spark-rin', 'curse'], []]);
+});
+
+test('the GM is told of an ability a file closes for the player, and of one nobody has that a file replaces', () => {
+  const { item, back, plan, rin } = wands();
+  assert.deepEqual(plan(back(b => { b.abilities.find(a => a.id === 'fire')!.castBy = 'gm'; })).notes, ['Способность «Пламя» теперь будет применять только ведущий']);
+  const p = plan(back(b => {
+    b.character.records.inventory.items.push(item('ring', 'secret', { by: 'мио' }));
+    b.abilities.push({ ...structuredClone(b.abilities[0]), id: 'secret', name: 'Своя' });
+  }), { chars: [rin] });
+  assert.deepEqual(p.notes, ['Описание «Своя» из файла заменит способность «Тайна», которой сейчас ни у кого нет', 'Предмет «Кольцо» даст способность «Своя»']);
+});
+
+test('a cell of the panel names no ability the character does not have, and one that stood there stays', () => {
+  const { rin, back, plan } = wands();
+  const cell = (id: string) => ({ kind: 'technique' as const, id });
+  const ids = (c: Character) => c.bar.cells.map(x => (x?.kind === 'technique' ? x.id : null));
+  const held: Character = { ...rin, bar: { ...rin.bar, cells: [cell('gone')] } };
+  const p = plan(back(b => { b.character.bar.cells = ['gone', 'fire', 'spark', 'secret', 'doom'].map(cell); }), { current: held });
+  assert.deepEqual(ids(p.character).filter(x => x !== null), ['gone', 'fire', 'spark']);
+});
+
+test('a bare sheet file, which carries no definitions, brings no ability the character does not have', () => {
+  const { rin, plan } = wands();
+  const read = readPortable(JSON.stringify({ ...JSON.parse(printCharacter(rin)), abilities: ['fire', 'secret'] }));
+  assert.ok(read.ok, read.ok ? '' : JSON.stringify(read.issues));
+  const p = plan(read.value);
+  assert.deepEqual(p.character.abilities, ['fire']);
+  assert.deepEqual(p.notes, ['Лист просит способность «Тайна», описания в файле нет, и она не назначена. Назначить её можно в листе персонажа']);
 });
 
 test('an edited ability another character also has becomes this character\'s copy', () => {

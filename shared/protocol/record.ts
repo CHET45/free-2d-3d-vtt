@@ -9,6 +9,10 @@ export interface PlaySessionStatus {
   startedAt: number | null;
   stoppedAt: number | null;
   hasStart: boolean;
+  /** The other scenes the table was on in this session, by their titles: a return to the start leaves them as they are. */
+  others?: string[];
+  /** The table came here in the middle of the session: the start is the first time it came. */
+  came?: true;
   /** While recording: lines do not reach the disk, `why` in Russian. `stopped`: no more is written until the session is started anew. */
   trouble?: { stopped: boolean; why: string };
 }

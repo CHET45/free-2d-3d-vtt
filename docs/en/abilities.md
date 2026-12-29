@@ -222,7 +222,8 @@ an ability can ask for what the table can do itself. All these fields are option
 - `"attack": ["pistol-9mm", "pistol-38"]`: ids of attacks on the sheet. The first one the character has is taken, with
   its bonus to hit and its damage.
 - `"hit"`: a formula (`"1d20+5"`) or `"ce"` (the CE attack of the sheet). `"damage"`: a formula. When `attack` is there
-  too, these two replace the attack's own bonus to hit and its damage.
+  too, these two replace the attack's own bonus to hit and its damage. `"heals": true` beside `damage` says that these dice heal:
+  the roll is called healing, and the game master has **Heal the targets** in place of **Damage the targets**.
 - `"doubles": "smash"`: the damage doubles for every step of the state `smash` of the figure above the first, five times
   at most.
 - `"near": 100`: the normal range of a weapon (the first number of “100/200”; the second goes to `"range"`). If the
@@ -233,8 +234,8 @@ an ability can ask for what the table can do itself. All these fields are option
   (0 STR, 1 DEX, 2 CON, 3 INT, 4 WIS, 5 CHA); write `half` when a success leaves half of the damage. The card and the line
   of the aim read “8d6 · DEX save, DC 14 · half on a success”. The DC comes from the sheet of whoever uses the ability (“Spell save
   DC” or “Technique DC”) and is not in the file; when no ability score is chosen on the sheet, the line has no number. The table rolls
-  the saves only when the game master presses **Ask for saving throws** in **Damage the targets**. The same is set on the page: **Abilities** →
-  the ability → **Card** → **Saving throw of the targets**. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
+  the saves only when the game master presses **Ask for saving throws** in **Damage the targets**. The roll to hit, the damage or healing and the save are set
+  on the page too: **Abilities** → the ability → **Card**. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
   number; say it in `description`.
 
 `"choice"` is a question before the aim, how much to spend:
@@ -243,6 +244,8 @@ an ability can ask for what the table can do itself. All these fields are option
 - `counter` is the id of a counter in the character's file; the one here comes from the Russian name «Проклятая энергия».
   A counter added on the sheet is found by its name in small Latin letters with dashes: “Bardic Inspiration” is
   `bardic-inspiration`. When the sheet has no such counter, or too little in it, the page says so before the aim.
+- `name` is what the sheet calls that counter; with it the card reads “Charges”: spends 1, 2 left. On the page all of this is
+  **Spends a counter** and **How much at once** in **Card**.
 - `min` is a whole number from 0 to 20. `max` is a whole number up to 20 and not less than `min`, or `"ce"` (the CE
   modifier). When `min` equals `max` there is no question, and the price is taken by itself.
 - `area` is how many feet the area grows for each point (the radius of a circle, the length of the other shapes),
@@ -287,7 +290,10 @@ an ability can ask for what the table can do itself. All these fields are option
 a seizure. It stays in the character's sheet and in the export, but the player sees it neither on the sheet nor on the
 panel and cannot use it. The game master uses it with **Use** at the technique in the character's sheet, from the figure
 of that character. Everybody sees the animation and the chip of a lasting effect, as with any ability. The game master
-sets this field; the import of a player's file does not change it.
+sets this field; the import of a player's file does not take it off, and an archive that has it brings it along. The
+archive of a character for the player leaves such abilities out. But when an open ability prolongs or ends a closed one
+(`does.of`), the id of the closed one stays in the open one and can be read in the player's file: write nothing in it
+that gives a secret away.
 
 `"target": { "kind": "token", "objects": "cursed" }` lets a thing be chosen instead of a figure. `"cursed"` is only a
 charged one: the game master's mark **Charged with cursed energy** in **Tools** → “ITEM · …”, or an ability with
@@ -383,10 +389,10 @@ The game master watches the ability in the section **Abilities**: plays it on th
 everybody (**▶ For all…**, from the chosen figure, with no change on the table), leaves remarks in **Remarks for the
 developer**, approves it and gives it to characters. They can also edit much of it themselves. In **Card** they change
 the name, the description, the cost, the range, the sign and the colour of the icon, the target, the shape and the size
-of the area, and their own notes; in the inspector, the parameters of blocks and of effects in code, and the palette.
+of the area, the roll to hit, the damage or healing, the saving throw, the counter it spends, and their own notes; in the inspector, the parameters of blocks and of effects in code, and the palette.
 They add, copy, move and remove blocks, and make new abilities from nothing or as a copy. Only in the file are the
-drawing and the frame of the icon (`svg`, `frame`), `source`, `relocate` and `objects` of the target, `roll`, `choice`,
-`does`, `leaves` and `castBy`.
+drawing and the frame of the icon (`svg`, `frame`), `source`, `relocate` and `objects` of the target, `attack`, `doubles`
+and `near` of `roll`, what each point adds in `choice`, `does`, `leaves` and `castBy`.
 
 A remark comes into the file as a line of `remarks`: `at` (a time stamp, and the way to find the remark), `text`,
 `done`, and, if the game master pointed at something, `t` (the moment of the animation they were looking at) and `block`

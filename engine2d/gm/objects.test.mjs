@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 const { createFloors } = await import('../../engine/floors/core.ts');
-const { gmObjectBlock, letCarry, mountObjects2d, placeObject2d } = await import('./objects.ts');
+const { allow, gmObjectBlock, mountObjects2d, placeObject2d } = await import('./objects.ts');
 const { render } = await import('lit-html');
 const { settle, snapshot, tableBench } = await import('../../engine/table/ui/bench.mjs');
 const { setObjectsHidden } = await import('../../engine/gm/objects/place-core.ts');
@@ -161,10 +161,52 @@ test('the card of a portable thing lets the players take it in hand; what else t
   box.checked = true;
   box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   assert.deepEqual(p.sent.at(-1), { kind: 'patch', id: 'o1', set: { traits: { control: { who: 'party', may: ['carry'] } } } });
-  assert.deepEqual(letCarry({ who: ['rin'], may: ['move'] }, true), { who: ['rin'], may: ['move', 'carry'] });
-  assert.deepEqual(letCarry({ who: ['rin'], may: ['move', 'carry'] }, false), { who: ['rin'], may: ['move'] });
-  assert.equal(letCarry({ who: 'party', may: ['carry'] }, false), null);
+  // the right to move it as well, for players who take it from afar
+  thing.traits.control = { who: 'party', may: ['carry'] };
+  render(gmObjectBlock(p.table, 'o1'), host);
+  const far = host.querySelector('input[data-right="move"]');
+  assert.deepEqual([host.querySelector('input[data-right="carry"]').checked, far.checked], [true, false]);
+  assert.match(far.closest('label').textContent, /Игроки могут двигать её издалека/);
+  far.checked = true;
+  far.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  assert.deepEqual(p.sent.at(-1), { kind: 'patch', id: 'o1', set: { traits: { control: { who: 'party', may: ['carry', 'move'] } } } });
+  assert.deepEqual(allow({ who: ['rin'], may: ['move'] }, 'carry', true), { who: ['rin'], may: ['move', 'carry'] });
+  assert.deepEqual(allow({ who: ['rin'], may: ['move', 'carry'] }, 'move', false), { who: ['rin'], may: ['carry'] });
+  assert.equal(allow({ who: 'party', may: ['carry'] }, 'carry', false), null);
   thing.traits = {};
   render(gmObjectBlock(p.table, 'o1'), host);
   assert.equal(host.querySelector('input[type="checkbox"]'), null, 'one that is not portable');
+});
+
+test('a right of one character stays his: the box names him, and off and on again gives it to him, not to the party', () => {
+  const p = page();
+  const thing = { view: 'gm', id: 'o1', name: 'Фонарь', hidden: false, ry: 0, body: { kind: 'shape' }, traits: { portable: {}, control: { who: ['rin', 'mio'], may: ['carry'] } } };
+  const names = new Map([['rin', { name: 'Рин' }], ['mio', { name: 'Мио' }]]);
+  Object.assign(p.table.store, { object: (id) => ({ ...thing, id }), phase: () => 'ready', char: (id) => names.get(id) });
+  const host = dom.document.createElement('div');
+  const turn = (right, on, id = 'o1') => {
+    render(gmObjectBlock(p.table, id), host);
+    const box = host.querySelector(`input[data-right="${right}"]`);
+    box.checked = on;
+    box.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    thing.traits = { portable: {}, control: p.sent.at(-1).set.traits.control };
+    return thing.traits.control;
+  };
+  const labels = () => (render(gmObjectBlock(p.table, 'o1'), host), [...host.querySelectorAll('input[data-right]')].map((x) => x.closest('label').textContent.trim()));
+  const named = ['Могут взять вещь в руку: Рин, Мио', 'Могут двигать её издалека: Рин, Мио'];
+  assert.deepEqual(labels(), named);
+  assert.equal(turn('carry', false), null);
+  assert.deepEqual(labels(), named, 'whom it will go to when it is put back');
+  assert.deepEqual(turn('carry', true), { who: ['rin', 'mio'], may: ['carry'] });
+  // one of them is gone by then
+  turn('carry', false);
+  names.delete('mio');
+  assert.deepEqual(turn('move', true), { who: ['rin'], may: ['move'] });
+  turn('move', false);
+  names.clear();
+  assert.deepEqual(turn('carry', true), { who: 'party', may: ['carry'] });
+  assert.match(labels()[0], /^Игроки могут взять/);
+  // another thing knows nothing of it
+  thing.traits = { portable: {} };
+  assert.deepEqual(turn('carry', true, 'o2'), { who: 'party', may: ['carry'] });
 });

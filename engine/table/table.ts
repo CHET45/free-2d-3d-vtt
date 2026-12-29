@@ -131,6 +131,8 @@ export interface TableSlots {
   figurineOwn?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
   /** GM layer: what stands under a cast's line of the journal; `id`: the line (`JournalEntry.id`). */
   castLine?: (id: string) => TemplateResult;
+  /** GM layer: what stands under the line of a thing a player handed over. */
+  giftLine?: (id: string) => TemplateResult | typeof nothing;
   /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
   sheetExtra?: (tab: SheetTab, t: Target, char: CharView) => TemplateResult | typeof nothing;
   /** GM layer: the choice among the uploaded pictures in a popover at `at`; `maps`: the maps of the scenes too. Absent: no server to ask. */

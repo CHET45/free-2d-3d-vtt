@@ -65,6 +65,8 @@ export interface JournalCast {
     unseen: JournalFigure[];
     /** Who stands in the area of a player's cast out of his sight: not among its targets, he has no way to name them. */
     also?: JournalFigure[];
+    /** The caster stands in the area of his own cast: not among its targets either. */
+    self?: true;
     /** A cast for everybody that no player got: none of them sees its caster. */
     missed?: true;
     /** The ability takes nobody, not even its caster: there is no damage and no healing to give out. */
@@ -98,7 +100,7 @@ export type JournalEntry =
    * `mark`: no message but a line across the journal (shared/journal.ts `isMark`), the GM began to record a session; a page
    * of before, which does not know it, shows its `text` as a message of the GM.
    */
-  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[]; mark?: 'session' }
+  | { id: string; at: number; kind: 'say'; by: string; role: 'gm' | 'player'; to: SayTo; text: string; names?: string[]; mark?: 'session'; give?: GiftLine }
   /**
    * A picture or a text the GM showed (ShownPicture), for those he showed it to. `to`, GM sockets only: their names, null
    * for everyone. `shelf`: of a time the GM took back or of a journal lost; the shelf alone shows it.
@@ -106,6 +108,12 @@ export type JournalEntry =
   | { id: string; at: number; kind: 'picture'; asset?: AssetId; title: string; text?: string; to?: string[] | null; shelf?: true }
   /** A service line, Russian, ready to show. GM sockets only, while «служебные» is on; what his helper did, always (shared/journal.ts `isHelperLine`). */
   | { id: string; at: number; kind: 'service'; what: JournalServiceWhat; text: string };
+
+/**
+ * A thing handed over, or taken back: `char` got it or gave it away. The `text` of its line says the same in Russian. `back`,
+ * GM sockets only: what a player gave, 'can': the GM may send it back (`item:back`); 'done': he has.
+ */
+export interface GiftLine { what: 'got' | 'gone'; char: string; item: string; qty: number; back?: 'can' | 'done' }
 
 export interface JournalRequests {
   /** A message of the journal; `id` is its line. */

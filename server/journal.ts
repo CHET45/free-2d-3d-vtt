@@ -19,6 +19,8 @@ import type { Actor } from '../shared/view.ts';
 import { castFor, castReach } from './casts.ts';
 import type { LiveCast } from './casts.ts';
 import type { ChronicleBody, VitalsChange } from './chronicle.ts';
+import { keptGift } from './gifts.ts';
+import type { Gift, KeptGift } from './gifts.ts';
 import type { RollOrigin } from './rolls.ts';
 import type { Shown, ShownLine } from './shown.ts';
 import type { TableSocket } from './session.ts';
@@ -32,6 +34,9 @@ export interface Viewer {
   /** The name a figurine goes by for this viewer now; null when he does not get it. */
   figure?(token: Id): string | null;
 }
+
+/** One of the two a thing went between. */
+export interface GiftSide { name: string; owner: string | null }
 
 type Line<K extends JournalEntry['kind']> = Extract<JournalEntry, { kind: K }>;
 
@@ -50,11 +55,16 @@ export type JournalRecord =
    */
   | { kind: 'cast'; n: number; gm: Line<'cast'>; players: Line<'cast'> | null; own?: Record<string, Line<'cast'>> }
   | { kind: 'round'; n: number; entry: Line<'round'> }
-  | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor }
+  /** `gift`: what a player gave, for the GM to send back; `back`: when he did. Neither is ever sent (`journalView` tells him of them). */
+  | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor; gift?: KeptGift; back?: number }
   /** `entry` as the GM gets it, `to` among it. */
   | { kind: 'picture'; n: number; entry: Line<'picture'> & { to: string[] | null } }
   | { kind: 'service'; n: number; entry: Line<'service'> };
 
+/** So many things handed over are kept, each with all that is written on it: fewer lines than of the other kinds. */
+const GIFTS_KEPT = 100;
+/** So long a thing sent back waits for the file of the journal, one that takes no write; the others wait with it. */
+const WRITTEN_MS = 1_000;
 /** So long a page that connects still gets what the GM shows: one that was away for a restart of the server or a reload. */
 const SHOWN_MS = 2 * 60_000;
 /** The line of a shown picture is named after it, so a page that gets it anew after a restart knows it by its id. */
@@ -107,7 +117,7 @@ export function journalView(r: JournalRecord, v: Viewer): JournalEntry | null {
     case 'say': {
       const e = r.entry;
       if (e.to === 'all') return e;
-      if (a.role === 'gm') return e;
+      if (a.role === 'gm') return e.give && r.gift ? { ...e, give: { ...e.give, back: r.back === undefined ? 'can' : 'done' } } : e;
       const s = r.sender;
       const own = s.role === 'player' && a.role === 'player' && a.key === s.key;
       if (e.to === 'player') return own || pictureFor(a, e.names ?? []) ? e : null;
@@ -165,6 +175,7 @@ export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: Jou
   if (c.deals) gm.gm.deals = c.deals;
   if (c.save) gm.gm.save = { ...c.save };
   if (c.also) gm.gm.also = c.also.map(figure);
+  if (c.self) gm.gm.self = true;
   if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
   const own: Record<string, JournalCast> = {};
   for (const [key, ev] of Object.entries(c.own)) own[key] = lineOf(ev);
@@ -287,6 +298,21 @@ export interface Journal {
   dealt(line: string, by: 1 | -1): void;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
+  /**
+   * A thing went from one character to another, by the hand of `by`. A player's: one line for him, the owner of the receiver and
+   * the GM, who may send it back from there (`given`, `sentBack`). The GM's: a line of his own to each owner, which names that
+   * owner's character alone, for he may not know the other.
+   */
+  gift(by: Actor, g: { item: string; qty: number; from: GiftSide; to: GiftSide }, kept?: Gift): void;
+  /** What a player gave by that line, and whether it was sent back; 'gm': it tells of what the GM handed over; null: there is no such line. */
+  given(line: string): { gift: KeptGift; back: boolean } | 'gm' | null;
+  /**
+   * The GM is about to send it back: resolves when the file of the journal says so, or after a second when it takes no write.
+   * Only then the sheets change: a server that stops in between must not come back with a button for a thing that went already.
+   */
+  sendsBack(line: string): Promise<void>;
+  /** It went back, and the GM's screens get the line anew; or it did not, and may be sent back still. */
+  sentBack(line: string, went: boolean): void;
   /** Whether the player of this key has written to `a`, a player: then `a` may answer him. */
   wroteTo(key: string, a: Actor): boolean;
   /** A player took another name and his things with him: the private lines to him and from him follow, and every page that holds one of them hears of it. */
@@ -326,11 +352,11 @@ export function createJournal(o: {
   /** Where the pictures shown are kept between the runs (shown.ts); without it they last as long as the server. */
   shown?: Pick<Shown, 'lines' | 'keep'>;
   /** Where the other lines are kept between the runs (journal-store.ts): what the last run left, and every change after. */
-  kept?: { first(): JournalKept; keep(k: JournalKept): void };
+  kept?: { first(): JournalKept; keep(k: JournalKept): void; written?(): Promise<void> };
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
-   * Rings: rolls, casts, rounds and starts of a session; messages for everyone; private ones to and from the GM; those between two players; the GM's service lines; his helper's steps; the pictures for everyone
+   * Rings: rolls, casts, rounds and starts of a session; messages for everyone; private ones to and from the GM; those between two players; the things players handed over; the GM's service lines; his helper's steps; the pictures for everyone
    * and those for some, which are kept in a file. Neither a flood of moves nor a talkative player can push a roll out of
    * the history, and a history of messages cut short by private lines would tell the others that there were some.
    */
@@ -338,6 +364,7 @@ export function createJournal(o: {
   const messages: JournalRecord[] = [];
   const direct: JournalRecord[] = [];
   const pairs: JournalRecord[] = [];
+  const gifts: JournalRecord[] = [];
   const service: JournalRecord[] = [];
   const helped: JournalRecord[] = [];
   type Picture = Extract<JournalRecord, { kind: 'picture' }>;
@@ -351,10 +378,12 @@ export function createJournal(o: {
     .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(up.includes(id) ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
     if (r.kind === 'service') return isHelperLine(r.entry.id) ? helped : service;
+    if (r.kind === 'say' && r.gift) return gifts;
     if (r.kind === 'say' && !isMark(r.entry)) return r.entry.to === 'all' ? messages : r.entry.to === 'player' && r.sender.role === 'player' ? pairs : direct;
     if (r.kind === 'picture') return r.entry.to === null ? pictures : picturesTo;
     return main;
   };
+  const most = (r: JournalRecord): number => (r.kind === 'picture' ? LIMITS.pictureShelf : r.kind === 'say' && r.gift ? Math.min(cap, GIFTS_KEPT) : cap);
   const serviceOn = new WeakSet<TableSocket>();
   let n = 0;
   {
@@ -373,12 +402,12 @@ export function createJournal(o: {
     for (const r of [...shelf, ...tonight.map((x) => x.r)]) {
       const ring = ringOf(r);
       ring.push({ ...r, n: ++n } as JournalRecord);
-      if (ring.length > (r.kind === 'picture' ? LIMITS.pictureShelf : cap)) ring.shift();
+      if (ring.length > most(r)) ring.shift();
     }
   }
   /** The lines and this evening's pictures to the file, at its own pace. */
   const keep = (): void => o.kept?.keep({
-    lines: [...main, ...messages, ...direct, ...pairs, ...service, ...helped].sort((x, y) => x.n - y.n),
+    lines: [...main, ...messages, ...direct, ...pairs, ...gifts, ...service, ...helped].sort((x, y) => x.n - y.n),
     evening: [...pictures, ...picturesTo].filter((p) => p.entry.shelf !== true).map((p) => ({ id: p.entry.id, n: p.n })).sort((x, y) => x.n - y.n),
   });
   let sendFailed = false;
@@ -421,8 +450,7 @@ export function createJournal(o: {
   function add(r: JournalRecord): void {
     const ring: JournalRecord[] = ringOf(r);
     ring.push(r);
-    const most = r.kind === 'picture' ? LIMITS.pictureShelf : cap;
-    if (ring.length > most) ring.splice(0, ring.length - most);
+    if (ring.length > most(r)) ring.splice(0, ring.length - most(r));
     if (r.kind === 'picture') keepPictures();
     // a roll's live line is the event `roll` itself, which server/rolls.ts sends by journalView at the same moment
     if (r.kind === 'roll' && r.entry.roll.char !== null) {
@@ -443,6 +471,7 @@ export function createJournal(o: {
 
   const next = () => ++n;
   const castLineAt = (line: string) => main.find((r): r is Extract<JournalRecord, { kind: 'cast' }> => r.kind === 'cast' && r.gm.id === line);
+  const giftAt = (line: string) => gifts.find((r): r is Extract<JournalRecord, { kind: 'say' }> => r.kind === 'say' && r.entry.id === line);
   /** The GM's part of a cast's line changed: it is kept, and his pages get the line anew. */
   function setGm(r: Extract<JournalRecord, { kind: 'cast' }>, gm: NonNullable<JournalCast['gm']>): void {
     r.gm = { ...r.gm, cast: { ...r.gm.cast, gm } };
@@ -454,7 +483,7 @@ export function createJournal(o: {
   function history(s: TableSocket): JournalEntry[] {
     if (isTv(s.data.actor)) return [];
     const v = viewer(s);
-    const kept = [...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo, ...helped, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
+    const kept = [...main, ...messages, ...direct, ...pairs, ...gifts, ...pictures, ...picturesTo, ...helped, ...(v.service ? service : [])].sort((x, y) => x.n - y.n);
     const out: JournalEntry[] = [];
     for (const r of kept) {
       const line = journalView(r, v);
@@ -464,17 +493,19 @@ export function createJournal(o: {
   }
 
   return {
-    privateNames: () => new Set([...main, ...messages, ...direct, ...pairs, ...pictures, ...picturesTo].flatMap(privateTo)),
+    privateNames: () => new Set([...main, ...messages, ...direct, ...pairs, ...gifts, ...pictures, ...picturesTo].flatMap(privateTo)),
     began() {
       guard(() => add({ kind: 'say', n: next(), sender: { role: 'gm' }, entry: { ...head(), kind: 'say', by: '', role: 'gm', to: 'all', text: 'Сессия началась', mark: 'session' } }));
     },
     takeBack(from, to) {
       const within = (at: number): boolean => at > from && at <= to;
       const when = (r: JournalRecord): number => (r.kind === 'cast' ? r.gm.at : r.entry.at);
-      for (const ring of [main, messages, direct, pairs, service, helped]) {
+      for (const ring of [main, messages, direct, pairs, gifts, service, helped]) {
         const left = ring.filter((r) => (r.kind === 'say' && isMark(r.entry)) || !within(when(r)));
         ring.splice(0, ring.length, ...left);
       }
+      // sent back in the time that was undone: the receiver has it again
+      for (const r of gifts) if (r.kind === 'say' && r.back !== undefined && within(r.back)) delete r.back;
       for (const p of [...pictures, ...picturesTo]) if (within(p.entry.at)) p.entry = { ...p.entry, shelf: true };
       keep();
     },
@@ -530,6 +561,50 @@ export function createJournal(o: {
       return h.id;
     },
 
+    gift(by, { item, qty, from, to }, kept) {
+      const line = (what: 'got' | 'gone', side: GiftSide, whom: { to: 'gm' | 'player'; names?: string[] }): void => add({
+        kind: 'say',
+        n: next(),
+        entry: { ...head(), kind: 'say', by: by.role === 'player' ? by.name : '', role: by.role === 'player' ? 'player' : 'gm', ...whom,
+          // read by a page of before, which does not know `give`
+          text: `${side.name} ${what === 'got' ? 'получает' : 'отдаёт'}: ${item} × ${qty}`, // lang: as is, the page knows it (journal-lines.ts)
+          give: { what, char: side.name, item, qty } },
+        sender: authorOf(by),
+        ...(kept && by.role === 'player' ? { gift: keptGift(kept) } : {}),
+      });
+      if (by.role === 'player') {
+        const own = to.owner === null || nameKey(to.owner) === by.key;
+        return line('got', to, own ? { to: 'gm' } : { to: 'player', names: [to.owner!] });
+      }
+      if (from.owner !== null) line('gone', from, { to: 'gm', names: [from.owner] });
+      if (to.owner !== null) line('got', to, { to: 'gm', names: [to.owner] });
+    },
+
+    given(line) {
+      const r = giftAt(line);
+      if (r?.gift) return { gift: r.gift, back: r.back !== undefined };
+      return direct.some((x) => x.kind === 'say' && x.entry.id === line && x.entry.give !== undefined && x.entry.role === 'gm') ? 'gm' : null;
+    },
+
+    async sendsBack(line) {
+      const r = giftAt(line);
+      if (r === undefined) return;
+      r.back = o.clock();
+      keep();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([o.kept?.written?.(), new Promise((done) => { timer = setTimeout(done, WRITTEN_MS); })]);
+      clearTimeout(timer);
+    },
+
+    sentBack(line, went) {
+      const r = giftAt(line);
+      if (r === undefined) return;
+      if (went) r.back ??= o.clock();
+      else delete r.back;
+      keep();
+      for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:line', journalView(r, viewer(s))!));
+    },
+
     wroteTo(key, a) {
       return a.role === 'player' && pairs.some((r) => r.kind === 'say' && r.sender.role === 'player' && r.sender.key === key
         && r.entry.names?.some((name) => nameKey(name) === a.key));
@@ -548,7 +623,7 @@ export function createJournal(o: {
           learnt = true;
         }
       }
-      for (const ring of [direct, pairs]) for (const [i, r] of ring.entries()) {
+      for (const ring of [direct, pairs, gifts]) for (const [i, r] of ring.entries()) {
         if (r.kind === 'say' && r.sender.role === 'player' && r.sender.key === fromKey) {
           ring[i] = { ...r, entry: { ...r.entry, by: to }, sender: { role: 'player', name: to, key: toKey } };
         } else if (r.kind === 'say' && r.entry.names?.some((name) => nameKey(name) === fromKey)) {

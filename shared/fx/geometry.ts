@@ -94,6 +94,15 @@ export function inArea(a: ResolvedArea, p: Vec3, r: number): boolean {
   return Math.hypot(du, ds) <= r;
 }
 
+/**
+ * Whether the caster stands in the area of his own cast. He is never among its targets, so the page and the GM are told of him apart.
+ * Not for a shape that starts at him (around himself, a cone, a line), nor for a cast that carries him off.
+ */
+export function inOwnArea(t: TargetSpec, a: ResolvedArea | null, p: Vec3, r: number): boolean {
+  if (a === null || t.kind === 'self' || t.relocate === 'caster' || a.shape === 'cone' || a.shape === 'line') return false;
+  return inArea(a, p, r);
+}
+
 /** 0..1: how far p lies from the shape's origin (centre of a circle; apex, start or near edge otherwise). It orders `targets`. */
 export function along(a: ResolvedArea, p: Vec3): number {
   if (a.shape === 'circle') return a.r > 0 ? clamp(Math.hypot(p[0] - a.c[0], p[1] - a.c[1], p[2] - a.c[2]) / a.r, 0, 1) : 0;

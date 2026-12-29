@@ -22,7 +22,13 @@ card then has a line “Players” that says who may, the whole party or some ch
 - “move it” and “turn it”;
 - “use it”: open and close a door, pull a lever, switch a state, send it to a stop;
 - “take it in hand”, only for a portable object: **⋯** → **Add a behaviour** → **Portable**. The one who holds it may also
-  throw it, put it down and hand it to another figure within 10 feet, not through a wall;
+  throw it, put it down and hand it to another figure within 10 feet, not through a wall. Taking works the same way: within 10 feet of the figure that takes
+  (a big one reaches further), not through a wall and not from another floor. Over a low wall the arm does reach: things
+  are taken, put down and given over it. Mind that when a low wall of yours stands for a shop window or the edge of a
+  cliff. The same goes for taking a thing out of another hand and for throwing one that lies there. Only a figure takes a
+  thing: a player with none on the scene cannot. Whoever may also “move it” takes it from anywhere and puts it anywhere;
+  allow that when your players are used to taking things from afar. In a 3D scene the table knows the walls while the fog of war is on; without it only the
+  distance counts;
 - “put it away”.
 
 New control gives the party “move it” at once, and “use it” as well when there is something to use. With a zone it gives
@@ -34,8 +40,10 @@ turn it is. The party is every player with a visible figure of their own on the 
 character: give the character to another player, and the right goes along. Only you lock a door; a locked one simply
 does not open for a player.
 
-On the page of a flat map the card has a part of this: hide, turn, remove, the picture, and for a portable thing the box
-“Players may take it in hand”. For the other behaviours open the 3D view of the map: the menu “⋯” → **3D view**.
+On the page of a flat map the card has a part of this: hide, turn, remove, the picture, and for a portable thing the boxes
+“Players may take it in hand” and “Players may move it from afar” (that is “move it”: they take it and put it down
+without coming closer). When the thing is given to certain characters, these lines name them, and a box cleared and ticked
+again gives the right back to the same. For the other behaviours open the 3D view of the map: the menu “⋯” → **3D view**.
 
 Every action of a player stands in the log with their name, and your Ctrl+Z takes it back. Steps of one player with one
 object within 10 seconds count as one. The box “Players do not touch objects” in the menu **⋯** of the section switches

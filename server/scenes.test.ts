@@ -1002,21 +1002,36 @@ describe('the scenes of the console', () => {
     await r.post('new', { title: 'Лес', asset: ASSET });
     fs.mkdirSync(path.join(r.campaignDir, 'tables'));
     fs.writeFileSync(path.join(r.campaignDir, 'tables', 'les.json'), '{ "v": 1, "scene": "les", "tokens": [] }');
+    // the start of its last session with the copies before a return, and those of a scene that is only named alike
+    const sessions = path.join(r.campaignDir, '.runtime', 'play-sessions');
+    const theirs: Record<string, string> = { 'les.json': 'les', 'les.corrupt.json': '', 'before-reset-les-12.json': 'les', 'before-reset-les-7.json': 'before-reset-les-7', 'les-2.json': 'les-2' };
+    fs.mkdirSync(sessions, { recursive: true });
+    for (const [file, scene] of Object.entries(theirs)) fs.writeFileSync(path.join(sessions, file), `{"v":1,"scene":"${scene}","at":1}`);
+    const kept = () => fs.readdirSync(sessions).sort();
     assert.equal((await r.post('remove', { id: 'inn' })).code, 409);
     assert.equal((await r.post('remove', { id: 'cave' })).code, 400);
     assert.equal((await r.post('remove', { id: 'les' })).code, 200);
+    assert.deepEqual(kept(), ['before-reset-les-7.json', 'les-2.json'], 'what is kept of its sessions waits with it');
     const list = async () => (await r.api.handle('GET', '/gm/api/scenes', null))?.body as { scenes: Array<{ id: string }>; removed: unknown };
     assert.deepEqual((await list()).scenes.map((s) => s.id), ['cave', 'inn']);
     assert.deepEqual((await list()).removed, [{ id: 'les', title: 'Лес' }]);
     assert.equal((await r.post('new', { title: 'Лес', asset: ASSET })).body.id, 'les-2');
     assert.equal((await r.post('restore', { id: 'les' })).code, 200);
     assert.deepEqual((await list()).removed, []);
+    assert.deepEqual(kept(), Object.keys(theirs).sort(), 'and so do they');
+    assert.ok(!fs.existsSync(path.join(r.scenesDir, 'les', 'play-sessions')));
     assert.ok((await readSceneMap(path.join(r.scenesDir, 'les'))).ok);
     assert.equal((await r.post('restore', { id: 'les' })).code, 400);
     assert.equal((await r.post('restore', { id: '../../x' })).code, 400);
     // figurines of a folder somebody deleted by hand do not land on a new map
     fs.rmSync(path.join(r.scenesDir, 'les'), { recursive: true });
     assert.equal((await r.post('new', { title: 'Лес', asset: ASSET })).body.id, 'les-3');
+    // thrown away for good a scene takes what is kept of its sessions along, also what a removal had to leave behind
+    assert.equal((await r.post('remove', { id: 'les-2' })).code, 200);
+    assert.ok(!kept().includes('les-2.json'));
+    fs.writeFileSync(path.join(sessions, 'les-2.json'), '{}');
+    assert.equal(await r.api.purge(['les-2']), 1);
+    assert.deepEqual(kept(), Object.keys(theirs).filter((f) => f !== 'les-2.json').sort());
   });
 
   test('an earlier map is listed once with its picture, and saved again brings both back', async () => {

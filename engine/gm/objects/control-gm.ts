@@ -9,6 +9,7 @@ import { RIGHT_LABELS, RIGHTS } from '../../../shared/objects/traits/control.ts'
 import { traitFits } from '../../../shared/objects/traits/index.ts';
 import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { namesOf } from './place-core.ts';
 import { patchObject } from './card-gm.ts';
 import type { ObjectsCtx, Subject } from './card-gm.ts';
 import { heard, t } from '../../../shared/i18n.ts';
@@ -34,7 +35,7 @@ export function defaultRights(table: Table, s: Pick<Subject, 'id' | 'body'>): Ob
 
 /** «партия» or the names of the characters, for the card and the chip of a row. */
 export function whoText(table: Table, c: ObjectControl): string {
-  return c.who === 'party' ? t('партия') : c.who.map((id) => table.store.char(id)?.name ?? t('персонаж')).join(', ');
+  return c.who === 'party' ? t('партия') : namesOf(table.store, c.who);
 }
 
 /** «⋯ → Добавить поведение → Управление игроков»: the party may move it (and use it), the card then tunes it. */

@@ -12,7 +12,7 @@ import type { BlockOp, FileProblem, RemarkOp, SaveOp } from '../../../../shared/
 import { formatFeet } from '../../../../shared/units.ts';
 import type { CharView } from '../../../../shared/view.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
-import { checkLine, copyText } from '../problems.ts';
+import { checkLine, copyText, seriousProblems } from '../problems.ts';
 import { twoStep } from '../../../table/ui/parts.ts';
 import { assignPanel } from './assign.ts';
 import { blockBar } from './block-bar.ts';
@@ -54,12 +54,25 @@ export interface DetailDeps {
   setList(char: Id, list: Id[]): void;
   back(): void;
   saveCard(ops: SaveOp[]): void;
+  redraw: (() => void) | null;
+  /** Says why the card did not take what was typed. */
+  refuse(text: string): void;
+  /** For the card form: see CardFormDeps. */
+  attackName: string;
+  counters: readonly string[];
+  lack: readonly string[];
+  noDc: readonly string[];
+  dcName: string;
+  statName: string;
+  fresh: boolean;
   blockKind: string;
   setBlockKind(kind: string): void;
   changeBlocks(op: BlockOp, select: number | null): void;
   /** Brings back the block taken off last. */
   undoBlock: (() => void) | null;
   duplicate(): void;
+  /** Downloads the ability as a file for another campaign. */
+  toFile(): void;
   remove(): void;
   /** Names of the characters that have the ability. */
   holders: readonly string[];
@@ -96,7 +109,7 @@ function statusSwitch(d: DetailDeps, a: AbilityEntry['ability']): Tpl {
       <button class="btn accent" type="button" ?disabled=${off} @click=${() => d.setStatus('approved')}>${t('Проверено снова')}</button></span>`;
   }
   const on = a.effective === 'approved';
-  return html`<label class="ab-status ab-switch">
+  return html`<label class="ab-status ab-switch" title=${t('Ваша отметка, что способность просмотрена. Применять можно и черновик. Если файл потом изменится, отметка попросит посмотреть ещё раз')}>
     <input type="checkbox" role="switch" .checked=${live(on)} ?disabled=${off} @change=${(e: Event) => d.setStatus((e.target as HTMLInputElement).checked ? 'approved' : 'draft')}>
     <span>${t('Проверено')}</span>
   </label>`;
@@ -105,17 +118,19 @@ function statusSwitch(d: DetailDeps, a: AbilityEntry['ability']): Tpl {
 function errorPanel(d: DetailDeps, draftIssues: readonly Issue[]): Tpl {
   const e = d.entry;
   const errors = e.problems.filter((p) => p.level === 'error');
-  const warns = e.problems.filter((p) => p.level !== 'error');
-  if (!e.problems.length && !draftIssues.length) return nothing;
+  // that nothing is written for the players is said at the field itself, and is nothing for a developer
+  const warns = seriousProblems(e.problems.filter((p) => p.level !== 'error'));
+  if (!errors.length && !warns.length && !draftIssues.length && e.ability !== null) return nothing;
   const head = e.ability === null ? NO_VERSION_HEAD : errors.length ? BROKEN_TEXT
-    : draftIssues.length ? t('В правках есть ошибки: сохранить их нельзя.') : t('Проверка файла: есть предупреждения.');
+    : draftIssues.length ? t('В правках есть ошибки: сохранить их нельзя.') : t('Способность работает. В её файле есть замечания для разработчика.');
   const list = (ps: readonly FileProblem[]): Tpl[] => ps.flatMap((p) => p.issues.map((i) => html`<li><code>${issueLine(i)}</code></li>`));
-  return html`<div class="ab-errors ${errors.length || draftIssues.length || e.ability === null ? 'bad' : 'warn'}">
-    <div class="ab-errors-head">${head}</div>
-    <div class="ab-sub">${t('Для разработчика:')}</div>
+  const bad = errors.length > 0 || draftIssues.length > 0 || e.ability === null;
+  const body = html`<div class="ab-sub">${t('Для разработчика:')}</div>
     <ul class="ab-issues">${list(errors)}${list(warns)}${draftIssues.map((i) => html`<li><code>${issueLine(i)}</code></li>`)}</ul>
-    <button class="btn" type="button" @click=${() => d.copy(devText(e.problems, e.file, draftIssues))}>${d.copied ? t('Скопировано') : t('Скопировать для разработчика')}</button>
-  </div>`;
+    <button class="btn" type="button" @click=${() => d.copy(devText(e.problems, e.file, draftIssues))}>${d.copied ? t('Скопировано') : t('Скопировать для разработчика')}</button>`;
+  // a warning stops nothing: the English of it stays folded
+  return bad ? html`<div class="ab-errors bad"><div class="ab-errors-head">${head}</div>${body}</div>`
+    : html`<details class="ab-errors warn"><summary class="ab-errors-head">${head}</summary>${body}</details>`;
 }
 
 export function detailView(d: DetailDeps): Tpl {
@@ -158,6 +173,7 @@ export function detailView(d: DetailDeps): Tpl {
     ${sourceView(a.source)}
     <div class="ab-actions">
       <button class="btn" type="button" ?disabled=${d.offline} title=${t('Новый черновик с той же карточкой и анимацией')} @click=${d.duplicate}>${t('Сделать копию')}</button>
+      <button class="btn" type="button" title=${t('Для другой кампании: там «Способности» → «Новая» → «Из файла…». В файле есть и ваши заметки, игрокам его не отдавайте')} @click=${d.toFile}>${t('Скачать файл')}</button>
       ${twoStep(t('Удалить'), t('Точно удалить?'), d.remove, { cls: 'danger', disabled: d.offline || d.holders.length > 0,
         title: d.holders.length ? t`Сначала снимите её: ${d.holders.join(', ')}` : t('Файл останется в campaign/backups') })}
     </div>
@@ -173,7 +189,7 @@ export function detailView(d: DetailDeps): Tpl {
       <button class="btn" type="button" ?disabled=${!dirty} @click=${d.reset}>${t('Сбросить')}</button>
       <span class="ab-sub">${dirty ? t`несохранённых правок: ${d.draft.ops().length}` : t('правок нет')}</span>
     </div>`}
-    ${cardForm({ ability: stored, stats: d.stats, blocked: waits, save: d.saveCard })}
+    ${cardForm({ ability: stored, stats: d.stats, attack: d.attackName, counters: d.counters, lack: d.lack, noDc: d.noDc, dcName: d.dcName, statName: d.statName, open: d.fresh, blocked: waits, save: d.saveCard, redraw: d.redraw, refuse: d.refuse })}
     ${previewBar({ preview: d.preview, ability: a, draftFx: dirty ? a.fx : undefined, blocked, offline: d.offline, timeline })}
     <section class="ab-section">
       <h4 class="gm-block-title">${t('Шкала')}</h4>

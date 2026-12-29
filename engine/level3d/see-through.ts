@@ -3,19 +3,16 @@
 // since those are never seen through.
 
 import * as THREE from 'three';
-import { runSliced } from '../core/steps.ts';
 import { ownFigurine } from '../floors/follow.ts';
 import { levelAt } from '../levels.ts';
 import { onTv } from '../net/player-key.ts';
 import { LOOSE } from '../surfaces.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { tokenLayer } from '../table/tokens/attach.ts';
-import { climbSteps } from './climb.ts';
-import type { Climb } from './climb.ts';
-import { trianglesOf } from './cut.ts';
-import type { Part } from './cut.ts';
-import { createHole, eachPart } from './hole.ts';
+import { keeps } from './climb.ts';
+import { createHole } from './hole.ts';
 import type { Figure } from './hole.ts';
+import { walkedOf } from './walked.ts';
 
 /** It opens and closes in so many seconds. */
 const OPENS = 0.16;
@@ -32,21 +29,6 @@ const TOP = 0.01;
 const MOVED = { times: 8, least: 80 };
 const DRAWN = { times: 40, least: 500 };
 
-/** What one walks on on a storey, found from all that stands on it. */
-function climbOn(storey: THREE.Object3D, cut: number): Promise<Climb | null> {
-  const parts: Part[] = [];
-  const box = new THREE.Box3();
-  storey.updateMatrixWorld(true);
-  eachPart(storey, (o) => {
-    if (!(o instanceof THREE.Mesh) || !o.geometry.attributes.position) return;
-    parts.push({ mesh: o, matrix: o.matrixWorld });
-    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    box.union(o.geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld));
-  });
-  if (box.isEmpty()) return Promise.resolve(null);
-  return runSliced(climbSteps(trianglesOf(parts), { x: box.min.x, z: box.min.z, w: box.max.x - box.min.x, d: box.max.z - box.min.z }, cut));
-}
-
 /** Once per page. */
 export function mountSeeThrough(table: Table3D): void {
   const { ctx, store } = table;
@@ -54,8 +36,7 @@ export function mountSeeThrough(table: Table3D): void {
   const hole = createHole();
   const { camera } = ctx.rig;
   const roots = ctx.built.levels.map((l) => l.group);
-  /** By the storey, from when a figure is first looked for on it; 'soon': it is being found, and nothing opens. */
-  const climbs = new Map<number, Climb | null | 'soon'>();
+  const walked = walkedOf(ctx);
   const size = new THREE.Vector2();
   const spot = new THREE.Vector3();
   const now: Figure = { feet: new THREE.Vector3(), height: 0, lid: Infinity };
@@ -79,25 +60,16 @@ export function mountSeeThrough(table: Table3D): void {
     ctx.renderer.getDrawingBufferSize(size);
     hole.aim(camera, size.x, size.y, now, share);
   };
-  const climbAt = (i: number): Climb | null | 'soon' => {
-    const known = climbs.get(i);
-    if (known !== undefined) return known;
-    climbs.set(i, 'soon');
-    void climbOn(roots[i], roots[i].userData[LOOSE] as number).then((climb) => {
-      climbs.set(i, climb);
-      drawn = true;
-      ctx.redraw();
-    });
-    return 'soon';
-  };
   /** Whether nothing but walls the hole would cut stands before the figure, and something does. */
   const hidden = (): boolean => {
     const { lid } = now;
     const { levels } = ctx.built;
     const on = levelAt(levels, now.feet.y);
-    const climb = climbAt(on);
+    const climb = walked.on(on);
+    // it is being found, and nothing opens
     if (climb === 'soon') return false;
-    hole.walk(climb);
+    // he stands under what would stay whole down to the floor, a low landing or a tent: then nothing is spared
+    hole.walk(climb && keeps(climb, spot.copy(now.feet).setY(now.feet.y + now.height / 2)) ? null : climb);
     now.lid = (levels[on].group.userData[LOOSE] as number) + TOP;
     aim();
     let opens = SEEN.map((k) => ctx.coversOf(spot.copy(now.feet).setY(now.feet.y + now.height * k)))
@@ -117,6 +89,7 @@ export function mountSeeThrough(table: Table3D): void {
     return opens.length > 0;
   };
 
+  walked.onFound(() => { drawn = true; });
   ctx.addFrame({
     tick(dt, time) {
       if (!figure()) wanted = false;

@@ -13,10 +13,10 @@ import type { Actor } from '../shared/view.ts';
  * of the screen for a television, once any player gets one. `alone`: the ability takes nobody (ops.ts). `deals`:
  * whether it hurts or heals, when that is known (cast-deals.ts). `also`: who stands
  * in its area out of the sight of the player who cast it, for the GM's journal alone: no page of a player and no effect
- * learns of them. `save`: what the ability asked of its targets when it was cast, for the same journal. `until`: server
+ * learns of them. `self`: its caster stands in its area too, for the same journal. `save`: what the ability asked of its targets when it was cast, for the same journal. `until`: server
  * clock, ms.
  */
-export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; deals?: 'dmg' | 'heal'; also?: Id[]; save?: CastSave; until: number }
+export interface LiveCast { gm: CastEvent; players: CastEvent | null; own?: Record<string, CastEvent>; tv?: CastEvent; alone?: true; deals?: 'dmg' | 'heal'; also?: Id[]; self?: true; save?: CastSave; until: number }
 
 /**
  * Of a cast to everybody: whom the players' own copies show as targets, though a viewer without a character does not see

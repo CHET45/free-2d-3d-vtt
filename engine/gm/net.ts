@@ -301,7 +301,11 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
     rows.set(r.id, { main, widen });
     revBody.appendChild(row);
   }
-  if (!secrets.reveals.length) revBody.appendChild(el('p', 'gm-hint', t('В этой сцене нет скрытого. Добавьте его в gm.ts через g.reveal(...).')));
+  if (!secrets.reveals.length) {
+    // a scene out of a file has no gm.ts to add to
+    revBody.appendChild(el('p', 'gm-hint', settings || raised ? t('В этой сцене нет скрытого. Фигурку или объект прячет «Скрыть от игроков» в карточке.')
+      : t('В этой сцене нет скрытого. Добавьте его в gm.ts через g.reveal(...).')));
+  }
   const hideAll = el('button', 'btn', t('Скрыть всё у игроков'));
   hideAll.title = t('Убрать всё раскрытое и опустить ловушки — для нового захода');
   revBody.appendChild(hideAll);

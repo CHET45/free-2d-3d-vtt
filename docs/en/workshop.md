@@ -37,6 +37,10 @@ sheet, but your campaign takes them only when you say so, see below.
 You give archives out and take them back in **Figures** → **Workshop archives**:
 
 - “Give an archive to a player”: choose the character and press **Download**, then send the file to the player.
+  It leaves out the abilities only you use, and when it comes back they stay with the character. **The whole one, for you** appears
+  beside the button then: that archive (`<id>.gm.character.zip`) has them, for another campaign. Do not give it to the player.
+- When an item gives the character an ability, the archive opens in a workshop no older than this version of the table. An older page
+  answers “nothing refers to this file” (the one of version 0.2.0 in Russian, «на этот ресурс нет ссылки») and has to be updated.
 - **Take an archive…** reads what the player sent back and shows what will change. Nothing is written until you press
   **Take**. Tick “Take hit points, counters and conditions from the archive” if you want those as well.
 - A character made in the workshop from nothing comes without a player. Give it away with **⋯** → **Give to a player…**.
@@ -51,6 +55,10 @@ You give archives out and take them back in **Figures** → **Workshop archives*
 - A changed ability that only this character has is updated in place, and the mark “changed since the check” appears by
   itself. If others have it too, the character gets a copy of its own, `<id>-<character>`, and the others keep the
   former one.
+- An ability comes only with its definition in the file. An item keeps the ability it has on the sheet. A new item, or one
+  without an ability, gets what the file defines, and you read “The item … will give the ability …” before you press
+  **Take**. An item that only names an ability gets nothing, and a line says what it asked for: give it yourself in the
+  inventory of the character. An old `.json` file without definitions brings no abilities: you give them after taking it.
 - The same file taken a second time changes nothing.
 - The files that were there before are kept in `campaign/backups`. A running server picks the new ones up by itself.
 
@@ -81,7 +89,7 @@ Run these in the program's folder. Add `--campaign <folder>` to try something on
 
 **Files for the players.** `node tools/portable.mjs export --all` (or `export <id>`) puts the `<id>.character.zip` of every
 player's character into `../character-workshop-exports-<date>/`; `--out <folder>` names another place. In an archive are
-the sheet without your notes, the abilities given to the character, the portrait, the model and the things for
+the sheet without your notes, the abilities given to the character and those its items give (without those only you use; `--whole` adds them), the portrait, the model and the things for
 Construction:
 
 - a character with the technique of Construction gets the whole catalog of the campaign, your things and the players'

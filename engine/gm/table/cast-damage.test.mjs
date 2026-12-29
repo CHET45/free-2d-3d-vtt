@@ -155,6 +155,17 @@ test('who stood in the area out of the player\'s sight is named and takes nothin
   assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 9], ['w2', 10]]);
 });
 
+test('the caster who stands in his own area is named and takes nothing till the GM says so', async () => {
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')], { caster: figure('w2', 'Волк 2'), gm: { audience: 'all', unseen: [], self: true, over: null } })] });
+  click(o.button());
+  type(o.window().querySelector('input'), '4');
+  assert.match(text(o.window()), /Волк 2 тоже в области своего приёма/);
+  assert.equal(o.row('Волк 2').querySelectorAll('.sh-seg button')[2].getAttribute('aria-pressed'), 'true');
+  press(o.row('Волк 2'), 1);
+  click(o.window().querySelector('[data-act="dmg"]'));
+  assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 9], ['w2', 10]]);
+});
+
 test('the number of the GM stands over the roll and outlives the window; the same window heals', async () => {
   const o = await open({ journal: [cast('c1', [figure('w1', 'Волк 1')])] });
   click(o.button());
@@ -241,10 +252,10 @@ test('a success without «половина» leaves nothing; without a DC the th
     dom.reset();
     const o = await open({ journal: [cast('c1', targets, saving(save, [thrown('w1', total)]))] });
     click(o.button());
-    return [text(o.row('Волк 1').querySelector('.gm-hit-save')), chosen(o.row('Волк 1'))];
+    return [text(o.row('Волк 1').querySelector('.gm-hit-save')), chosen(o.row('Волк 1')), /В листе не выбрана «Характеристика заклинаний»/.test(text(o.window()))];
   };
-  assert.deepEqual(await shown({ stat: 1, dc: 14 }, 20), ['Спасбросок: 20, успех', 2]);
-  assert.deepEqual(await shown({ stat: 1, half: true }, 20), ['Спасбросок: 20', 0]);
+  assert.deepEqual(await shown({ stat: 1, dc: 14 }, 20), ['Спасбросок: 20, успех', 2, false]);
+  assert.deepEqual(await shown({ stat: 1, half: true }, 20), ['Спасбросок: 20', 0, true], 'and says where a DC comes from');
 });
 
 test('the line says whose dice they were, and what was thrown when the sheet gives something else', async () => {
@@ -329,6 +340,20 @@ test('one at zero with temporary hit points left is a target like the rest: dama
   });
   click(o.button());
   assert.deepEqual([chosen(o.row('Волк 1')), chosen(o.row('Волк 2'))], [0, 2]);
+});
+
+test('an ability that heals opens on healing: its shares, its button first, and the fallen among the rest', async () => {
+  const o = await open({
+    journal: [cast('c1', [figure('w1', 'Волк 1'), figure('w2', 'Волк 2')], { gm: { audience: 'all', deals: 'heal', unseen: [], over: null } }), rolled(roll('d', 7))],
+    tokens: [token('boss', 'boss'), token('w1', 'wolf', { vitals: { hp: 0, hpMax: 20, hpTemp: 0, counters: [] } }), token('w2', 'wolf', { vitals: own(12) })],
+  });
+  assert.equal(text(o.button()), 'Лечение целям');
+  click(o.button());
+  assert.deepEqual(o.window().querySelectorAll('.hpop-row button').map(text), ['Вылечить', 'Нанести урон']);
+  assert.doesNotMatch(text(o.window()), /Уже лежат/);
+  assert.deepEqual([chosen(o.row('Волк 1')), chosen(o.row('Волк 2'))], [0, 0]);
+  click(o.window().querySelector('[data-act="heal"]'));
+  assert.deepEqual((await o.sent()).map(([id, v]) => [id, v.hp]), [['w1', 7], ['w2', 19]]);
 });
 
 test('the fallen stand apart at the bottom and take nothing till the GM gives them a share; healing reaches them', async () => {

@@ -179,6 +179,12 @@ describe('the journal: casts', () => {
     assert.doesNotMatch(JSON.stringify([players, own]), /save|half|14/);
   });
 
+  test('that the dice heal is in the GM\'s line alone', () => {
+    const { gm, players } = castEntries({ ...castOf({ by: 'Мио', audience: 'all', targets: ['t-c1'], hidden: [] }), deals: 'heal' }, nameOf);
+    assert.equal(gm.gm?.deals, 'heal');
+    assert.doesNotMatch(JSON.stringify(players), /deals/);
+  });
+
   test('on a map with walls a target that some player sees in his own copy is a target, not one the players do not see', () => {
     const c = castOf({ by: 'Мио', audience: 'all', targets: [], hidden: ['t-c1', 't-ghost'] });
     c.own = { 'мио': { ...c.players!, targets: [fig('t-c1')] }, 'катя': { ...c.players!, targets: [] } };
@@ -540,4 +546,66 @@ test('a session begins: a message of the GM to everyone with a mark, which talk 
   assert.deepEqual(texts(), ['Сессия началась', '3', '4']);
   r.journal.takeBack(-1, Number.MAX_SAFE_INTEGER);
   assert.deepEqual(texts(), ['Сессия началась']);
+});
+
+describe('the journal: things handed over', () => {
+  const thing = { id: 'rope', name: 'Верёвка', qty: 1, where: 'bag' as const, worn: false, note: 'секрет', bonuses: [], attack: null, ability: null, counter: null, by: 'мио' };
+  const gift = { from: 'rin', to: 'grom', names: { from: 'Рин', to: 'Гром' }, qty: 1, item: thing, at: 0, got: { ...thing, id: 'got' }, gmRead: true };
+  const give = (r: Room): void => r.journal.gift(player('Мио'), { item: 'Верёвка', qty: 1, from: { name: 'Рин', owner: 'Мио' }, to: { name: 'Гром', owner: 'Катя' } }, gift);
+
+  test('they push out none of the private lines, and theirs are fewer', () => {
+    const r = room(200);
+    r.journal.say(r.p1.socket, { to: 'player', names: ['Катя'], text: 'лично' });
+    for (let i = 0; i < 300; i++) give(r);
+    const kept = r.journal.history(r.p2.socket).flatMap((e) => (e.kind === 'say' ? [e] : []));
+    assert.equal(kept[0]!.text, 'лично');
+    assert.equal(kept.filter((e) => e.give).length, 100);
+  });
+
+  test('who got a thing may not write to its giver for that', () => {
+    const r = room();
+    give(r);
+    assert.equal(r.journal.wroteTo('мио', player('Катя')), false);
+    r.journal.say(r.p1.socket, { to: 'player', names: ['Катя'], text: 'лично' });
+    assert.equal(r.journal.wroteTo('мио', player('Катя')), true);
+  });
+
+  test('the GM alone reads that it can be sent back and that it was; a time taken back brings the button back', () => {
+    let now = 10;
+    const [gm, p2] = [probe('gm', { role: 'gm' }), probe('p2', player('Катя'))];
+    const journal = createJournal({ clock: () => now, sockets: () => [gm.socket, p2.socket] });
+    journal.gift(player('Мио'), { item: 'Верёвка', qty: 1, from: { name: 'Рин', owner: 'Мио' }, to: { name: 'Гром', owner: 'Катя' } }, gift);
+    const back = (p: Probe) => journal.history(p.socket).map((e) => (e.kind === 'say' ? e.give?.back : null));
+    const { id } = lines(gm)[0]!;
+    assert.deepEqual([back(gm), back(p2)], [['can'], [undefined]]);
+    now = 20;
+    void journal.sendsBack(id);
+    journal.sentBack(id, true);
+    assert.deepEqual([back(gm), (journal.given(id) as { back: boolean }).back, journal.given('j-none')], [['done'], true, null]);
+    assert.deepEqual([gm, p2].map((p) => p.got.filter((e) => e.event === 'journal:line').length), [1, 0]);
+    assert.doesNotMatch(JSON.stringify([gm.got, p2.got]), /секрет|gmRead/, 'what is written on the thing is in no line');
+    journal.takeBack(15, 25);
+    assert.deepEqual(back(gm), ['can']);
+  });
+
+  test('sent back: waits for its file, a second at most, and a thing that did not go keeps its button', async () => {
+    const gm = probe('gm', { role: 'gm' });
+    let written = (): void => {};
+    let quick = true;
+    const kept = { first: () => ({ lines: [], evening: [] }), keep: () => {}, written: () => (quick ? new Promise<void>((done) => { written = done; }) : new Promise<void>(() => {})) };
+    const journal = createJournal({ clock: () => 1, sockets: () => [gm.socket], kept });
+    journal.gift(player('Мио'), { item: 'Верёвка', qty: 1, from: { name: 'Рин', owner: 'Мио' }, to: { name: 'Гром', owner: 'Катя' } }, gift);
+    const { id } = lines(gm)[0]!;
+    let over = false;
+    const sends = journal.sendsBack(id).then(() => { over = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(over, false, 'the sheets wait');
+    written();
+    await sends;
+    journal.sentBack(id, false);
+    assert.equal((journal.given(id) as { back: boolean }).back, false);
+    quick = false;
+    await journal.sendsBack(id);
+    assert.equal((journal.given(id) as { back: boolean }).back, true, 'a file that takes no write holds nobody for long');
+  });
 });

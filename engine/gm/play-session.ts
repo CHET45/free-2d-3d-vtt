@@ -7,6 +7,7 @@ import type { Table } from '../table/table.ts';
 import { mountEvening, type Evening } from './evening.ts';
 import { errorText } from '../table/ui/errors.ts';
 import type { MenuItemDef } from '../table/ui/hud-buttons.ts';
+import { starter } from '../../shared/starter.ts';
 import type { View } from '../table/ui/view.ts';
 import { heard, locale, t } from '../../shared/i18n.ts';
 
@@ -74,10 +75,13 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
     status = next;
     paint();
   }
-  function explanation(action: Action): string {
-    if (action === 'start') return t`Начать сессию? Текущее состояние мира станет точкой начала для возврата.${status?.hasStart ? t(' Новая точка начала заменит предыдущую.') : ''}`;
-    if (action === 'stop') return t('Остановить сессию? Ход игры будет сохранён, запись событий сессии остановится.');
-    return t`${status?.active ? t('Запись будет остановлена. ') : ''}Вернуть позиции, объекты, хиты, счётчики и эффекты к началу сессии? Инвентарь и записи сохранятся. Броски, приёмы и сообщения сессии уйдут из журнала, но останутся в её записи.`;
+  function explanation(action: Action): string[] {
+    if (action === 'start') return [t`Начать сессию? Текущее состояние мира станет точкой начала для возврата.${status?.hasStart ? t(' Новая точка начала заменит предыдущую.') : ''}`];
+    if (action === 'stop') return [t('Остановить сессию? Ход игры будет сохранён, запись событий сессии остановится.')];
+    const others = status?.others?.map((x) => t`«${starter.title(x)}»`).join(', ');
+    return [t`${status?.active ? t('Запись будет остановлена. ') : ''}Вернуть позиции, объекты, хиты, счётчики и эффекты к началу сессии? Инвентарь и записи сохранятся. Броски, приёмы и сообщения сессии уйдут из журнала, но останутся в её записи.`,
+      ...(status?.came ? [t('Начало этой сцены — когда стол впервые пришёл на неё в этой сессии.')] : []),
+      ...(others ? [t`Вернётся только эта сцена. На других сценах сессии (${others}) фигурки, объекты и двери останутся как есть. Хиты персонажей и журнал у всех сцен общие: они вернутся к этому началу целиком.`] : [])];
   }
   function paint(): void {
     if (dead) return;
@@ -98,7 +102,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
     render(asking === null ? nothing : html`<div class="gm-play-dialog-backdrop"><section class="panel gm-play-dialog" role="dialog" aria-modal="true" data-modal aria-label=${LABEL[asking.action]} @keydown=${(e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cancel(); }
     }}>
-      <b>${LABEL[asking.action]}</b><p>${explanation(asking.action)}</p>
+      <b>${LABEL[asking.action]}</b>${explanation(asking.action).map((x) => html`<p>${x}</p>`)}
       <div class="gm-play-dialog-actions"><button class="btn" type="button" @click=${cancel} ${ref((el) => {
         if (el && asking?.fresh) { asking.fresh = false; queueMicrotask(() => (el as HTMLElement).focus()); }
       })}>${t('Отмена')}</button><button class="btn primary" type="button" data-play-confirm ?disabled=${pending || !ready()} @click=${() => void confirm()}>${LABEL[asking.action]}</button></div>

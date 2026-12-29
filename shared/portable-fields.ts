@@ -3,14 +3,15 @@
 import { normalizeLook } from './figure.ts';
 import { nameKey } from './ids.ts';
 import type { Issue } from './issue.ts';
-import type { Ability, AbilityChoice, AbilityDoes, AbilityRoll, Character } from './model.ts';
+import type { Ability, AbilityChoice, AbilityDoes, AbilityRoll, Character, Id } from './model.ts';
 import { HOOKS } from './schema.ts';
 import { isOverrideKey, isSkill } from './sheet.ts';
 import { viewAbility, viewChar } from './view.ts';
 
-export function characterForPortable(character: Character): Character {
+/** `gmOnly`: the abilities the game master keeps to himself, left out as the player's own view leaves them; without it the sheet names them all. */
+export function characterForPortable(character: Character, gmOnly?: (id: Id) => boolean): Character {
   const { view: _view, rev: _rev, calc: _calc, ...sheet } = viewChar(
-    { ...character, look: normalizeLook(character.look) }, 0, 'sheet',
+    { ...character, look: normalizeLook(character.look) }, 0, 'sheet', gmOnly,
   ) as Extract<ReturnType<typeof viewChar>, { view: 'sheet' }>;
   // The view supplies default visibilities. Only persist choices present in the sheet file.
   const inventory = sheet.records.inventory;
@@ -48,13 +49,13 @@ function copiedFields<T extends object, K extends keyof T>(source: T, keys: read
 function plainRoll(roll: AbilityRoll): AbilityRoll {
   const { save } = roll;
   return {
-    ...copiedFields(roll, ['attack', 'hit', 'damage', 'doubles', 'near']),
+    ...copiedFields(roll, ['attack', 'hit', 'damage', 'heals', 'doubles', 'near']),
     ...(save ? { save: { stat: save.stat, ...(save.half ? { half: true as const } : {}) } } : {}),
   };
 }
 
 function choiceForPortable(choice: AbilityChoice): AbilityChoice {
-  return copiedFields(choice, ['kind', 'counter', 'min', 'max', 'area', 'height', 'hp']);
+  return copiedFields(choice, ['kind', 'counter', 'name', 'min', 'max', 'area', 'height', 'hp']);
 }
 
 function doesForPortable(does: AbilityDoes): AbilityDoes {

@@ -203,12 +203,19 @@ test('a right click on a row of the «+N» list opens the card of that ability o
   assert.deepEqual(aim.calls, [['start', 't1', 'a6']]);
 });
 
-test('the digits 6 to 0 do nothing while their abilities stand behind «+N»', () => {
+test('the digits 6 to 0 use the abilities behind «+N» too, and the list shows them', () => {
   const list = many(12);
   const { b, aim } = playing({ abilities: list.map((a) => a.id), views: list });
   assert.equal(b.app.key('Digit5'), true);
-  assert.equal(b.app.key('Digit6'), false);
-  assert.deepEqual(aim.calls, [['start', 't1', 'a4']]);
+  assert.equal(b.app.key('Digit6'), true);
+  assert.equal(b.app.key('Digit0'), true);
+  assert.deepEqual(aim.calls, [['start', 't1', 'a4'], ['start', 't1', 'a5'], ['start', 't1', 'a9']]);
+  click(more(b));
+  dom.flush();
+  assert.deepEqual(b.hud.querySelectorAll('.more-row').map((r) => text(r.querySelector('.more-key') ?? '')), ['6', '7', '8', '9', '0', '', '']);
+  assert.equal(b.app.key('Alt+Digit7'), true);
+  dom.flush();
+  assert.match(text(card(b)), /Приём 6/);
 });
 
 // ── using a cell ───────────────────────────────────────────────────────────
@@ -501,7 +508,11 @@ test('a player gets a greyed «?» for an ability the server did not send, with 
   assert.equal(grid(b).querySelector('.sl-dot'), null);
   assert.equal(text(secret.querySelector('.sl-glyph')), '?');
   click(secret);
-  assert.deepEqual(aim.calls, [], 'a cell that names nothing does nothing');
+  assert.deepEqual(aim.calls, [], 'a cell that names nothing casts nothing');
+  assert.equal(b.toasts.at(-1), 'Способность недоступна', 'but says why');
+  const told = b.toasts.length;
+  assert.equal(b.app.key('Digit2'), true);
+  assert.equal(b.toasts.length, told + 1, 'and its digit says the same');
   rightClick(secret);
   assert.equal(byText(card(b), 'button', 'Применить'), null);
   assert.ok(byText(card(b), 'button', 'Убрать с панели'));

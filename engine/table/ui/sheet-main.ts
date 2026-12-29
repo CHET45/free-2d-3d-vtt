@@ -11,10 +11,8 @@ import { newId } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { AbilityView } from '../../../shared/view.ts';
 import type {
-  Bonus, BonusTarget, Counter, CounterReset, Feature, FeatureSource, FeatureWhen, Id, Section, SectionRow,
+  Counter, CounterReset, Feature, FeatureSource, FeatureWhen, Id, Section, SectionRow,
 } from '../../../shared/model.ts';
-import { isBonusRef, SKILLS } from '../../../shared/sheet.ts';
-import { STAT_NAMES } from '../../../shared/sheet-calc.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import {
   addElement, dropCounter, patchElement, pinCounter, removeElement, setCounter, setCounterCur, setCounterReset, setHp, setHpMax, setHpTemp, setSheet,
@@ -24,8 +22,9 @@ import { magicWords } from '../state/magic.ts';
 import { damageFormula } from '../state/rolls.ts';
 import { parseMax, parseNumber, parseText } from '../state/parse.ts';
 import { drawnIcon } from './ability-icon.ts';
+import { bonusEditor } from './bonus-editor.ts';
 import { field } from './field.ts';
-import { abilityMark, abilityRolls, abilityTarget } from './hotbar.ts';
+import { abilityMark, abilityRolls, abilitySpend, abilityTarget } from './hotbar.ts';
 import { infoTip } from './info-tip.ts';
 import { openNumberPop } from './number-pop.ts';
 import { counterStep, isStep, latestCounter, readVital, safeColor, twoStep, typedStep } from './parts.ts';
@@ -33,7 +32,7 @@ import { reorderHandle } from './reorder.ts';
 import { restButtons } from './rest.ts';
 import { combatBlock, nextRoll, onBar, rolling, statsBlock } from './sheet-rolls.ts';
 import {
-  bonusTargets, bonusText, download, exportFile, FEATURE_SOURCE, FEATURE_WHEN, foldHead, listHandle, ofLimit, sourceWord, statOptions, v2,
+  bonusText, download, exportFile, FEATURE_SOURCE, FEATURE_WHEN, foldHead, listHandle, ofLimit, sourceWord, statOptions, v2,
   wealthRule, whenWord, type SectionCtx,
 } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
@@ -182,12 +181,13 @@ function resources(ctx: SectionCtx, adder: CounterAdder): Tpl {
       <td><input class="inp" aria-label=${t`Название: ${k.name}`} placeholder=${t('Название')} maxlength=${LIMITS.counterName}
         ${field<string>({ value: k.name, parse: textOf(LIMITS.counterName, true), commit: (name) => store.patchVitals(whom, setCounter(k.id, { name })) })}></td>
       <td>${counterMini(ctx, k, live)}</td>
-      <td><input class="inp num" inputmode="numeric" aria-label=${t`Максимум: ${k.name}`} placeholder=${t('без предела')}
+      <td><input class="inp num" inputmode="numeric" aria-label=${t`Максимум: ${k.name}`} placeholder="∞" title=${t('без предела')}
         ${field<number | null>({
           value: k.max,
           format: (v) => (v === null ? '' : String(v)),
           parse: (text) => parseMax(text, { min: 0, max: LIMITS.counter[1] }),
-          commit: (max) => store.patchVitals(whom, setCounter(k.id, { max })),
+          // a pool that gets its size starts full: nobody writes «3» to have none of the three
+          commit: (max) => store.patchVitals(whom, setCounter(k.id, k.max === null && k.cur === 0 && max !== null ? { max, cur: max } : { max })),
         })}></td>
       <td>${own
         ? html`<select class="inp" aria-label=${t`Сброс: ${k.name}`} @change=${(e: Event) => store.patchChar(c.id, setCounterReset(k.id, (e.target as HTMLSelectElement).value as CounterReset))}>
@@ -251,12 +251,13 @@ function techniques(ctx: SectionCtx): Tpl {
     const chips = a.cost.split(/\s*,\s*/).filter(Boolean);
     const aim = abilityTarget(table, a, true);
     const rolls = abilityRolls(table, a, c);
+    const spend = abilitySpend(a, table.store.countersOf(ctx.t));
     // castBy 'gm': on the sheet and in the export, but only the GM sees and casts it; never on a panel.
     const gmCast = 'castBy' in a && a.castBy === 'gm';
     return itemRow(ctx, `tech:${id}`, html`<b>${drawnIcon(a.icon, 20) ?? html`<span class="ability-glyph-t" style=${`color:${safeColor(a.icon.color)}`}>${a.icon.glyph}</span>`} ${a.name}</b>
       ${mark ? html`<span class="sh-chip sheet-draft">${mark}</span>` : nothing}${gmCast ? html`<span class="sh-chip">${t('применяет ведущий')}</span>` : nothing}${chips.map((x) => html`<span class="sh-chip">${x}</span>`)}`,
     () => html`${a.description ? html`<div class="sheet-text">${a.description}</div>` : nothing}
-      <div class="ln">${rolls ? html`<span class="sh-chip">${rolls}</span>` : nothing}${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
+      <div class="ln">${rolls ? html`<span class="sh-chip">${rolls}</span>` : nothing}${spend ? html`<span class="sh-chip">${spend}</span>` : nothing}${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
   };
   // a phone has neither cells nor an aim (ability-control.ts `barred`): said where they are looked for, or he looks on
   const phone = !gm && list.length > 0 && table.phoneCasts !== true && isPhone();
@@ -280,49 +281,6 @@ function gmCastButton(ctx: SectionCtx, id: Id): Tpl {
 }
 
 // ── «Особенности» ──
-
-/** «Правка»: the bonuses of a feature — target, which one, the value: a number and/or a stat's modifier. */
-/**
- * «Правка»: the bonuses of a feature. `latest()` is the list as the store holds it at the moment of a change (two changes
- * before the next draw both count; review m3).
- */
-function bonusEditor(ctx: SectionCtx, list: readonly Bonus[], latest: () => readonly Bonus[], commit: (next: Bonus[]) => void): Tpl {
-  const c = v2(ctx.char);
-  const magic = magicWords(ctx.table.store);
-  const set = (i: number, b: Partial<Bonus>) => commit(latest().map((x, k) => (k === i ? { ...x, ...b } : x)));
-  const refs = (to: BonusTarget): ReadonlyArray<readonly [string, string]> => {
-    if (to === 'save') return STAT_NAMES.map((s, i) => [String(i), s] as const);
-    if (to === 'skill') return [...SKILLS.map((s) => [s.id, s.label] as const), ...c.customSkills.map((s) => [`custom.${s.id}`, s.name] as const)];
-    if (to === 'hit') return c.attacks.map((a) => [a.id, a.name] as const);
-    return [];
-  };
-  const one = (b: Bonus, i: number) => {
-    const options = refs(b.to);
-    return html`<div class="ln sheet-bonus">
-      <select class="inp" aria-label=${t('Цель бонуса')} @change=${(e: Event) => {
-        const to = (e.target as HTMLSelectElement).value as BonusTarget;
-        set(i, { to, ref: isBonusRef(to, b.ref) ? b.ref : null });
-      }}>${bonusTargets(magic).map(([v, w]) => html`<option value=${v} ?selected=${b.to === v}>${w}</option>`)}</select>
-      ${options.length
-        ? html`<select class="inp" aria-label=${t('Какой')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { ref: v === '' ? null : v }); }}>
-            <option value="" ?selected=${b.ref === null}>${t('все')}</option>${options.map(([v, w]) => html`<option value=${v} ?selected=${b.ref === v}>${w}</option>`)}</select>`
-        : nothing}
-      <input class="inp num" inputmode="numeric" aria-label=${t('Значение бонуса')} .value=${String(b.n)} @change=${(e: Event) => {
-        const el = e.target as HTMLInputElement;
-        const n = Number(el.value.trim().replace('−', '-'));
-        if (Number.isInteger(n) && n >= LIMITS.bonus[0] && n <= LIMITS.bonus[1]) set(i, { n });
-        else el.setAttribute('aria-invalid', 'true');
-      }}>
-      <select class="inp" aria-label=${t('Модификатор')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { stat: v === '' ? null : Number(v) }); }}>
-        ${statOptions(b.stat, t('без модификатора'))}</select>
-      <button class="sh-btn small" type="button" aria-label=${t('Убрать бонус')} @click=${() => commit(latest().filter((_x, k) => k !== i))}>×</button>
-    </div>`;
-  };
-  const full = list.length >= LIMITS.bonuses;
-  return html`<div class="sheet-bonuses">${list.map(one)}
-    <button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(list.length, LIMITS.bonuses)}
-      @click=${() => commit([...latest(), { to: 'defense', ref: null, n: 1, stat: null }])}>${t('+ бонус')}</button></div>`;
-}
 
 function features(ctx: SectionCtx): Tpl {
   const { table, ui, edit, t: whom } = ctx;
@@ -359,7 +317,7 @@ function features(ctx: SectionCtx): Tpl {
     </div>
     <label class="field"><span>${t('Текст')}</span><textarea class="inp" rows="3" aria-label=${t`Текст особенности: ${f.name}`} maxlength=${LIMITS.featureText}
       ${field<string>({ value: f.text, parse: textOf(LIMITS.featureText), commit: (text) => patch(f.id, { text }), debounce: 600 })}></textarea></label>
-    <div class="field"><span>${t('Бонусы')}</span>${bonusEditor(ctx, f.bonuses, () => latestFeature(f.id)?.bonuses ?? f.bonuses, (bonuses) => patch(f.id, { bonuses }))}</div>
+    <div class="field"><span>${t('Бонусы')}</span>${bonusEditor(table, c, f.bonuses, () => latestFeature(f.id)?.bonuses ?? f.bonuses, (bonuses) => patch(f.id, { bonuses }))}</div>
     <div class="ln"><span class="sp"></span>${twoStep(t('Убрать особенность'), t('Убрать?'), () => store.patchChar(c.id, removeElement('features', f.id)), { cls: 'small' })}</div>
   </div>`;
   const add = () => {

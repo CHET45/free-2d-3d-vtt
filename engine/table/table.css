@@ -293,6 +293,7 @@ button.sl.e { cursor: pointer; }
 .more-glyph { width: 34px; flex: none; text-align: center; }
 .more-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .more-cost { color: var(--mut); font-size: 12px; white-space: nowrap; }
+.more-key { flex: none; min-width: 1em; margin-left: 6px; text-align: right; color: var(--mut); }
 /* The picker behind «+» (#picker): 250 px wide, 360 px at most with the popover's 6 px padding and 1 px border (border-box) */
 .picker { max-height: 346px; overflow: auto; }
 .pick-glyph { width: 34px; flex: none; text-align: center; }
@@ -577,6 +578,10 @@ i.death-mark { cursor: default; }
 .sheet-body .mini > .counter-step { position: relative; width: 18px; height: 100%; padding: 0; border: 0; background: rgba(0, 0, 0, .4); color: inherit; font: inherit; cursor: pointer; }
 .sheet-body .mini > .counter-step:hover { background: rgba(0, 0, 0, .6); }
 .sheet-res .counter-name { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* the words of «Сброс» are read whole in the narrow panel */
+.sheet-body table .counter-edit td { padding: 5px 4px; }
+.sheet-body table .counter-edit .inp.num { width: 42px; }
+.sheet-body table .counter-edit select.inp { width: 86px; }
 .sheet-pin-toggle[aria-pressed="true"] { color: var(--ok); }
 /* `.item` rows */
 .sheet-body .item { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); margin-bottom: 6px; }

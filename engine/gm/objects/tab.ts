@@ -32,6 +32,7 @@ import { itemCards } from './traits/index.ts';
 import { startNotices } from './notices.ts';
 import { mountSceneSection, sceneRows } from './rows.ts';
 import { heard, t } from '../../../shared/i18n.ts';
+import { starter } from '../../../shared/starter.ts';
 
 /** The guard list: none of these may occur under engine/table/, engine/net/, engine/fx/ or shared/. */
 export const GM_OBJECT_PHRASES = [
@@ -69,7 +70,7 @@ export function adoption(table: Table, sheets: GmData['sheets'], piece: ScenePie
   const body: ObjectBody = frame ? { kind: 'piece', frame } : { kind: 'piece' };
   const def = piece.def;
   const init: ObjectInit = {
-    id: piece.key, body, name: def?.name || piece.key, note: def?.note ?? '', p: [0, 0, 0],
+    id: piece.key, body, name: starter.originalOf(piece.key, def?.name || piece.key), note: def?.note ?? '', p: [0, 0, 0],
     solid: def?.solid ?? true, walk: def?.walk ?? false,
   };
   const traits: Traits = {};

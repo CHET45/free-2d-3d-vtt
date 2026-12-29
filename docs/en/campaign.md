@@ -54,7 +54,8 @@ The switches are in the console: **Players** → **What the players may do**. In
 | `playerDraw` | players draw on the map | on |
 | `anyDevice` | a name in use is let in from any device without asking you, see [How secrets are kept](secrets.md#a-link-on-the-internet) | off |
 | `maxOwned` | how many characters one name may have, from 1 to 12 | 4 |
-| `playerMessages` | players write to one another in the log | on |
+| `playerMessages` | players write to one another in the log; you see such messages always | on |
+| `showWounds` | players see how wounded an enemy is, in a word and a bar | off |
 
 While `playerCreate` is off, you make the characters in **Figures** and give them to the players there or in
 **Players**, see [Quick start](quick-start.md#4-give-the-players-someone-to-play). Beside `policy` there may be
@@ -75,7 +76,7 @@ name that fits.
 ## Commands
 
 Run them in a command window in the program's folder. They speak the language of the campaign (**Settings** → **Table
-language for new players**), and until one is chosen the language of the computer.
+language for new players**), and until one is chosen the language of the computer. `sight.mjs` alone writes in Russian.
 
 | Command | What it does |
 |---|---|
@@ -163,7 +164,7 @@ new campaign begins with lie in the folder `starter/` of the program.
 ## A campaign from an archive
 
 **Settings** → **Download the campaign** gives one `.zip` file: the characters, the abilities, the pictures, your flat
-scenes with their layouts, the recorded sessions. There are two ways to open it on another computer, or to go back to it on
+scenes and levels from GLB files with their layouts, the recorded sessions. There are two ways to open it on another computer, or to go back to it on
 this one.
 
 From the console: **Settings** → **Open a campaign from an archive…**, and choose the file. The table checks it while the
@@ -183,8 +184,8 @@ node tools/campaign.mjs restore "D:\Downloads\campaign-2026-12-24.zip"
 Do not unpack the archive. Keep the path in quotes: without them a space or `&` cuts it short. If the table starts with
 `--data`, add the same here.
 
-The archive replaces the whole campaign but for one thing: your flat scenes that are not in the archive stay in the list
-of scenes. The campaign that was there is not lost: it goes into a folder `before-restore-…`
+The archive replaces the whole campaign but for one thing: your flat scenes and levels that are not in the archive stay in the
+list of scenes. The campaign that was there is not lost: it goes into a folder `before-restore-…`
 with the date and time beside it, together with the scenes that were replaced and what was revealed. The command says
 where this folder is. To go back, put everything from it in its place again; when you no longer need it, delete it
 yourself.

@@ -84,3 +84,15 @@ test('what came with the table is known by its id or by a long text of its own, 
     casts: [{ id: 'k', name: 'Sparks' }],
   });
 });
+
+test('a name the program gave is read in the language of the page and kept in the one it is stored in, until the GM gives another', () => {
+  const s = createStarter();
+  s.called('door-2', 'Дверь 2', 'Door 2');
+  const door = (name: string) => s.fill({ table: { objects: [{ id: 'door-2', name, note: '' }] } }).table.objects[0].name;
+  assert.equal(door('Дверь 2'), 'Door 2');
+  assert.equal(s.originalOf('door-2', 'Door 2'), 'Дверь 2');
+  assert.equal(door('Погреб'), 'Погреб');
+  assert.equal(s.originalOf('door-2', 'Погреб'), 'Погреб');
+  assert.equal(s.originalOf('door-3', 'Door 2'), 'Door 2');
+  assert.deepEqual(s.fill({ id: 'other', name: 'Дверь 2', note: '' }), { id: 'other', name: 'Дверь 2', note: '' });
+});

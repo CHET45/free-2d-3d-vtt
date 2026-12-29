@@ -36,11 +36,12 @@ export function previewTimeline(a: Pick<Ability, 'fx' | 'target' | 'icon'>): Tim
   return compileFx(a.fx, { target: a.target, main: a.icon.color, targets, seed: SEED });
 }
 
+/** The name a block got from its maker tells it from another; the one the table gave it (`freeBlockId`) tells nobody anything. */
 function captionOf(raw: unknown, id: string | null): string {
   if (isRecord(raw) && typeof raw.note === 'string' && raw.note.trim() !== '') return raw.note;
   const kind = describeBlock(raw);
   const label = kind?.code?.desc.label ?? kind?.desc.label ?? '?';
-  return id ? `${label} · ${id}` : label;
+  return id && !/^block-\d+$/.test(id) ? `${label} · ${id}` : label;
 }
 
 function remarkBlock(fx: FxSpec, r: Remark): number | null {

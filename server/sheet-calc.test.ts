@@ -2,8 +2,10 @@
 // file kept final; the numbers of every migrated character equal its version 1 file.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import { nameKey } from '../shared/ids.ts';
 import { migrate } from '../shared/migrate.ts';
@@ -19,7 +21,7 @@ import { createFanout } from './fanout.ts';
 import { charClaim, charCreate, charPatch, charRelease } from './ops.ts';
 import type { OpEnv, OpResult } from './ops.ts';
 import type { SocketData, TableSocket } from './session.ts';
-import { fakeClock, makeChar, makeToken, removeScratch, scratch, testHooks, writeCampaign } from './testkit.ts';
+import { fakeClock, makeAbility, makeChar, makeToken, removeScratch, scratch, testHooks, writeCampaign } from './testkit.ts';
 import { finalOnRead, memoryWorld, openWorld } from './world.ts';
 import type { World } from './world.ts';
 
@@ -312,4 +314,27 @@ describe('fix round 1', () => {
     };
     assert.ok(!parseCharacterFile(raw, 'rin', PERMISSIVE_HOOKS).ok);
   });
+});
+
+test('a sheet read before the ability it names: the word about the missing one goes when the ability comes', async () => {
+  const campaignDir = path.join(scratch('sheet-first'), 'campaign');
+  writeCampaign(campaignDir, { chars: [makeChar('rin', { abilities: ['spark'] })], table: { scene: 'example', tokens: [] } });
+  const opened = await openWorld({
+    campaignDir, scene: 'example', hooks: testHooks(), settings: { ...DEFAULT_SWITCHES }, assets: () => undefined,
+    clock: fakeClock().now, pollMs: 25, log: () => {},
+  });
+  try {
+    const missing = () => opened.problems().filter((p) => p.file === 'characters/rin.json');
+    assert.deepEqual(missing().map((p) => p.issues.map((i) => [i.level, i.code, i.path])), [[['warn', 'ref', '/abilities/0']]]);
+    let told = 0;
+    opened.onProblems(() => told++);
+    fs.mkdirSync(path.join(campaignDir, 'abilities'), { recursive: true });
+    writeCampaign(campaignDir, { abilities: [makeAbility('spark')] });
+    for (let i = 0; i < 400 && (missing().length > 0 || told === 0); i++) await sleep(25);
+    assert.deepEqual(missing(), []);
+    assert.ok(told > 0, 'the GM\u2019s page is told');
+  } finally {
+    await opened.close();
+    removeScratch();
+  }
 });

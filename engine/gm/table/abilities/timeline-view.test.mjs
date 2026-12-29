@@ -21,7 +21,7 @@ test('each block gets a bar from its start to its end, a notch at its hit and it
       blocks: [
         { type: 'projectile', id: 'shot', dur: 0.4, note: 'летит медленно' },
         { type: 'burst', id: 'boom', at: 'shot.hit' },
-        { type: 'flash', at: 0.4, off: true },
+        { type: 'flash', id: 'block-1', at: 0.4, off: true },
       ],
     },
   });
@@ -31,7 +31,7 @@ test('each block gets a bar from its start to its end, a notch at its hit and it
   assert.equal(rows.length, 3);
   assert.equal(rows[0].caption, 'летит медленно', 'the note comes first');
   assert.equal(rows[1].caption, 'Взрыв · boom', 'then the Russian name with the id');
-  assert.equal(rows[2].caption, 'Вспышка экрана', 'the name alone without an id');
+  assert.equal(rows[2].caption, 'Вспышка экрана', 'the name alone when nobody gave the block one');
   assert.equal(rows[0].left, 0);
   assert.ok(Math.abs(rows[0].hit - 0.4 / duration) < 1e-9);
   assert.ok(Math.abs(rows[1].left - 0.4 / duration) < 1e-9);

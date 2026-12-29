@@ -81,7 +81,7 @@ const ROLL_FROM: Shape<RollFrom> = {
 };
 
 const SAID = {
-  cast: { kind: { read: exactly('cast') }, of: { read: text(LIMITS.rollLabel) }, part: { read: oneOf('hit', 'far', 'damage') } },
+  cast: { kind: { read: exactly('cast') }, of: { read: text(LIMITS.rollLabel) }, part: { read: oneOf('hit', 'far', 'damage', 'heal') } },
   damage: { kind: { read: exactly('damage') }, of: { read: text(LIMITS.rollLabel) }, crit: { read: exactly(true), optional: true }, hit: { read: entityId, optional: true } },
   magic: { kind: { read: exactly('magic') }, energy: { read: flag } },
 };
@@ -143,6 +143,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       init: { read: charPatch, optional: true },
     }),
     'char:patch': request<Req<'char:patch'>>({ id: { read: entityId }, set: { read: charSet } }),
+    'item:give': request<Req<'item:give'>>({ from: { read: entityId }, item: { read: entityId }, to: { read: entityId }, qty: { read: int([1, LIMITS.qty[1]]) } }),
     'char:claim': request(ID_ONLY),
     'char:release': request(ID_ONLY),
     'char:delete': request(ID_ONLY),
@@ -193,7 +194,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'party:land': request<Req<'party:land'>>({
       to: { read: listOf((v, path, out) => readObject(v, path, out, { char: { read: entityId }, p: { read: vec3 } }, 'request'), { max: LIMITS.tokens }) },
     }),
-    'ability:new': request<Req<'ability:new'>>({ name: { read: text(LIMITS.abilityName, { min: 1 }) }, from: { read: nullable(entityId) } }),
+    'ability:new': request<Req<'ability:new'>>({ name: { read: text(LIMITS.abilityName, { min: 1 }) }, from: { read: nullable(entityId) }, file: { read: jsonObject(LIMITS.fileBytes.abilities), optional: true } }),
     'ability:save': request<Req<'ability:save'>>({
       id: { read: entityId },
       base: { read: revision },
@@ -339,6 +340,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
     'sketch:draw': request<Req<'sketch:draw'>>(SKETCH_LINE),
     'sketch:erase': request<Req<'sketch:erase'>>({ ids: { read: listOf(entityId, { min: 1, max: SKETCH.lines }) } }),
     'sketch:clear': request<Req<'sketch:clear'>>({}),
+    'item:back': request<Req<'item:back'>>({ id: { read: text(64, { min: 1 }) } }),
     'undo:step': request<Req<'undo:step'>>({ n: { read: text(40, { min: 1 }) }, again: { read: flag, optional: true } }),
   };
 }

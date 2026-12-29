@@ -4,7 +4,7 @@
 // reaches. Moved out of aim-shapes.ts.
 
 import type { TargetSpec } from '../../../shared/ability.ts';
-import { aimPoint, inArea, landing, reachFt, resolveArea, type ResolvedArea } from '../../../shared/fx/geometry.ts';
+import { aimPoint, inArea, inOwnArea, landing, reachFt, resolveArea, type ResolvedArea } from '../../../shared/fx/geometry.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Id, Vec3 } from '../../../shared/model.ts';
 import type { AimData } from '../../../shared/protocol.ts';
@@ -65,6 +65,8 @@ export interface AimSolution {
   point: Vec3;
   area: ResolvedArea | null;
   targets: Id[];
+  /** The caster stands in the area himself: he is not among the targets, and is told. */
+  self: boolean;
   /** Where a relocating caster lands, before it is dropped onto the floor; null when the ability does not move it. */
   dest: Vec3 | null;
   /** Feet from the caster's feet to the point. */
@@ -100,7 +102,7 @@ export function solveAim(i: AimInput): AimSolution {
   const dest = moves && ready ? landing(caster.p, caster.r, point, pickedR) : null;
   const distance = reachFt(target, caster, point, picked);
   const beyond = i.range === null ? 0 : distance - i.range;
-  return { ready, point, area, targets, dest, distance, over: beyond > RANGE_SLACK ? beyond : null };
+  return { ready, point, area, targets, self: ready && inOwnArea(target, area, caster.p, caster.r), dest, distance, over: beyond > RANGE_SLACK ? beyond : null };
 }
 
 /** What goes into the cast request. `dest`: the landing as put on the floor (null keeps the solved one). */

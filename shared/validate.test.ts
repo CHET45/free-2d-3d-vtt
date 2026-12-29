@@ -766,6 +766,8 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
       owner: 'Катя', kind: 'pc', unique: true,
     },
   },
+  'item:give': { from: 'rin', item: 'rope', to: 'mio', qty: 2 },
+  'item:back': { id: 'j-1' },
   'char:claim': { id: 'rin' },
   'char:release': { id: 'rin' },
   'char:delete': { id: 'rin' },
@@ -976,6 +978,7 @@ test('character requests: kinds, names, ids, and a patch member by member', () =
   readBad('char:create', { kind: 'pc', name: 'x', from: 'Rin' }, '/from', 'format');
   readBad('char:create', { kind: 'pc', name: 'x', init: { look: { kind: 'nope' } } }, '/init/look/kind', 'format');
   readBad('char:claim', { id: 'con' }, '/id', 'format');
+  for (const qty of [0, 1.5, 100_000]) readBad('item:give', { from: 'rin', item: 'rope', to: 'mio', qty }, '/qty', qty === 1.5 ? 'type' : 'range');
   const patch = (set: unknown) => ({ id: 'rin', set });
   const cases: Array<[unknown, string, IssueCode]> = [
     [{ stats: [1, 2, 3] }, '/set/stats', 'count'],
@@ -1032,6 +1035,7 @@ test('ability saves: pointers into the editable parts only, leaf values only, be
     '/id', '/status', '/approvedTag', '/remarks/0/text', '/remarks', '/unknown', 'name', '', '/', '/fx', '/icon', '/target',
     '/name/x', '/range/0', '/fx/__proto__/x', '/fx/blocks/constructor', '/target/prototype', '/fx/a~2b', '/fx/a~',
     '/roll', '/roll/junk', '/roll/junk/deep', '/roll/save/dc', '/roll/save/stat/0', '/roll/damage/x',
+    '/choice', '/choice/junk', '/choice/min/0',
   ]) {
     readBad('ability:save', save({ path, value: 1 }), '/ops/0/path', 'format');
   }
@@ -1229,6 +1233,8 @@ test('an ability roll reads near, the normal distance of a weapon, in feet withi
   // the saving throw of the targets: one of the six, and a half only as `true`
   assert.deepEqual(read({ damage: '8d6', save: { stat: 1, half: true } }), { value: { damage: '8d6', save: { stat: 1, half: true } }, out: [] });
   assert.deepEqual(read({ save: { stat: 4 } }), { value: { save: { stat: 4 } }, out: [] });
+  assert.deepEqual(read({ damage: '2d8+3', heals: true }), { value: { damage: '2d8+3', heals: true }, out: [] });
+  assert.ok(read({ damage: '2d8', heals: false }).out.some((i) => i.level === 'error' && i.path === '/roll/heals'));
   for (const bad of [{ stat: 6 }, { stat: 'dex' }, { half: true }, { stat: 1, half: false }, 'dex']) {
     assert.ok(read({ save: bad }).out.some((i) => i.level === 'error' && i.path.startsWith('/roll/save')), `save ${JSON.stringify(bad)} is refused`);
   }

@@ -326,6 +326,7 @@ test('one line about the dice of a card: the attack, the damage it tells whole, 
   assert.equal(line({ damage: '8d6', save: { stat: 1, half: true } }), '8d6 · спасбросок ЛОВ · при успехе половина', 'no DC on the sheet');
   assert.equal(line({ save: { stat: 4 } }, 13), 'спасбросок МДР, Сл 13');
   assert.equal(line({ hit: 'ce', damage: '4d6' }, 14), 'атака заклинанием · 4d6');
+  assert.equal(line({ damage: '2d8+3', heals: true }), 'лечение 2d8+3');
   assert.equal(line({ hit: '1d20+5' }), 'попадание 1d20+5');
   assert.equal(line({ damage: '2d6', doubles: 'smash' }), '', 'damage that a state doubles is no one formula');
   assert.equal(line({ damage: '2d6', doubles: 'smash', save: { stat: 1, half: true } }, 14), 'спасбросок ЛОВ, Сл 14', 'nor is there a half of it to speak of');

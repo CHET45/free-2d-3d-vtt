@@ -328,6 +328,7 @@ async function assemble(def: SceneDef, opts: AppOptions, { page, afterLoss, qual
     shownAt: levels.shownAt,
     covered: levels.covered,
     veiled: levels.veiled,
+    walkedAt: levels.walkedAt,
     floorEnd: levels.floorEnd,
     storeys,
     footing: surfaces.footing,

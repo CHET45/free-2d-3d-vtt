@@ -29,7 +29,7 @@ export interface PickItem {
 
 export interface PickHit {
   id: Id; distancePx: number; depth: number;
-  /** The pointer is beyond the figurine's edge, within what is taken wider: a door there is meant, not the figurine. */
+  /** The figurine is not what is drawn first there: the pointer is beyond its edge, within what is taken wider, or on something before it. A door there is meant, not the figurine. */
   past?: boolean;
 }
 
@@ -213,15 +213,19 @@ function pickBody(
   near.sort((a, b) => Number(b.on) - Number(a.on) || a.rank - b.rank);
 
   let under: number | null = null;
-  /** Whether the figurine is seen where the pointer is at it: under the pointer itself, or on its body beside it. */
-  const seen = ({ item, share }: Candidate): boolean => {
-    if (!depthAt) return true;
+  /** The point of its body the pointer is nearest to, and how far from the camera its skin is there. */
+  const skinOf = ({ item, share }: Candidate): { x: number; y: number; z: number; skin: number } => {
     const k = Math.min(HIGH, Math.max(LOW, share)) * item.height;
     const x = item.feet.x + (item.up?.x ?? 0) * k;
     const y = item.feet.y + (item.up?.y ?? 1) * k;
     const z = item.feet.z + (item.up?.z ?? 0) * k;
     const eye = camera.matrixWorld.elements;
-    const skin = Math.hypot(x - eye[12], y - eye[13], z - eye[14]) - item.radius - SKIN;
+    return { x, y, z, skin: Math.hypot(x - eye[12], y - eye[13], z - eye[14]) - item.radius - SKIN };
+  };
+  /** Whether the figurine is seen where the pointer is at it: under the pointer itself, or on its body beside it. */
+  const seen = (c: Candidate): boolean => {
+    if (!depthAt) return true;
+    const { x, y, z, skin } = skinOf(c);
     under ??= depthAt(clientX, clientY);
     if (under >= skin) return true;
     return project(camera, x, y, z, rect.width, rect.height, bodySpot)
@@ -245,5 +249,5 @@ function pickBody(
   const { on, distance } = best;
   const chosen = near.find((c) => c.item.selected);
   if (chosen && chosen !== best && chosen.on === on && chosen.distance <= distance + TIE_PX && (covered ? chosen.inPlate : seen(chosen))) best = chosen;
-  return { hit: { id: best.item.id, distancePx: best.distance, depth: best.depth, past: best.past }, on: best.on };
+  return { hit: { id: best.item.id, distancePx: best.distance, depth: best.depth, past: best.past || (!best.inPlate && under !== null && under < skinOf(best).skin) }, on: best.on };
 }

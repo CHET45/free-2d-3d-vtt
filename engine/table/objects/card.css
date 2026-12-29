@@ -3,6 +3,8 @@
 /* an empty host would still take the region's gap */
 .obj-card-host:empty { display: none; }
 .obj-card-host { width: 360px; max-width: 100%; }
+/* a window opened for a moment (the damage of a line of the journal) goes over the card, which stays open for long */
+.hud:has(> .sh-above > .obj-card-host > .obj-card) > .sh-pops { z-index: 41; }
 
 .obj-card {
   display: flex;

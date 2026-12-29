@@ -3,9 +3,11 @@
 
 import type { ThingDraft, WorkshopLook } from '../shared/protocol.ts';
 import { kindOf, tierOf } from '../shared/objects/traits/jjk/construct.ts';
+import type { Issue } from '../shared/issue.ts';
 import type { LibraryItem } from '../shared/model.ts';
 import { DeskError } from './portable-desk.ts';
 import type { Desk, Incoming } from './portable-desk.ts';
+import type { ImportPlan } from './portable-import.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer } from './scenes.ts';
 
@@ -16,9 +18,17 @@ export interface DeskHttp {
   handle(method: string | undefined, rest: string, query: URLSearchParams, body: Buffer | null): Promise<DeskAnswer | null>;
 }
 
+/** A warning as the GM reads it: the ability by its name; what only the maker of an animation can act on is left out. */
+function told({ path, msg }: Issue, plan: ImportPlan): string[] {
+  const [, at, rest] = /^\/abilities\/(\d+)(\/.*)?$/.exec(path) ?? [];
+  const ability = at === undefined ? undefined : plan.abilities[Number(at)];
+  if (!ability) return [path ? `${path}: ${msg}` : msg];
+  return rest?.startsWith('/fx') || rest?.startsWith('/target') ? [] : [`«${ability.value.name}»: ${msg}`];
+}
+
 const lookOf = ({ plan, fresh, owner, assets, warnings, dirty, seen }: Incoming): WorkshopLook => ({
-  id: plan.character.id, name: plan.character.name, fresh, owner, changes: plan.changes, dirty, seen, files: assets.length,
-  warnings: warnings.map((w) => `${w.path || '/'}: ${w.msg}`).slice(0, 20),
+  id: plan.character.id, name: plan.character.name, fresh, owner, changes: [...(fresh ? [] : plan.changes), ...plan.notes], dirty, seen, files: assets.length,
+  warnings: warnings.flatMap((w) => told(w, plan)).slice(0, 20),
   abilities: plan.abilities.filter((s) => s.action !== 'same').map((s) => ({ name: s.value.name, action: s.action as 'update' | 'new' | 'fork' })),
   things: plan.things.filter((s) => s.action !== 'same').map((s) => s.value.name),
 });
@@ -51,7 +61,7 @@ export function openDeskHttp(o: { desk: Desk; settle(): void; log(line: string):
       if (rest === 'things') return things();
       if (!rest.startsWith('file/')) return null;
       o.settle();
-      const { name, bytes } = await desk.pack(rest.slice('file/'.length));
+      const { name, bytes } = await desk.pack(rest.slice('file/'.length), { whole: query.get('whole') === '1' });
       return { file: { name, bytes } };
     }
     if (method !== 'POST' || body === null) return null;

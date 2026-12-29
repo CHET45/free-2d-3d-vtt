@@ -202,6 +202,7 @@ function sheetReaders(mode: Mode) {
       counter: counterRef,
       thing: { read: nullable(entityId), optional: true },
       by: { read: text(LIMITS.playerName * 4), fallback: () => '' },
+      gmReads: { read: exactly(true), optional: true },
     },
     pages: {
       id: { read: entityId },
@@ -473,18 +474,20 @@ const SHEET_SET: Shape<SheetSet> = {
   inventoryVis: { read: VIS, optional: true },
 };
 
+/** What of an element the server alone writes. */
+const SERVERS: readonly string[] = ['by', 'gmReads'];
 /** A new element: the members of a file's element, `id` and `vis` optional (the server fills them). */
 function addShape(l: SheetList): Shape<Record<string, unknown>> {
   const shape = { ...(SHEET_REQUEST.shapes[l] as Record<string, Member>) };
   shape.id = { read: entityId, optional: true };
   if (Object.hasOwn(shape, 'vis')) shape.vis = { read: shape.vis.read, optional: true };
-  delete shape.by;
+  for (const key of SERVERS) delete shape[key];
   return shape;
 }
 /** A change of an element: any of its members but the id. */
 function patchShape(l: SheetList): Shape<Record<string, unknown>> {
   const shape: Record<string, Member> = {};
-  for (const [key, m] of Object.entries(SHEET_REQUEST.shapes[l] as Record<string, Member>)) if (key !== 'id' && key !== 'by') shape[key] = { read: m.read, optional: true };
+  for (const [key, m] of Object.entries(SHEET_REQUEST.shapes[l] as Record<string, Member>)) if (key !== 'id' && !SERVERS.includes(key)) shape[key] = { read: m.read, optional: true };
   return shape;
 }
 const ADD_SHAPES = Object.fromEntries(SHEET_LISTS.map((l) => [l, addShape(l)])) as Record<SheetList, Shape<Record<string, unknown>>>;

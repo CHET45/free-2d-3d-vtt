@@ -2,8 +2,8 @@
 // world, in the form of ops.ts: every check before the first write. The transitions are the pure ones of
 // shared/objects/rules.ts; this file decides the codes, the journal labels and what each step touched.
 
-import { bottomOf, objectPoseAt } from '../shared/objects/carry.ts';
-import { reaches } from '../shared/objects/feet.ts';
+import { bottomOf, objectPoseAt, tokenPoseAt } from '../shared/objects/carry.ts';
+import { reaches, takes } from '../shared/objects/feet.ts';
 import type { CastThing } from '../shared/hooks.ts';
 import type { TokenPath } from '../shared/model.ts';
 import type { Issue, IssueCode } from '../shared/issue.ts';
@@ -618,6 +618,7 @@ function seenToken(w: World, a: Actor, id: Id): boolean {
 }
 
 const FAR_SPOT = 'До этого места не дотянуться: подойдите ближе или бросьте вещь';
+const FAR_THING = 'До этой вещи не дотянуться: подойдите ближе';
 const SAME = 1e-6;
 const samePoint = (a: readonly number[], b: readonly number[]) => a.every((x, i) => Math.abs(x - b[i]) <= SAME);
 
@@ -625,7 +626,7 @@ const samePoint = (a: readonly number[], b: readonly number[]) => a.every((x, i)
  * Below the GM, what the object's grants give (shared/permissions.ts `mayControlObject`):
  * a move to a point or a putting down asks `move` (out of the hand of his own figurine `carry` will do,
  * `mayPlaceObject`, within its reach), a turn in place `turn`, a door, a lever, a state or a stop `operate`, a thing in hand `carry` (of a
- * portable thing, into a hand he sees, by a figurine of his own), a removal `dismiss`. A zone does not go about in
+ * portable thing, into a hand he sees, by a figurine of his own, within its reach), a removal `dismiss`. A zone does not go about in
  * players' hands; a lock is the GM's. null when he may.
  */
 function playerRefusal(w: World, a: Actor, op: ObjectOp, env: OpEnv): Fail | null {
@@ -643,20 +644,47 @@ function playerRefusal(w: World, a: Actor, op: ObjectOp, env: OpEnv): Fail | nul
   const portable = (o: SceneObject) => (isPortable(o) ? null : fail('forbidden'));
   const holder = (o: SceneObject): Token | undefined => (o.carrier?.kind === 'token' ? w.token(o.carrier.id) : undefined);
   const scaleOf = (t: Token | undefined): number | undefined => (t === undefined ? undefined : w.char(t.char)?.look.scale);
+  const own = (t: Token | undefined): boolean => t !== undefined && world.mine(t.char);
   /**
-   * With `carry` alone the hand gets as far as an arm: from the figurine that holds the thing, or from where it lies,
-   * into a hand that is not his own, or out of his own hand into another of his. One answer for too far, a wall and
-   * what he does not see: none of them tells which it was.
+   * With `carry` alone a figurine takes what its arm gets to: the thing where it is at this moment, or the figurine that
+   * holds it. One answer for too far, a wall and another floor: none of them tells which it was.
+   */
+  const inReachOf = (who: Token, o: SceneObject): boolean => {
+    const src = env.frames?.() ?? null;
+    const read = readerOf(w.env, [...w.tokens()], basesOf(src));
+    const now = env.now();
+    const feet = (t: Token): Vec3 => {
+      const p = env.stood?.(t.id) ?? (t.carrier === undefined ? null : tokenPoseAt(read, t, now)?.p) ?? t.p;
+      return [p[0], p[1] + (env.flat === true ? (t.height ?? 0) * FT : 0), p[2]];
+    };
+    const from = holder(o);
+    if (from !== undefined) return takes(feet(who), feet(from), scaleOf(who), scaleOf(from) ?? 1) && (env.arm?.(who, from) ?? true);
+    const p = thingBottom(w, o, env, now);
+    // no frame of a piece of the scene yet (no GM page of this build has come): nobody can tell where it is, nor take it
+    return p !== null && takes(feet(who), p, scaleOf(who)) && (env.arm?.(who, { thing: o.id, p, floor: floorUnder(w, o, builtByScene(o) ? p[1] : o.p[1]) }) ?? true);
+  };
+  const stands = (t: Token): Readonly<Vec3> => env.stood?.(t.id) ?? t.p;
+  /** The figurine is his, and the right to carry names its character. */
+  const mayHold = (o: SceneObject, t: Token): boolean => own(t) && may(o, 'carry', { ...world, mine: (c) => c === t.char }) === null;
+  /**
+   * Into the hand of `to`: a figurine of his own takes the thing itself, out of the hand of one of his own it is handed over
+   * as far as an arm. From the floor, or out of the hand of another's figurine, he puts it into nobody else's.
    */
   const outOfHand = (o: SceneObject, to: Token): Fail | null => {
     const from = holder(o);
-    const own = (t: Token | undefined): boolean => t !== undefined && world.mine(t.char);
-    if (from?.id === to.id || (own(to) && !own(from)) || may(o, 'move') === null) return null;
-    const near = reaches(from?.p ?? o.p, to.p, scaleOf(from), scaleOf(to)) && (env.way?.(a, from ?? to, from === undefined ? o.p : to.p, false) ?? true);
+    if (from?.id === to.id || may(o, 'move') === null) return null;
+    if (from === undefined || !own(from)) return mayHold(o, to) && inReachOf(to, o) ? null : badInput('/op/id', 'range', FAR_THING);
+    const near = reaches(stands(from), stands(to), scaleOf(from), scaleOf(to)) && (env.way?.(a, from, to) ?? true);
     return near ? null : badInput('/op/to', 'range', 'До этой фигурки не дотянуться: подойдите ближе или бросьте вещь');
   };
+  /** Who throws a thing takes it first: it is in the hand of a figurine of his, or one that may carry it gets to it. */
+  const outOfThrow = (o: SceneObject): Fail | null => {
+    if (own(holder(o)) || may(o, 'move') === null) return null;
+    const near = [...w.tokens()].some((t) => mayHold(o, t) && !tokenHidden(w, a, t) && inReachOf(t, o));
+    return near ? null : badInput('/op/id', 'range', FAR_THING);
+  };
   /** A spot by the figurine whose hand it is: near, nothing between, and seen by the player. */
-  const withinArm = (hand: Token, at: Vec3): boolean => reaches(hand.p, at, scaleOf(hand)) && (env.way?.(a, hand, at, true) ?? true);
+  const withinArm = (hand: Token, at: Vec3): boolean => reaches(stands(hand), at, scaleOf(hand)) && (env.way?.(a, hand, at) ?? true);
   switch (op.kind) {
     case 'place': {
       const o = find(op.id);
@@ -699,7 +727,7 @@ function playerRefusal(w: World, a: Actor, op: ObjectOp, env: OpEnv): Fail | nul
       const o = find(op.id);
       if ('ok' in o) return o;
       const bad = may(o, 'carry') ?? portable(o) ?? (op.to === undefined || seenToken(w, a, op.to) ? null : fail('not-found'));
-      return bad ?? (op.kind === 'give' ? outOfHand(o, w.token(op.to) as Token) : null);
+      return bad ?? (op.kind === 'give' ? outOfHand(o, w.token(op.to) as Token) : outOfThrow(o));
     }
     case 'carry': {
       const o = find(op.id);
@@ -708,7 +736,10 @@ function playerRefusal(w: World, a: Actor, op: ObjectOp, env: OpEnv): Fail | nul
       if (bad !== null) return bad;
       if (op.by === null) {
         const from = holder(o);
-        return from === undefined || may(o, 'move') === null || withinArm(from, o.p) ? null : badInput('/op', 'range', FAR_SPOT);
+        if (from === undefined || may(o, 'move') === null) return null;
+        // only the hand that holds it lets it go
+        if (!own(from)) return badInput('/op/id', 'range', FAR_THING);
+        return withinArm(from, o.p) ? null : badInput('/op', 'range', FAR_SPOT);
       }
       if (op.by.kind !== 'token' || !seenToken(w, a, op.by.id)) return fail('forbidden');
       // into the hand of a figurine of his own whose character the grant names, or of any of his when the party has it
@@ -718,8 +749,7 @@ function playerRefusal(w: World, a: Actor, op: ObjectOp, env: OpEnv): Fail | nul
       if (not !== null || may(o, 'move') === null) return not;
       // where it sits is the page's word: held a hundred metres off and let go there, it would have been put there
       const hand = w.token(op.by.id) as Token;
-      const [x, y, z] = op.offset ?? [o.p[0] - hand.p[0], o.p[1] - hand.p[1], o.p[2] - hand.p[2]];
-      return reaches([0, 0, 0], [x, y, z], scaleOf(hand)) ? outOfHand(o, hand) : badInput('/op/offset', 'range', FAR_SPOT);
+      return outOfHand(o, hand) ?? (op.offset === undefined || reaches([0, 0, 0], op.offset, scaleOf(hand)) ? null : badInput('/op/offset', 'range', FAR_SPOT));
     }
     case 'remove':
       for (const id of op.ids) {
@@ -1006,6 +1036,19 @@ function thingBottom(w: World, o: SceneObject, env: Pick<OpEnv, 'frames'>, now: 
   const box = ownBox(o, src);
   const pose = objectPoseAt(readerOf(w.env, [...w.tokens()], basesOf(src)), o, now);
   return box === null || pose === null ? null : bottomOf(box, pose, o.s);
+}
+
+/** The height of what a thing stands on at last, through the things that carry it: a flat map tells its floor by it. `y`: its own, where a throw ends. */
+function floorUnder(w: World, o: SceneObject, y: number): number {
+  let at = o.carrier;
+  let floor = y;
+  for (let n = 0; at !== undefined && n < CARRY.DEPTH; n++) {
+    const by: SceneObject | Token | undefined = at.kind === 'object' ? w.object(at.id) : w.token(at.id);
+    if (by === undefined) break;
+    floor = by.p[1];
+    at = by.carrier;
+  }
+  return floor;
 }
 
 /** A thing as a cast may aim at it (TargetSpec.objects); null when there is no such record or its place is not known. */

@@ -27,7 +27,7 @@ export interface Storeys {
    * Whoever asks for a level to be seen (a place, a figurine to look at) asks `go`, which chooses that one alone; the
    * rest answers for the context.
    */
-  lead(by: { go(i: number): void } & Pick<AppContext, 'covered' | 'floorEnd'> & Partial<Pick<AppContext, 'veiled'>>): void;
+  lead(by: { go(i: number): void } & Pick<AppContext, 'covered' | 'floorEnd'> & Partial<Pick<AppContext, 'veiled' | 'walkedAt'>>): void;
 }
 
 export interface AppContext {
@@ -68,6 +68,8 @@ export interface AppContext {
   covered(p: { x: number; y: number; z: number }): boolean;
   /** Whether a floor of a level stands between the camera and a point: what is drawn over the scene there, a plate, would show through it. */
   veiled(p: { x: number; y: number; z: number }): boolean;
+  /** The height of the step or the floor one walks on at a spot, no more than a step over `near`, on the storeys of a level; null: nobody knows, and the floor is taken for flat. */
+  walkedAt(x: number, z: number, near: number): number | null;
   /**
    * How far from a spot along (dx, dz), a unit, one goes on over its floor, looked at up to `far` metres: on a raised map
    * an upper floor ends, a wall or a closed door stops, and a player's way is told no farther than he ever saw.

@@ -19,7 +19,7 @@ function fig(id, p, r = 0.4) {
   return { id, visible: true, height: 1.7, radius: r, kind: 'pawn', facing: () => 0, feet: (out) => out.set(p[0], p[1], p[2]), pose: () => ({}) };
 }
 
-function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls, keys, shownAt = () => true } = {}) {
+function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('far', [30, 0, 0])], ground = (x, y) => new THREE.Vector3(x, 0, y), pickThing, walls, keys, caster, shownAt = () => true } = {}) {
   const log = [];
   const marks = [];
   const hints = [];
@@ -53,7 +53,7 @@ function setup({ figures = [fig('me', [0, 0, 0]), fig('foe', [3, 0, 0]), fig('fa
     hint: (t) => hints.push(t),
   };
   const prims = { paint: () => {} };
-  const aiming = createAiming(host, prims, { ...(pickThing ? { pickThing } : {}), ...(walls ? { walls } : {}), ...(keys ? { keys } : {}) });
+  const aiming = createAiming(host, prims, { ...(pickThing ? { pickThing } : {}), ...(walls ? { walls } : {}), ...(keys ? { keys } : {}), ...(caster ? { caster } : {}) });
   return { aiming, log, marks, hints, labels, byId, handlers: () => handlers, remove: (id) => byId.delete(id) };
 }
 
@@ -166,6 +166,23 @@ test('beyond the range everything turns amber, the read-out says by how much, an
   handlers().click(100, 0, false);
   assert.equal(results.length, 1);
   assert.equal(results[0].over, null);
+});
+
+test('an area set over the caster himself says so; around himself, or past him, it does not', () => {
+  const area = { shape: 'circle', radius: 10 };
+  const says = (target, x, caster) => {
+    const { aiming, handlers, labels } = setup({ caster });
+    begin(aiming, card(target));
+    handlers().move(x, 1, false);
+    aiming.tick();
+    const said = /\S+ тоже в области/.exec(labels.textContent)?.[0] ?? null;
+    aiming.dispose();
+    return said;
+  };
+  assert.match(says({ kind: 'point', area }, 2), /вы тоже в области$/);
+  assert.match(says({ kind: 'point', area }, 2, () => 'Гром'), /Гром тоже в области$/, 'the game master reads whose area it is');
+  assert.equal(says({ kind: 'point', area }, 20), null);
+  assert.equal(says({ kind: 'self', area }, 2), null);
 });
 
 test('a relocating cast lands on the floor below the solved spot', () => {

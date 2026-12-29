@@ -11,6 +11,7 @@ import type {
   Records, Section, SectionRow, Vis, Visible,
 } from './model.ts';
 import { deepEqual } from './merge.ts';
+import { knownAbilities, usesAbility } from './item-abilities.ts';
 import { invVis, readsItem, readsVis } from './sheet.ts';
 import { sheetCalc } from './sheet-calc.ts';
 import type { CalcInput, SheetCalc } from './sheet-calc.ts';
@@ -508,7 +509,7 @@ const DIARY_COPY: Copy<DiaryEntry> = {
 };
 const ITEM_COPY: Copy<Item> = {
   id: scalar, name: scalar, qty: scalar, where: scalar, worn: scalar, note: scalar, bonuses: bonusesOf,
-  attack: (a) => (a === null ? null : rebuilt(a, ITEM_ATTACK_COPY)), ability: scalar, counter: scalar, thing: scalar, by: scalar,
+  attack: (a) => (a === null ? null : rebuilt(a, ITEM_ATTACK_COPY)), ability: scalar, counter: scalar, thing: scalar, by: scalar, gmReads: scalar,
 };
 const PAGE_COPY: Copy<Page> = { id: scalar, title: scalar, text: scalar, vis: scalar, by: scalar };
 const map = <V extends number>(m: Record<string, V>): Record<string, V> => ({ ...m });
@@ -528,6 +529,8 @@ export function recordsFor(r: Records, level: CharLevel, owner: string | null): 
   const authors = new Set(items.map((i) => i.by));
   if (level === 'gm') authors.add('');
   else if (level === 'sheet' && owner !== null) authors.add(owner);
+  // an inventory open to the party says so while it is empty too: what is given there will be read by all («Передать»)
+  for (const a of ['', owner]) if (a !== null && invVis(r.inventory, a) === 'party') authors.add(a);
   const vis: Record<string, Vis> = {};
   for (const a of authors) vis[a] = invVis(r.inventory, a);
   const inventory = { vis, items: items.map((x) => rebuilt(x, ITEM_COPY)) };
@@ -572,7 +575,7 @@ const LEAVE_COPY: Copy<ZoneLeave> = {
   after: scalar, note: scalar, hp: scalar, minutes: scalar,
 };
 const ROLL_COPY: Copy<AbilityRoll> = {
-  attack: (list) => list?.slice(), hit: scalar, damage: scalar, doubles: scalar, near: scalar,
+  attack: (list) => list?.slice(), hit: scalar, damage: scalar, heals: scalar, doubles: scalar, near: scalar,
   save: (s) => (s === undefined ? s : rebuilt(s, SAVE_COPY)),
 };
 const ABILITY_COPY: Copy<Ability> = {
@@ -693,9 +696,8 @@ export function toldHp(w: Pick<WorldRead, 'campaign' | 'char' | 'tokensOf'>, t: 
 }
 
 /** Whether a sheet names the ability anywhere `viewChar` leaves one of the GM's out. */
-export const namesAbility = (c: Character, id: Id): boolean => c.abilities.includes(id)
-  || c.bar?.cells.some((x) => x?.kind === 'technique' && x.id === id) === true
-  || c.records?.inventory.items.some((x) => x.ability === id) === true;
+export const namesAbility = (c: Character, id: Id): boolean => usesAbility(c, id)
+  || c.bar?.cells.some((x) => x?.kind === 'technique' && x.id === id) === true;
 
 /** `gmOnly`: the ids a level below the GM's leaves out of `abilities`, `bar` and the items (`gmOnlyIn`); without it they go whole. */
 export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (id: Id) => boolean): CharView {
@@ -811,7 +813,7 @@ export function knowsAbility(w: Pick<WorldRead, 'chars'> & Partial<Pick<WorldRea
   if (a.role === 'gm') return () => true;
   if (a.role !== 'player') return () => false;
   const own = new Set<Id>();
-  for (const c of w.chars()) if (owns(a, c)) for (const id of c.abilities) own.add(id);
+  for (const c of w.chars()) if (owns(a, c)) for (const id of knownAbilities(c)) own.add(id);
   const gmOnly = w.ability === undefined ? () => false : gmOnlyIn(w as Pick<WorldRead, 'ability'>);
   return (id) => own.has(id) && !gmOnly(id);
 }
@@ -1327,7 +1329,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
     const level = charLevel(a, c, a.role === 'gm' || charSeen(w, a, c.id));
     if (level === null) continue;
     chars.push(viewChar(c, w.rev('char', c.id, level), level, gmOnlyIn(w)));
-    if (owns(a, c)) for (const id of c.abilities) assigned.add(id);
+    if (owns(a, c)) for (const id of knownAbilities(c)) assigned.add(id);
   }
   const abilities: AbilityView[] = [];
   for (const ab of w.abilities()) {

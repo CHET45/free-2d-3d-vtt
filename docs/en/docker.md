@@ -67,10 +67,10 @@ starts after the one before.
 Everything of yours (characters, pictures, scenes made in the browser, the key) lies in the volume `table`, which the
 container sees as `/data`. A rebuild or a restart leaves it alone. Only `docker compose down -v` deletes it.
 
-- A copy on the disk: `docker compose cp table:/data ./table-backup`. Or «Настройки» → «Скачать кампанию» (download the
-  campaign) in the game master's console.
+- A copy on the disk: `docker compose cp table:/data ./table-backup`. Or **Settings** → **Download the campaign**
+  in the console.
 - A check of the files: `docker compose exec table node tools/campaign.mjs check`.
-- Back from an archive of «Скачать кампанию»: put it beside `compose.yaml` as `campaign.zip`, then
+- Back from an archive of **Download the campaign**: put it beside `compose.yaml` as `campaign.zip`, then
 
 ```sh
 docker compose stop
@@ -125,5 +125,5 @@ docker compose up -d --build
 
 ## 3D scenes of your own
 
-Scenes made in the browser are flat and lie in the volume. A 3D scene is code and goes into the image: put its folder into
-`scenes/` and build again. The first switch to a 3D scene takes up to a minute, because it is built at that moment.
+Scenes made in the browser, flat ones and levels from GLB files, lie in the volume. A scene of code goes into the image: put its
+folder into `scenes/` and build again. The first switch to such a scene takes up to a minute, because it is built at that moment.

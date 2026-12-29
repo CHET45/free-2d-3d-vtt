@@ -532,7 +532,7 @@ describe('one order of steps', () => {
   test('the memory is bounded: the oldest steps are forgotten', async () => {
     const w = memoryWorld({ chars: [makeChar('guard', { unique: false })], tokens: [makeToken('t-a', 'guard', { vitals: vit(100, 100) })] });
     const opEnv = { now: () => 0, newId: () => 'x', random: () => 0, hooks: testHooks() };
-    const undo = createUndo({ world: w, opEnv, drawn: () => false, door: () => null, tell() {}, dealt() {} });
+    const undo = createUndo({ world: w, opEnv, drawn: () => false, door: () => null, tell() {}, dealt() {}, gift() {} });
     const s = { data: { actor: { role: 'gm' } } } as unknown as TableSocket;
     for (let i = 1; i <= STEPS_KEPT + 5; i++) {
       const req = { id: 't-a', vitals: { hp: 100 - i } };

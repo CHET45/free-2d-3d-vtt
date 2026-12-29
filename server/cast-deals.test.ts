@@ -9,6 +9,7 @@ test('the dice of a card speak first, then its words; both or neither is no answ
   assert.equal(ab('Огненный шар', '', { damage: '8d6' }), 'dmg');
   assert.equal(ab('Удар', 'Ранит цель и лечит заклинателя.', { damage: '3d6' }), 'dmg', 'its targets are hurt');
   assert.equal(ab('Исцеляющее слово', '', { damage: '1d4+3' }), null, 'dice under a name that heals');
+  assert.equal(ab('Огненный шар', 'Урон 2d8.', { damage: '2d8', heals: true }), 'heal', 'the card itself says so');
   assert.equal(ab('Healing Word'), 'heal');
   assert.equal(ab('Второй шанс', 'The target regains 2d8 hit points.'), 'heal');
   assert.equal(ab('Удар', 'Урон 1d8.'), 'dmg');

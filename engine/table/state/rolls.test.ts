@@ -198,6 +198,10 @@ describe('the dice of a cast', () => {
       ['formula', '1d8+3', 'Выстрел: урон', 'damage', 'shot', 'ilya'],
     ]);
   });
+  test('dice that heal are called healing', () => {
+    const [r] = castRolls(ilya, card({ damage: '2d8+3', heals: true }));
+    assert.deepEqual([r!.label, r!.said], ['Выстрел: лечение', { kind: 'cast', of: 'Выстрел', part: 'heal' }]);
+  });
   test('ce rolls the attack of cursed energy; written formulas roll without a sheet too', () => {
     const ce = castRolls(ilya, card({ hit: 'ce', damage: '1d12' }));
     assert.deepEqual(ce.map((x) => (x.kind === 'd20' ? x.mod : x.formula)), [5, '1d12']);

@@ -119,6 +119,7 @@ const ABILITY_ROLL: Shape<AbilityRoll> = {
   attack: { read: listOf(entityId, { min: 1, max: 8, unique: true }), optional: true },
   hit: { read: (v, path, out, got) => (v === 'ce' ? 'ce' : rollFormula(v, path, out, got)), optional: true },
   damage: { read: (v, path, out, got) => rollFormula(v, path, out, got), optional: true },
+  heals: { read: exactly(true), optional: true },
   doubles: { read: (v, path, out, got) => rigId(v, path, out, got), optional: true },
   near: { read: decimal(LIMITS.range, 2), optional: true },
   save: { read: (v, path, out) => readObject(v, path, out, ABILITY_SAVE, 'file'), optional: true },
@@ -128,6 +129,7 @@ export const CHOICE_POINTS = [0, 20] as const;
 const ABILITY_CHOICE: Shape<AbilityChoice> = {
   kind: { read: exactly('energy') },
   counter: { read: entityId },
+  name: { read: text(LIMITS.counterName, { min: 1 }), optional: true },
   min: { read: int(CHOICE_POINTS) },
   max: {
     read: (v, path, out, got) => {
@@ -196,11 +198,11 @@ export const abilityRoll: Read<AbilityRoll> = (v, path, out) => readObject(v, pa
 /** The rule `leaves` of an ability file; a file keeps a key it does not know, with a warning. */
 export const zoneLeave: Read<ZoneLeave> = (v, path, out) => readObject(v, path, out, ZONE_LEAVE, 'file');
 
-/** The parts of an ability the inspector may edit: a leaf on its own, or something inside the four objects. */
+/** The parts of an ability the inspector may edit: a leaf on its own, or something inside one of its objects. */
 const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
-  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside',
+  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside', choice: 'inside',
 };
-const SAVE_HINT = '/name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /roll/…, /fx/…';
+const SAVE_HINT = '/name, /icon/…, /description, /source, /gmNotes, /cost, /range, /target/…, /roll/…, /choice/…, /fx/…';
 
 const savePath: Read<string> = (v, path, out) => {
   const no = (msg: string) => refuse(out, path, 'format', msg, SAVE_HINT);
@@ -215,6 +217,7 @@ const savePath: Read<string> = (v, path, out) => {
   if (root === 'inside' && segments.length < 2) return no('путь ведёт внутрь объекта, например /fx/blocks/0/dur');
   // a file keeps a key it does not know, the inspector does not bring one in
   const [, part, rule] = segments;
+  if (segments[0] === 'choice' && !(segments.length === 2 && Object.hasOwn(ABILITY_CHOICE, part))) return no(`поле ${JSON.stringify(segments.slice(0, 3).join('/'))} так не меняется`);
   if (segments[0] === 'roll' && !(Object.hasOwn(ABILITY_ROLL, part) && (segments.length === 2 || (segments.length === 3 && part === 'save' && Object.hasOwn(ABILITY_SAVE, rule))))) return no(`поле ${JSON.stringify(segments.slice(0, 3).join('/'))} так не меняется`);
   return v;
 };

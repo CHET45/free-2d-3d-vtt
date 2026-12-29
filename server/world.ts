@@ -281,6 +281,7 @@ export async function openWorld(o: {
     else book.note('ability', id, a, abilityStore.rev(id));
     renoteHolders(book, charStore.ids().flatMap((c) => charStore.get(c) ?? []), id);
     emit(t, notice);
+    if (kind === 'added' && charStore.problems().length > 0) problemsChanged();
     if (a && before && effectiveStatus(before) === 'approved' && effectiveStatus(a) === 'changed') {
       emit(emptyTouched(), {
         level: 'warn', code: 'approval-reset', text: `Способность «${a.name}» изменена после проверки`, file: `abilities/${id}.json`,
@@ -320,8 +321,21 @@ export async function openWorld(o: {
     if (own.length === 0) return orphans ? [orphans] : [];
     return orphans ? [{ ...own[0], issues: [...own[0].issues, ...orphans.issues].slice(0, LIMITS.issuesPerFile) }] : own;
   };
+  /**
+   * The sheets' files. An archive of the workshop brings a sheet and its abilities at once, each folder is read at its own time, so
+   * a sheet may be read first: an ability that has come since is not missing any more.
+   */
+  const charProblems = (): FileProblem[] => charStore.problems().flatMap((p) => {
+    const names = p.entity === null ? undefined : charStore.get(p.entity.id)?.abilities;
+    const issues = p.issues.filter((i) => {
+      const at = i.level === 'warn' && i.code === 'ref' ? /^\/abilities\/(\d+)$/.exec(i.path)?.[1] : undefined;
+      const id = at === undefined ? undefined : names?.[Number(at)];
+      return id === undefined || !abilityStore.has(id);
+    });
+    return issues.length === p.issues.length ? [p] : issues.length > 0 || p.unsaved ? [{ ...p, issues }] : [];
+  });
   const problems = (): FileProblem[] =>
-    [...settingsStore.problems(), ...abilityStore.problems(), ...charStore.problems(), ...tableProblems(), ...objectsFile.problems(), ...maskFile.problems(), ...(maskScene ? [maskScene] : [])]
+    [...settingsStore.problems(), ...abilityStore.problems(), ...charProblems(), ...tableProblems(), ...objectsFile.problems(), ...maskFile.problems(), ...(maskScene ? [maskScene] : [])]
       .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 
   const stores = [settingsStore, abilityStore, charStore];

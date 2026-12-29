@@ -11,6 +11,7 @@ import { parseAbilityFile, parseCharacterFile, parseSettingsFile, parseTableFile
 import {
   ABILITY_FIELDS, CHAR_FIELDS, TOKEN_FIELDS, abilityLevel, charLevel, owns, tokenLevel,
   calcFor, gmOnlyIn, knowsAbility, viewAbility, viewCampaign, viewChar, viewOf, viewToken, withGmOnly,
+  recordsFor,
 } from './view.ts';
 import type {
   AbilityGm, AbilityLevel, AbilityPublic, Actor, CharGm, CharLevel, CharSheet, TokenLevel, WorldRead,
@@ -506,4 +507,11 @@ test('the numbers of one figurine, opened by the GM: whatever the switch, and on
   }
   // a view made without the table, as the fog keeps what was last seen, tells nothing of it
   assert.equal(/wounds|hp/i.test(JSON.stringify(viewToken({ ...open, vitals: null }, 1, 'public'))), false);
+});
+
+test('an inventory open to the party says so to the party while it is empty; what else its owner chose is told to nobody', () => {
+  const c = { ...defaultCharacter('kei', 'pc', 'Рин', 'Катя', normalizeLook({}, '#4aa3ff')) };
+  const vis = (v: Record<string, 'me' | 'gm' | 'party'>, level: 'card' | 'sheet' | 'gm') => recordsFor({ ...c.records, inventory: { vis: v, items: [] } }, level, 'катя').inventory.vis;
+  assert.deepEqual([vis({ катя: 'party' }, 'card'), vis({ катя: 'party' }, 'gm')], [{ катя: 'party' }, { '': 'gm', катя: 'party' }]);
+  assert.deepEqual([vis({ катя: 'gm' }, 'card'), vis({}, 'card'), vis({ катя: 'me' }, 'gm'), vis({ аня: 'party' }, 'card')], [{}, {}, { '': 'gm' }, {}]);
 });

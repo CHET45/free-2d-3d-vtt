@@ -8,21 +8,25 @@
 
 import path from 'node:path';
 import { isPlainObject } from '../shared/checkers.ts';
+import { MAX_CELLS } from '../shared/bar.ts';
 import { nameKey } from '../shared/ids.ts';
 import type { Issue, Result } from '../shared/issue.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { FileProblem, Notice, RollEvent } from '../shared/protocol.ts';
 import { anyRollSaid, askWhat } from '../shared/validate/requests.ts';
 import {
-  at, exactly, FILE_KEYS, finish, int, jsonObject, listOf, mapOf, nullable, oneOf, readObject, refuse, sparedList, tagged, text,
+  at, entityId, exactly, FILE_KEYS, finish, flag, int, jsonObject, listOf, mapOf, nullable, oneOf, readObject, refuse, sparedList, tagged, text,
 } from '../shared/validate/common.ts';
 import type { Read, Shape } from '../shared/validate/common.ts';
+import { SHEET_FILE } from '../shared/validate/character.ts';
+import type { Item } from '../shared/model.ts';
 import type { Actor } from '../shared/view.ts';
 import { privateTo } from './journal.ts';
 import type { JournalKept, JournalRecord } from './journal.ts';
 import { MADE } from './answers.ts';
 import type { Made } from './answers.ts';
 import type { Answer, KeptAsk } from './roll-asks.ts';
+import type { KeptGift, PanelCell } from './gifts.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
@@ -103,14 +107,24 @@ const ROUND: Shape<Extract<JournalRecord, { kind: 'round' }>> = {
   kind: { read: exactly('round') }, n: { read: place },
   entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('round') }, phase: { read: oneOf('start', 'round', 'stop') }, round: { read: int([0, 1e6]) } }, 'file') },
 };
+/** What a player gave. One that does not read costs the line its button, not the line. */
+const GIFT: Shape<KeptGift> = {
+  from: { read: entityId }, to: { read: entityId }, names: { read: payload(1_000, { from: { read: said(400) }, to: { read: said(400) } }) },
+  qty: { read: int([1, LIMITS.qty[1]]) }, item: { read: (v, p, out) => readObject(v, p, out, SHEET_FILE.shapes.items as Shape<Item>, 'file') },
+  at: { read: place }, got: { read: entityId }, gmRead: { read: flag },
+  cells: { read: listOf((v, p, out) => readObject<PanelCell>(v, p, out, { at: { read: int([0, MAX_CELLS]) }, kind: { read: oneOf('item', 'attack') } }, 'file'), { max: MAX_CELLS }), optional: true },
+};
+const gift: Read<KeptGift | null> = (v, p) => readObject(v, p, [], GIFT, 'file') ?? null;
 const SAY: Shape<Extract<JournalRecord, { kind: 'say' }>> = {
   kind: { read: exactly('say') }, n: { read: place }, sender: { read: actor },
+  gift: { read: gift, optional: true }, back: { read: moment, optional: true },
   entry: {
     read: (v, p, out) => readObject(v, p, out, {
       ...head, kind: { read: exactly('say') }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
       to: { read: oneOf('all', 'gm', 'player') }, text: { read: said(LIMITS.sayText * 2) },
       names: { read: listOf(name, { min: 1, max: LIMITS.sockets }), optional: true },
       mark: { read: exactly('session'), optional: true },
+      give: { read: payload(4_000, { what: { read: oneOf('got', 'gone') }, char: { read: said(400) }, item: { read: said(400) }, qty: { read: int([1, LIMITS.qty[1]]) } }), optional: true },
     }, 'file'),
   },
 };
@@ -123,7 +137,12 @@ const SERVICE: Shape<Extract<JournalRecord, { kind: 'service' }>> = {
   },
 };
 // the pictures are lines of the shelf (shown.json), never of this file
-const record = tagged<JournalRecord>('kind', { roll: ROLL, cast: CAST, round: ROUND, say: SAY, service: SERVICE }, 'file');
+const lines = tagged<JournalRecord>('kind', { roll: ROLL, cast: CAST, round: ROUND, say: SAY, service: SERVICE }, 'file');
+const record: Read<JournalRecord> = (v, p, out, got) => {
+  const r = lines(v, p, out, got);
+  if (r?.kind === 'say' && !r.gift) delete r.gift;
+  return r;
+};
 
 const ANSWER: Shape<Answer> = { name: { read: name }, rollId: { read: nullable(lineId) }, shown: { read: nullable(rollEvent) }, token: { read: lineId, optional: true }, char: { read: lineId, optional: true } };
 const ASK: Shape<KeptAsk> = {

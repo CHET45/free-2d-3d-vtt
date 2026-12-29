@@ -14,8 +14,8 @@ const OFF = 0.4871;
 /** Where the ray of a place falls along its side, metres from the corner of the grid. */
 export const rayAt = (i: number, cell: number): number => (i + OFF) * cell;
 
-/** `meet` hears of every surface a ray meets, by the place of the ray; `up`: it faces the sky. False: there was too much. */
-export function* castDown(triangles: Triangles, { x: x0, z: z0, cell, nx, nz }: Grid, meet: (place: number, y: number, up: boolean) => void): Generator<void, boolean, void> {
+/** `meet` hears of every surface a ray meets, by the place of the ray; `up`: it faces the sky, `level`: how level it lies, the cosine of its slant. False: there was too much. */
+export function* castDown(triangles: Triangles, { x: x0, z: z0, cell, nx, nz }: Grid, meet: (place: number, y: number, up: boolean, level: number) => void): Generator<void, boolean, void> {
   let budget = BUDGET;
   const from = (v: number): number => Math.max(0, Math.ceil(v / cell - OFF));
   const to = (v: number, n: number): number => Math.min(n - 1, Math.floor(v / cell - OFF));
@@ -27,12 +27,13 @@ export function* castDown(triangles: Triangles, { x: x0, z: z0, cell, nx, nz }: 
     const [k0, k1] = [from(Math.min(az, bz, cz) - z0), to(Math.max(az, bz, cz) - z0, nz)];
     if (i1 < i0 || k1 < k0) return;
     budget -= (i1 - i0 + 1) * (k1 - k0 + 1);
+    const level = Math.abs(area) / Math.hypot(area, (by - ay) * (cz - az) - (cy - ay) * (bz - az), (bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
     for (let k = k0; k <= k1; k++) {
       for (let i = i0; i <= i1; i++) {
         const [x, z] = [x0 + rayAt(i, cell), z0 + rayAt(k, cell)];
         const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
         const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
-        if (b >= 0 && c >= 0 && b + c <= 1) meet(k * nx + i, ay + b * (by - ay) + c * (cy - ay), area < 0);
+        if (b >= 0 && c >= 0 && b + c <= 1) meet(k * nx + i, ay + b * (by - ay) + c * (cy - ay), area < 0, level);
       }
     }
   });

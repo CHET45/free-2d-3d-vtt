@@ -387,6 +387,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     const name = parseText(input.value, { max: LIMITS.counterName, required: true });
     if (name === undefined) {
       input.setAttribute('aria-invalid', 'true');
+      input.focus();
       return;
     }
     adding = true;

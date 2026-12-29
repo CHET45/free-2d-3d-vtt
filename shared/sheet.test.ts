@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from './limits.ts';
 import { MERGE, merge3 } from './merge.ts';
-import { dropPrivate, fitAuthors, gmVisAllowed, inventoryAuthors, invVis, isOverrideKey, isRollRef, readsItem, readsVis, settleAuthors, SKILLS } from './sheet.ts';
+import { dropPrivate, fitAuthors, gmVisAllowed, inventoryAuthors, invVis, itemVis, isOverrideKey, isRollRef, readsItem, readsVis, settleAuthors, SKILLS } from './sheet.ts';
 import { sheetOpClass, sheetOpsRefusal } from './sheet-ops.ts';
 
 const item = (name: string, by: string) => ({ id: name === 'нож' ? 'knife' : name === 'лук' ? 'bow' : name === 'ключ' ? 'key' : 'map', name, qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by });
@@ -16,6 +16,10 @@ test('who reads an item: its author\'s visibility for the inventory; a player wi
   assert.equal(readsItem(inv, item('нож', 'аня'), 'sheet', 'вика'), false);
   assert.deepEqual((['card', 'sheet', 'gm'] as const).map((r) => readsItem(inv, item('карта', ''), r, 'вика')), [false, true, true]);
   assert.deepEqual((['card', 'sheet', 'gm'] as const).map((r) => readsItem(inv, item('лук', 'боря'), r, null)), [true, true, true]);
+  // one the GM read before it was handed over: never less than to the GM, never narrower than its author's choice
+  const given = { ...item('нож', 'аня'), gmReads: true as const };
+  assert.deepEqual((['card', 'sheet', 'gm'] as const).map((r) => readsItem(inv, given, r, 'аня')), [false, true, true]);
+  assert.equal(itemVis({ ...inv, vis: { аня: 'party' } }, given), 'party');
 });
 
 test('who reads a block or an element: «только мне» its author while they own the sheet, «ведущему» the owner and the GM, «партии» everybody', () => {

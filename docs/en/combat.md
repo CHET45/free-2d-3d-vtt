@@ -2,7 +2,7 @@
 
 The table has one round counter: “Round N” on the round bar at the top left. Players act freely, and who goes when is
 agreed at the table; if you prefer an order by initiative, switch on [the order of turns](#the-order-of-turns). The
-table rolls nothing and counts nothing for people: damage and actions are up to you and the players. Only what lasts is
+table changes no hit points by itself: damage, healing and actions are up to you and the players. Only what lasts is
 counted in rounds: conditions, effects on figures and zones. The round is kept in the file of the table,
 `campaign/tables/<scene>.json`, together with the figures. It outlives a restart of the server, and every scene has its
 own.
@@ -11,10 +11,11 @@ own.
 
 - **Next round.** Your round bar has two buttons, “‹” and **Next round**. **Next round** adds one to the counter, and
   everything that lasts for rounds counts one off: conditions on the sheets and on the figures of templates, effects on
-  figures, zones. What has run out goes by itself. There is no fight to begin, the counter simply goes on.
+  figures, zones. What has run out goes by itself, and the line with the round says what has ended. There is no fight to begin, the counter simply goes on.
 - **End the fight.** The button comes to the round bar from the second round on, or when the order of turns is switched
   on. It asks before it does anything: the counter goes back to the first round, the order of turns is cleared and
-  switched off, and everybody's log says “The fight is over”. The same window names what still lasts with a time limit:
+  switched off, everybody's log says “The fight is over”, and “Round N” leaves the screens until the next round or an
+  order of turns. The same window names what still lasts with a time limit:
   conditions with effects, and zones. Tick what should go; without a tick it stays with the same term. If you forgot to
   tick, the button does not go away while something with a time limit lasts: press it again. “‹” does not bring a finished
   fight back. Ctrl+Z or the button “↶” at the top does, all at once: the round, the order of turns, the conditions and
@@ -46,8 +47,8 @@ own.
   wherever it lies. A drag from there moves the figure whose face it lies on, or else the map; a finger held on it opens the
   menu of that figure. **Remove** is there for you, for the owner of the
   figure (a condition or an effect) and for the owner of whoever used the ability (an effect).
-- **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes, such as a
-  glow that stays round the body; of the abilities that come with the table none does. It holds for as many rounds of the table as the file of the ability says, the round
+- **Effects that stay.** Some abilities leave an effect on a figure longer than their use takes, such as
+  “Rage” and “Shield” of the 5e kit. It holds for as many rounds of the table as the file of the ability says, the round
   of its use included (one by default: the next **Next round** takes it off), or until it is removed. You can take it
   off earlier with the chip or in **Tools** → the block “EFFECTS · name” → **Remove**; the block also tells how long the
   effect still holds and whether it is hidden from the players. The owner of the figure and the owner of whoever used
@@ -117,8 +118,8 @@ possible out of turn as well.
   say where it is. On a flat map without walls and darkness the table remembers no meetings: a figure covered by fog you
   drew goes from the strip too. One whom the player's characters have not seen yet is not on the strip, and while it
   goes the ring is on the one before it. The same is true of a figure you have hidden, even if they have met it. A
-  player sees the numbers of their own figures only. When the turn comes to them, the line “Your turn” appears, in 3D
-  with a sound.
+  player sees the numbers of their own figures only. When the turn comes to them, the line “Your turn” appears, with a
+  sound if “Sound” is on.
 - **The camera.** It moves just far enough for whoever has the turn to be in the picture, and never closer; when the
   figure is seen already, it stays. While you hold a figure or move the map it waits until you let go. The switch is
   **Camera follows the turn** in the menu **⋯**. For players it is on from the start, for you it is not.
@@ -140,8 +141,8 @@ a restart. Switch it off in the same place in **Tools**: the round stays, the li
 
 ## Combat hints
 
-The hints, in the manner of Baldur's Gate 3, only show: they do not keep anybody from moving, aiming or using abilities,
-and the table counts nothing by them. Each can be switched off on your own screen: the menu **⋯** → **Settings** →
+The hints only show: they do not keep anybody from moving, aiming or using abilities,
+and the table counts nothing by them. The speed circle, the numbers and the cover can each be switched off on your own screen: the menu **⋯** → **Settings** →
 **Combat hints**. This browser remembers the choice.
 
 - **Speed circle.** Round the chosen figure, if you may move it (your own; for the game master any), the floor lights up
@@ -151,8 +152,10 @@ and the table counts nothing by them. Each can be switched off on your own scree
   of each move over the floor since the round began. **Next round** starts the count anew, and so does a reload of the
   page. Without an order of turns the table cannot tell the first round of a fight from peace and counts no steps in it: switch
   the order of turns on if you want them counted from the first round. On a flat map with cells diagonals follow the rule “Diagonal over the cells” of the console's **Settings**, and
-  by some rules the circle is not round. In a 3D scene the walls cut the circle in a straight line from the figure (a
-  way round a corner is not looked for), doors and things do not. On a flat map nothing cuts it. Only the game master
+  by some rules the circle is not round. In a 3D scene the circle is cut in a straight line from the figure (a
+  way round a corner is not looked for): by walls, by closed doors and things as high as a wall, by the edge of an upper
+  floor and by places the characters have not been to. In the 3D view of a flat map walls and closed doors, the edge of an
+  upper floor and unexplored places cut it too; on the flat map itself, seen from above, nothing does. Only the game master
   sees the circle of a hidden figure.
 - **Hit point numbers over figures.** When the hit points of a figure change, “−12”, “+5” or “+6 temp” rises over it (a
   blow that took the temporary hit points first is one number). Only those who see the hit points of the figure anyway

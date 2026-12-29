@@ -310,7 +310,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     return t === undefined || tokenHidden(w, a, t) ? null : { char: t.char, name: tokenName(t, (c) => w.char(c)) };
   };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k) },
+    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k), written: () => kept.flush() },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -443,6 +443,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const undo = createUndo({
     world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
     tell: (h) => void io.to('gm').emit('undo', h), dealt: (line, by) => journal.dealt(line, by),
+    gift: (g) => journal.gift({ role: 'gm' }, g),
   });
   let link: PlayersLink = { url: null, reach: 'here' };
   /** The last address of each kind the GM was shown. */
@@ -475,7 +476,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     tunnel: () => link.url,
     openToAll: () => o.publicOrigin !== undefined || wasOpen || link.reach === 'soon',
     letGo(s) {
-      for (const id of [...dragFrom.keys()]) endDrag(id, s);
+      for (const id of dragFrom.ids()) endDrag(id, s);
     },
     begin(s) {
       s.emit('snapshot', snapshotFor(s));
@@ -498,7 +499,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What an operation touched to every socket whose view changed, and what the game master is told to his screens. */
   function deliver(t: Touched): void {
-    for (const id of dragFrom.keys()) if (!w.token(id)) dragFrom.delete(id);
+    for (const id of dragFrom.ids()) if (!w.token(id)) dragFrom.delete(id);
     // a door that closed, a state that hides: the occluders follow every change of the objects, and the fog follows
     // them and the change before anything is sent
     if (t.objects !== undefined || t.env === true) sight.refresh();
@@ -542,7 +543,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
    * on pause; `lost`: only what its player may move no more (the character changed hands, the figurine was hidden).
    */
   const letGo = (lost?: (t: Token, a: Actor) => boolean): void => {
-    for (const [id, drag] of [...dragFrom]) {
+    for (const id of dragFrom.ids()) {
+      const drag = dragFrom.get(id)!;
       const actor = drag.by.data.actor;
       const t = w.token(id);
       if (actor.role !== 'player' || (lost && t && !lost(t, actor))) continue;
@@ -571,8 +573,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const now = journal.onScreens(s.data.actor);
     if (now !== 'as it was') s.emit('picture', now);
   };
-  const resync = () => {
+  /** `back`: the table is as it stood at another time, not only told anew. */
+  const resync = (back: boolean) => {
     sight.refresh();
+    if (back) fog.putBack();
     fog.update({ ...emptyTouched(), chars: new Set([...w.chars()].map(c=>c.id)), tokens: new Set([...w.tokens()].map(t=>t.id)), objects: new Set([...w.objects()].map(x=>x.id)), settings:true,turn:true,env:true }, clock());
     walls.follow(new Set());
     walls.meet();
@@ -596,7 +600,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     walls: () => (walls.keeps() ? walls : null), resync,
   });
   const layouts = openLayouts({
-    scene: o.scene, world: w, hooks: o.hooks, backups: env.backups, clock, frames, relay: relay.checkpoint, clearRuntime, resync,
+    scene: o.scene, world: w, hooks: o.hooks, backups: env.backups, clock, frames, relay: relay.checkpoint, clearRuntime, resync: () => resync(true),
     restored(now, was) {
       play?.append(snapshotLine(now, w), null);
       for (const line of thingsLines(was, w)) play?.append(line, null);
@@ -611,7 +615,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     return disk ? disk().then(() => files) : files;
   };
 
-  const party = openParty({ came: readParty(o.party), world: w, walls, opEnv });
+  const party = openParty({ came: readParty(o.party), world: w, walls, opEnv, stands: (char) => play?.joined(char) });
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
@@ -670,7 +674,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
         fog.watch(watching.char, false);
       }
       wallsAs.delete(socket);
-      for (const id of [...dragFrom.keys()]) endDrag(id, socket);
+      for (const id of dragFrom.ids()) endDrag(id, socket);
       followWalls();
       fogTell.forget(socket);
       fan.detach(socket);

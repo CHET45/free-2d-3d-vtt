@@ -147,7 +147,7 @@ test('names are few in a line, and every reason has its sentence', () => {
   assert.equal(stepName('урон 5\nСтраж'), 'урон 5, Страж');
   const many = ['а', 'б', 'в', 'г', 'д', 'е'].map((who) => ({ why: 'gone', who }));
   assert.deepEqual(leftText(many), ['Больше нет: а, б, в, г и ещё 2']);
-  for (const why of ['changed', 'part', 'there', 'gone', 'over', 'full', 'turns', 'door']) assert.equal(leftText([{ why, who: '' }]).length, 1, why);
+  for (const why of ['changed', 'part', 'there', 'gone', 'over', 'full', 'turns', 'door', 'spent', 'less', 'edited', 'bag', 'other']) assert.equal(leftText([{ why, who: '' }]).length, 1, why);
 });
 
 test('on a phone the marks stand beside the button of the scene, not over it: its long name is cut', () => {

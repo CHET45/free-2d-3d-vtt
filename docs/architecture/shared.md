@@ -86,7 +86,8 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
   known by `STARTER_IDS`, a thing, an ability and a copied character by a long text of theirs (the note, the source), a scene
   by its title (`STARTER_TITLES`). The GM's own «Кладовая» stays as he wrote it. What an English page saves goes back in the
   words of the file (`starter.original`, `originalOf`, `originalTitle`): the map editor, the copy of a thing, the check of a
-  note the GM edits. Only where nothing tells whose a name is (a line of the journal, a cast) a word of the GM's own that is
+  note the GM edits. A name the program itself gave an entity (the door of a level: «Дверь 2») is told to `starter.called` with both
+  its words, and goes the same way. Only where nothing tells whose a name is (a line of the journal, a cast) a word of the GM's own that is
   also a starter name is still shown in English; nothing of it is saved. A 3D scene
   is code: `scenes/example` writes its texts through `t()` and brings `words-en.ts` with it. `tools/starter.test.mjs` holds
   both whole.

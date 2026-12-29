@@ -13,7 +13,10 @@ import type { SketchPoint } from '../shared/sketch.ts';
 import { castOfStep } from '../shared/step.ts';
 import { roundOf } from '../shared/turn.ts';
 import { captureWorld } from './chronicle-diff.ts';
+import { turnGift } from './gifts.ts';
+import type { Gift } from './gifts.ts';
 import type { After, Handlers } from './handlers/context.ts';
+import type { GiftSide } from './journal.ts';
 import { objectSet } from './object-ops.ts';
 import { emptyTouched, isTurnStep, mergeTouched, turnTo } from './ops.ts';
 import type { OpEnv, OpResult, Touched } from './ops.ts';
@@ -42,7 +45,9 @@ type Other =
   /** `now`: the order of turns as the step left it; `go`: what takes it back. */
   | { kind: 'round'; go: 'back' | 'next'; now: TurnState | null }
   /** A round of the GM's helper: he passes over figurines, so only the state itself leads back to where the turn stood. */
-  | { kind: 'turn'; was: TurnState | null; now: TurnState | null };
+  | { kind: 'turn'; was: TurnState | null; now: TurnState | null }
+  /** A thing the GM handed over (a player's goes back by its line of the journal). `on`: the receiver has it. */
+  | { kind: 'gift'; on: boolean; gift: Gift };
 
 interface Step {
   id: number;
@@ -60,6 +65,8 @@ interface Step {
 export interface Undo {
   /** Before a request of a GM's page, or of his helper's, runs; gives back what to call when it is over, null when it is no step's. */
   watch(s: TableSocket, event: keyof Requests, req: unknown, mark: string | null): ((answer: unknown) => void) | null;
+  /** The GM handed a thing over. */
+  gave(g: Gift): void;
   /** Takes the newest step back, or with `again` does the last one again. */
   run(s: TableSocket, req: Requests['undo:step']['req'], handlers: Pick<Handlers, 'mask:set' | 'sketch:draw' | 'sketch:erase' | 'door:set' | 'turn:set'>, after: After):
   Promise<OpResult<Requests['undo:step']['res']>>;
@@ -82,6 +89,8 @@ export function createUndo(o: {
   tell(h: UndoHead): void;
   /** A press that dealt the damage of a cast's line stands now (1), or stands no more (-1). */
   dealt(line: string, by: 1 | -1): void;
+  /** A thing went back to the one who gave it, or over again. */
+  gift(g: { item: string; qty: number; from: GiftSide; to: GiftSide }): void;
 }): Undo {
   const { world: w } = o;
   let done: Step[] = [];
@@ -101,6 +110,8 @@ export function createUndo(o: {
       case 'line': return !x.on || o.drawn(x.id);
       case 'door': return o.door(x.id) !== null;
       case 'round': case 'turn': return sameTurn(w.turn, x.now);
+      // what became of it since is said, not passed over
+      case 'gift': return true;
     }
   }
 
@@ -136,6 +147,7 @@ export function createUndo(o: {
       case 'line': return 'линия карандаша';
       case 'door': return x.open ? 'дверь открыта' : 'дверь закрыта';
       case 'round': case 'turn': return `раунд ${roundOf(x.now)}`;
+      case 'gift': return `передача вещи\n${x.gift.names.from} → ${x.gift.names.to}`;
     }
   }
   function labelOf(s: Step): string {
@@ -227,7 +239,7 @@ export function createUndo(o: {
    * Turns one change the other way; gives back the same turned, or why it could not be. The change itself is made before
    * the first await, as every handler makes it: the whole step is one change of the table, and the chronicle reads it so.
    */
-  async function turnOther(s: TableSocket, x: Other, handlers: Parameters<Undo['run']>[2], after: After, touched: Touched): Promise<Other | UndoLeft> {
+  async function turnOther(s: TableSocket, x: Other, handlers: Parameters<Undo['run']>[2], after: After, touched: Touched, left: UndoLeft[]): Promise<Other | UndoLeft> {
     switch (x.kind) {
       case 'mask': {
         if (x.on && w.mask().actions.length !== x.at) return { why: 'changed', who: '' };
@@ -257,6 +269,15 @@ export function createUndo(o: {
         mergeTouched(touched, turnTo(w, x.was, o.opEnv));
         return { kind: 'turn', was: x.now, now: w.turn };
       }
+      case 'gift': {
+        const r = turnGift(w, x.gift, !x.on, o.opEnv);
+        if (r.gift === null) return r.left!;
+        mergeTouched(touched, r.touched);
+        if (r.left !== null) left.push(r.left);
+        const [from, to] = [w.char(x.gift.from)!, w.char(x.gift.to)!];
+        o.gift({ item: r.gift.item.name, qty: r.gift.qty, ...(x.on ? { from: to, to: from } : { from, to }) });
+        return { kind: 'gift', on: !x.on, gift: r.gift };
+      }
     }
   }
 
@@ -273,7 +294,7 @@ export function createUndo(o: {
     // a round done again ends its zones anew, in a new step of the journal; the one taken back is not put over it
     const round = step.others.some((x) => x.kind === 'round' || x.kind === 'turn');
     const seq = w.env.seq;
-    const turning = [...step.others].reverse().map((x) => turnOther(s, x, handlers, after, touched));
+    const turning = [...step.others].reverse().map((x) => turnOther(s, x, handlers, after, touched, left));
     let refused: Extract<OpResult<never>, { ok: false }> | null = null;
     if (again && round) {
       const zones = topOf(w.env.undo);
@@ -303,14 +324,16 @@ export function createUndo(o: {
       else turned.others.push(x);
     }
     if (refused !== null) return refused;
-    if (at.step !== null) from.splice(from.indexOf(at.step), 1);
     const did = turned.others.length + turned.diffs.length > 0 || turned.journal !== null;
+    // a thing that found no place waits for one: the press after it is tried again
+    if (at.step !== null && (did || !left.some((x) => x.why === 'bag'))) from.splice(from.indexOf(at.step), 1);
     if (did) (again ? done : undone).push(turned);
     return { ok: true, data: { label: step.label, done: did, left }, touched };
   }
 
   return {
     watch, run, head,
+    gave: (gift) => add(null, { other: { kind: 'gift', on: true, gift } }),
     greet() {
       const h = head();
       // the first screen knows them: they are told again only when they change

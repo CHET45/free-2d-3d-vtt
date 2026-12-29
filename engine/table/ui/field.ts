@@ -14,6 +14,8 @@ export interface FieldOptions<T> {
   parse?(text: string, current: T): T | undefined;
   /** `shown`: the model value this input last showed, the one the user's edit started from. `text`: as typed. */
   commit(v: T, shown: T, text: string): void;
+  /** The user left a text `parse` does not take: the field goes back to the model value, and he has to hear why. */
+  refused?(text: string): void;
   /** Whether this text says something also when the value stays as shown: «+5» at the maximum may heal by the server's number. */
   anyway?(text: string): boolean;
   /** Also commit while typing, after this many ms of silence (notes only). Such a field is never rewritten while it has focus. */
@@ -103,7 +105,7 @@ class Field extends AsyncDirective {
       this.timer = window.setTimeout(() => this.commit(), this.o.debounce);
     });
     el.addEventListener('blur', () => {
-      this.commit();
+      if (!this.commit()) this.o.refused?.(el.value);
       // unacceptable text falls back to the model value
       this.show();
     });

@@ -27,9 +27,26 @@ export function goOn(trail: Vec3[], p: Vec3, max = TRAIL): void {
   if (trail.length > max) trail.splice(0, trail.length, ...trail.filter((_, i) => i % 2 === 1));
 }
 
+/**
+ * A figurine in a hand: where it was taken, the screen that drags it, the spots it has been at on the way round the walls
+ * or under the fog of war (one each metre or more), and where the last frame of the hand left it.
+ */
+export interface Drag { from: Vec3; by: TableSocket; trail: Vec3[]; at: Vec3 }
+
+/**
+ * The figurines in hands. A drag sends many moves and only the final one is written. One that stands elsewhere than its
+ * hand left it was moved by something else (a cast, a landing, an undo): that ended the drag, and it is none here.
+ */
+export interface InHand {
+  get(id: Id): Drag | undefined;
+  set(id: Id, drag: Drag): void;
+  delete(id: Id): void;
+  clear(): void;
+  ids(): Id[];
+}
+
 export interface Drags {
-  /** By the figurine. */
-  readonly dragFrom: Map<Id, { from: Vec3; by: TableSocket; trail: Vec3[] }>;
+  readonly dragFrom: InHand;
   readonly went: Map<Id, Vec3[]>;
   endDrag(id: Id, by: TableSocket): void;
   moveLine(t: Token, from: Vec3, to: Vec3, cause?: 'cast'): ChronicleBody;
@@ -42,12 +59,21 @@ export function createDrags(o: {
   fogHides(): boolean;
 } & Pick<Recorder, 'record' | 'safely' | 'placeOf'>): Drags {
   const { world: w, crossings, fogHides, record, safely, placeOf } = o;
-  /**
-   * Where a figurine stood when its drag began, and the screen that drags it: a drag sends many moves and only the final
-   * one is written. `trail`: where the figurine has been on the way round the walls or under the fog of war, a spot each
-   * metre or more.
-   */
-  const dragFrom = new Map<Id, { from: Vec3; by: TableSocket; trail: Vec3[] }>();
+  const held = new Map<Id, Drag>();
+  const live = (id: Id): Drag | undefined => {
+    const drag = held.get(id);
+    const p = w.token(id)?.p;
+    if (drag === undefined || p === undefined || drag.at.every((v, i) => v === p[i])) return drag;
+    held.delete(id);
+    return undefined;
+  };
+  const dragFrom: InHand = {
+    get: live,
+    set: (id, drag) => void held.set(id, drag),
+    delete: (id) => void held.delete(id),
+    clear: () => held.clear(),
+    ids: () => [...held.keys()].filter((id) => live(id) !== undefined),
+  };
   /** The ways of the drags that have ended, till the eyes have followed them. */
   const went = new Map<Id, Vec3[]>();
   /** A move line, with the place where the figurine went when the places are known. */

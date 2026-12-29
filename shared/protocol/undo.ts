@@ -11,9 +11,12 @@ export interface UndoHead { back: UndoTop | null; again: UndoTop | null }
  * 'changed': somebody changed it since, and it stays as it is now; 'part': the hit points or a counter changed since,
  * so only the difference the step made was returned; 'there': the figurine's character stands on the scene already; 'gone': the
  * character or the figurine is no more; 'over': the condition's rounds ran out meanwhile; 'full': no room on the scene;
- * 'turns': the order of turns went on; 'door': the door was moved since.
+ * 'turns': the order of turns went on; 'door': the door was moved since. Of a thing handed over: 'spent': the one who had it
+ * has it no more, and nothing came back; 'less': he had only a part of it left, and that part came back; 'edited': it came back as it
+ * was given, without what was written on it since; 'bag': no room on the sheet it goes to, and it stays where it is;
+ * 'other': under its id stands a thing of another name or with other gifts, which stays.
  */
-export interface UndoLeft { why: 'changed' | 'part' | 'there' | 'gone' | 'over' | 'full' | 'turns' | 'door'; who: string }
+export interface UndoLeft { why: 'changed' | 'part' | 'there' | 'gone' | 'over' | 'full' | 'turns' | 'door' | 'spent' | 'less' | 'edited' | 'bag' | 'other'; who: string }
 
 export interface UndoRequests {
   /**

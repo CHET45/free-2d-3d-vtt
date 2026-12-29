@@ -143,6 +143,11 @@ export interface Walls {
   keeps(): boolean;
   /** Whether a player's figurine is stopped on its way through these points; it goes to no other floor by itself. */
   stops(way: readonly Vec3[]): boolean;
+  /**
+   * Whether a hand gets from one spot to who or what (`t:<id>`, `o:<id>`) stands at another: on the same floor, no wall
+   * that stops the sight between; over a low one it gets.
+   */
+  arm(from: Vec3, to: Vec3, key: string): boolean;
   /** Whether a spot is on the map; everywhere without one. */
   within(p: Vec3): boolean;
   /** Whether there is anything that holds the actor's figurines. */
@@ -718,6 +723,11 @@ export async function openWalls(o: {
       const on = at(way[i - 1][1]);
       return at(p[1]) !== on || !freeStep(on.bars, [way[i - 1][0], way[i - 1][2]], [p[0], p[2]]);
     }),
+    arm(from, to, key) {
+      const on = at(from[1]);
+      const body = bodyAt(key);
+      return at(to[1]) === on && seesPast(facing(on.segs, from[0], from[2]), beside([...on.segs, ...mapEdge(size.w, size.h)], to[0], to[2], body.r), [from[0], from[2]], to[0], to[2], Infinity, undefined, body);
+    },
     entrance(a, figures) {
       const free = storeys.every((s) => s.bars.length === 0) && dark === null;
       const eye = viewerOf(a).eyes[0];

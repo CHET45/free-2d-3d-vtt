@@ -461,6 +461,26 @@ test('a file in use is tried again by itself after the retry pause', async () =>
   assert.equal(r.text(), printTable(table(2)));
 });
 
+test('a value set while the try that gets through is on its way is written after it', async () => {
+  const r = room({ text: printTable(table(1)), minGapMs: 20 });
+  let guards = 0;
+  const { file } = await r.open({
+    delaysMs: [],
+    retryMs: 30,
+    fault: (step) => {
+      if (step !== 'guard') return;
+      // the first write finds the file in use; the figure moves on in the middle of the second one
+      if (++guards === 1) throw fsError('EBUSY');
+      if (guards === 2) void file.set(table(3));
+    },
+  });
+  await file.set(table(2));
+  assert.equal(file.stuck(), 'tables/example.json');
+  for (let i = 0; i < 100 && r.text() !== printTable(table(3)); i++) await sleep(20);
+  assert.equal(r.text(), printTable(table(3)));
+  assert.equal(file.unsaved(), false);
+});
+
 test('an older version is read through the migration, and its bytes get a .v1 copy before the first rewrite', async () => {
   interface State { reveals: unknown[]; settings: Record<string, unknown> }
   const parseState = (raw: Record<string, unknown>): Result<State> =>

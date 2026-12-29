@@ -59,6 +59,19 @@ test('a page hidden or gone sends first what the fields hold, then what the stor
   assert.equal(location.reloads, was + 1, 'what left out of turn may not go again');
 });
 
+test('a text the field does not take is said, with what was typed, before the old value comes back', () => {
+  dom.reset();
+  const lost = [];
+  const f = mounted({ value: 30, parse: (raw) => (/^\d+$/.test(raw) ? Number(raw) : undefined), refused: (raw) => lost.push(raw) }, 'input');
+  f.el.dispatchEvent(new FakeEvent('blur'));
+  f.type('40');
+  f.el.dispatchEvent(new FakeEvent('blur'));
+  assert.deepEqual([f.said, lost], [[40], []]);
+  f.type('далеко');
+  f.el.dispatchEvent(new FakeEvent('blur'));
+  assert.deepEqual([f.said, lost, f.el.value], [[40], ['далеко'], '30']);
+});
+
 test('a text whose panel is taken away while it is typed is saved then, and never again when the page goes', () => {
   dom.reset();
   const area = mounted({});

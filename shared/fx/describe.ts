@@ -46,7 +46,7 @@ export function describeRoll(roll: AbilityRoll | null | undefined, stats: readon
   if (!roll) return '';
   const hit = roll.hit === undefined ? '' : roll.hit === 'ce' ? attack : t`попадание ${roll.hit}`;
   // damage that grows with a state of the caster is no one formula
-  const damage = roll.doubles === undefined ? roll.damage ?? '' : '';
+  const damage = roll.doubles !== undefined || roll.damage === undefined ? '' : roll.heals ? t`лечение ${roll.damage}` : roll.damage;
   // half of what the line does not name says nothing
   const save = roll.save && damage === '' ? { stat: roll.save.stat } : roll.save;
   return [hit, damage, describeSave(save, stats, dc, t)].filter((s) => s !== '').join(' · ');

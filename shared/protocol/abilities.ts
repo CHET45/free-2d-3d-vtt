@@ -29,8 +29,8 @@ export type RemarkOp =
   | { kind: 'remove'; at: number };
 
 export interface AbilityRequests {
-  /** A new draft: a copy of `from` without its remarks and approval, or a blank one. */
-  'ability:new':    { req: { name: string; from: Id | null };                          res: { id: Id } };
+  /** A new draft: a copy of `from` without its remarks and approval, what `file` holds (the JSON of an ability file), or a blank one. */
+  'ability:new':    { req: { name: string; from: Id | null; file?: Record<string, unknown> }; res: { id: Id } };
   'ability:save':   { req: AbilitySaveReq;                                           res: { rev: number } };
   'ability:block':  { req: { id: Id; base: number; op: BlockOp };                       res: { rev: number } };
   /** Refused as `conflict` while a character has it. */

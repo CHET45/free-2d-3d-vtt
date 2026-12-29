@@ -108,6 +108,9 @@ test('the GM: his own lines are on the right, the players\' lines carry their na
   assert.ok(sent.kind === 'msg' && sent.mine && sent.reply === undefined && sent.body.type === 'text' && sent.body.note === 'лично: Аня, Боря');
   const got = lineView({ ...secret, names: ['Аня'] }, player());
   assert.ok(got.kind === 'msg' && !got.mine && got.reply === '' && got.body.type === 'text' && got.body.note === 'лично вам');
+  const gift = lineView({ id: 'j-8', at: 8, kind: 'say', by: 'Боря', role: 'player', to: 'player', names: ['Аня'], text: 'по-старому', give: { what: 'got', char: 'Рин', item: 'Верёвка', qty: 2 } }, player());
+  assert.ok(gift.kind === 'msg' && gift.reply === undefined && gift.body.type === 'text');
+  assert.deepEqual([gift.body.text, gift.body.note], ['Рин получает: Верёвка × 2', 'лично вам']);
   const gmToPlayer = lineView({ id: 'j-1', at: 1, kind: 'say', by: '', role: 'gm', to: 'all', text: 'x' }, player());
   assert.equal(gmToPlayer.kind === 'msg' && gmToPlayer.mine, false);
   assert.equal(gmToPlayer.kind === 'msg' && gmToPlayer.who, 'Ведущий');

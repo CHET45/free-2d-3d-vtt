@@ -28,6 +28,8 @@ import { createZoneLayer } from './zones.ts';
 const INPUT_ORDER = 90;
 /** After closing the sheet (20), before dropping the figurine selection (10). */
 const ESCAPE_ORDER = 15;
+/** The card of a door closes once the player's figurines are farther from it than this, metres: as far as a door of a flat map opens from. */
+const BY_DOOR = 3;
 /** Spacing of the boxes `stress` places, metres. */
 const STRESS_STEP = 0.8;
 
@@ -108,6 +110,17 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     },
   });
   core.parts.card = card;
+  /** The door whose card is open while a figurine of the player stands by it. */
+  let byDoor: Id | null = null;
+  const leaveDoor = (): void => {
+    if (table.role !== 'player') return;
+    const id = doorOf(table, core.selected());
+    const box = id === null ? null : core.boxOf(id);
+    const near = box !== null && store.myChars().some((c) => store.tokensOf(c.id).some((t) => box.distanceToPoint(new THREE.Vector3(...t.p)) <= BY_DOOR));
+    // one opened from afar stays: nobody has walked away from it
+    if (!near && id !== null && byDoor === id) core.select(null);
+    byDoor = near ? id : null;
+  };
   const lamps = attachLamps(table, core);
   const blocking = createBlocking(table, core);
   let live = true;
@@ -155,6 +168,8 @@ export function attachObjects(table: Table, o: ObjectsOptions = {}): ObjectsLaye
     // none of the three reads the head of the scene (`env`), which comes along with most changes of a thing
     store.on('objects', (c) => sync(c.ids)),
     store.on('selection', () => core.tokenSelected()),
+    core.onSelect(leaveDoor),
+    store.on(['moves', 'tokens'], leaveDoor),
     // what a figurine carries follows it as it is drawn: a drag, a glide, a move from elsewhere
     store.on(['moves', 'tokens'], (c) => core.tokensMoved(c.ids)),
   ];

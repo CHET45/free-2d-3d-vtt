@@ -53,7 +53,7 @@ export function* shapeOf({ mesh, matrix }: Part): Steps<Shape> {
   return { points, corners: mirrored ? turned(own) : own, mirrored };
 }
 /** The triangles the other way round. */
-function turned(corners: ArrayLike<number>): Uint32Array {
+export function turned(corners: ArrayLike<number>): Uint32Array {
   const out = Uint32Array.from(corners);
   for (let i = 0; i + 2 < out.length; i += 3) [out[i + 1], out[i + 2]] = [corners[i + 2], corners[i + 1]];
   return out;
@@ -307,7 +307,7 @@ function inside(p: THREE.Vector2, line: readonly THREE.Vector2[]): boolean {
 }
 
 /** The triangles of a mesh whose corners are `corners` as a mesh of their own, in the same place. */
-function* pieceOf({ mesh, matrix }: Part, made: readonly Made[], corners: Uint32Array): Steps<THREE.Mesh> {
+export function* pieceOf({ mesh, matrix }: Part, made: readonly Made[], corners: Uint32Array): Steps<THREE.Mesh> {
   const own = mesh.geometry.attributes.position.count;
   // the points that stay, in the order they are met: one more than the new place of each, 0 for the rest
   const place = new Uint32Array(own + made.length);

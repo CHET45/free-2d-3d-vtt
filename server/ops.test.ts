@@ -9,6 +9,7 @@ import { nameKey, textTag } from '../shared/ids.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { DEFAULT_SWITCHES } from '../shared/model.ts';
 import type { Ability, AssetMeta, Character, Token } from '../shared/model.ts';
+import { printAbility } from '../shared/stable-json.ts';
 import { createReaders } from '../shared/validate.ts';
 import type { SaveOp } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
@@ -658,6 +659,21 @@ describe('ability:save', () => {
     assert.equal(code(abilitySave(w, GM, { id: 'strike', base: w.rev('ability', 'strike', 'gm'), ops: [{ path: '/roll/save/stat', value: 9 }] }, opEnv())), 'bad-input');
   });
 
+  test('the counter an ability spends: put on, changed, and gone without a trace', () => {
+    const w = table();
+    const send = (...ops: SaveOp[]) => abilitySave(w, GM, { id: 'strike', base: w.rev('ability', 'strike', 'gm'), ops }, opEnv());
+    ok(send(
+      { path: '/choice/kind', value: 'energy' }, { path: '/choice/counter', value: 'zaryady' }, { path: '/choice/name', value: 'Заряды' },
+      { path: '/choice/min', value: 1 }, { path: '/choice/max', value: 1 },
+    ));
+    assert.deepEqual(w.ability('strike')!.choice, { kind: 'energy', counter: 'zaryady', name: 'Заряды', min: 1, max: 1 });
+    ok(send({ path: '/choice/max', value: 3 }));
+    assert.equal(w.ability('strike')!.choice?.max, 3);
+    assert.equal(code(send({ path: '/choice/kind', remove: true })), 'bad-input', 'half of it is no rule');
+    ok(send(...['kind', 'counter', 'name', 'min', 'max'].map((key) => ({ path: `/choice/${key}`, remove: true as const }))));
+    assert.equal('choice' in w.ability('strike')!, false);
+  });
+
   test('arrays keep their length; remove takes an existing key of an object', () => {
     const w = table();
     const base = w.rev('ability', 'strike', 'gm');
@@ -762,8 +778,28 @@ describe('ability:new and ability:delete', () => {
     const again = ok(abilityNew(w, GM, { name: 'Удар льдом', from: null }, opEnv()));
     assert.equal(again.id, `${id}-2`);
     assert.equal(parseAbilityFile(structuredClone(w.ability(again.id)), again.id, SCHEMA_HOOKS).ok, true);
+    assert.deepEqual([w.ability(again.id)!.icon.glyph, made.icon], ['Уд', from.icon], 'a blank one has the first letters of its name');
+    const bare = ok(abilityNew(w, GM, { name: '«!»', from: null }, opEnv()));
+    assert.equal(w.ability(bare.id)!.icon.glyph, '✦');
     assert.equal(code(abilityNew(w, GM, { name: 'Х', from: 'no-such' }, opEnv())), 'not-found');
     assert.equal(code(abilityNew(w, MIO, { name: 'Х', from: null }, opEnv())), 'forbidden');
+  });
+
+  test('the file of an ability of another campaign makes a draft of its own; one the table cannot read is refused with the reason', () => {
+    const w = table();
+    const from = w.ability('strike')!;
+    const file = { ...JSON.parse(printAbility({ ...from, name: 'Удар', approvedTag: 'x', remarks: [] } as never, SCHEMA_HOOKS)), status: 'approved', remarks: [{ text: 'медленнее', at: 1, by: 'gm', done: false }] };
+    const { id } = ok(abilityNew(w, GM, { name: 'Удар', from: null, file }, opEnv()));
+    const made = w.ability(id)!;
+    assert.deepEqual([made.id === 'strike', made.name, made.status, made.remarks, 'approvedTag' in made], [false, 'Удар', 'draft', [], false]);
+    assert.deepEqual([made.fx, made.target, made.icon], [from.fx, from.target, from.icon]);
+    const count = [...w.abilities()].length;
+    const bad = abilityNew(w, GM, { name: 'Удар', from: null, file: { ...file, fx: { blocks: [{ type: 'no-such' }] } } }, opEnv({ hooks: SCHEMA_HOOKS }));
+    assert.equal(code(bad), 'bad-input');
+    const later = abilityNew(w, GM, { name: 'Удар', from: null, file: { ...file, v: 99 } }, opEnv());
+    assert.match(JSON.stringify(later), /более новой версией/);
+    assert.equal(code(abilityNew(w, GM, { name: 'Удар', from: 'strike', file }, opEnv())), 'bad-input', 'one source, never the first of two in silence');
+    assert.equal([...w.abilities()].length, count);
   });
 
   test('an ability somebody has is not deleted', () => {
@@ -772,6 +808,10 @@ describe('ability:new and ability:delete', () => {
     assert.equal(code(abilityDelete(w, MIO, id)), 'forbidden');
     const c = [...w.chars()][0];
     w.putChar({ ...c, abilities: [...c.abilities, id] });
+    assert.equal(code(abilityDelete(w, GM, id)), 'conflict');
+    // an item that gives it keeps it too: the player would lose what he holds without a word
+    const item = { id: 'wand', name: 'Жезл', qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: id, counter: null, by: '' };
+    w.putChar({ ...c, records: { ...c.records, inventory: { ...c.records.inventory, items: [item] } } });
     assert.equal(code(abilityDelete(w, GM, id)), 'conflict');
     w.putChar(c);
     ok(abilityDelete(w, GM, id));

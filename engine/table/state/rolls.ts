@@ -106,7 +106,7 @@ export function sheetRoll(c: RollChar, ref: string, magic: MagicWords): RollSpec
 export const DEATH_REF = 'death';
 export const deathSaveRoll = (char: Id, token?: Id): RollSpec => ({ kind: 'd20', mod: 0, label: t('Спасбросок от смерти'), from: { kind: 'free', ref: DEATH_REF }, char, ...(token === undefined ? {} : { token }) });
 
-const PARTS = { hit: t('попадание'), far: t('попадание, дальняя дистанция'), damage: t('урон') } as const;
+const PARTS = { hit: t('попадание'), far: t('попадание, дальняя дистанция'), damage: t('урон'), heal: t('лечение') } as const;
 /** An ability and a thing that came with the table have their names in the reader's language too. */
 const content = (name: string): string => starter.word(name) ?? name;
 
@@ -221,7 +221,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   const char = c?.id ?? null;
   const attack = c && roll.attack ? roll.attack.find((id) => c.attacks.some((a) => a.id === id) || c.records?.inventory.items.some((x) => x.id === id && x.attack)) : undefined;
   // the name of the file: the reader's page puts it into its own language
-  const named = (part: 'hit' | 'far' | 'damage'): { label: string; said: RollSaid } =>
+  const named = (part: 'hit' | 'far' | 'damage' | 'heal'): { label: string; said: RollSaid } =>
     ({ label: `${card.name}: ${PARTS[part]}`, said: { kind: 'cast', of: starter.originalOf(card.id, card.name), part } });
   const out: RollSpec[] = [];
   let hit: RollSpec | null = null;
@@ -240,7 +240,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
   }
   if (damage !== null) {
     const steps = roll.doubles !== undefined && level !== null && level > 1 ? Math.min(Math.floor(level) - 1, 5) : 0;
-    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), ...named('damage'), from: { kind: 'damage', ref: card.id }, char });
+    out.push({ kind: 'formula', formula: timesDice(damage, 2 ** steps), ...named(roll.heals ? 'heal' : 'damage'), from: { kind: 'damage', ref: card.id }, char });
   }
   return out;
 }

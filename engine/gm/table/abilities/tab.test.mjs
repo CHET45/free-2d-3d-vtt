@@ -242,11 +242,91 @@ test('a new ability is made after a sample and opened; its card is saved field b
   assert.deepEqual(b.socket.requests('ability:delete'), [{ id: 'led' }]);
 });
 
+test('an ability goes to another campaign as a file: the card gives it, «Новая» takes it and says when it cannot', async () => {
+  const { abilityFile, readAbilityFile } = await import('./file.ts');
+  const wave = ability('wave', { name: 'Волна', effective: 'changed', status: 'approved', remarks: [{ text: 'медленнее', at: 1, by: 'gm', done: false }] });
+  const b = bench({ abilities: [wave] });
+  openCard(b, 'Волна');
+  assert.ok(byText(b.body, 'button', 'Скачать файл'));
+  const given = abilityFile(wave);
+  assert.equal(given.name, 'wave.ability.json');
+  const read = readAbilityFile(given.text);
+  assert.equal(read.name, 'Волна');
+  assert.deepEqual([read.file.status, read.file.remarks ?? [], 'rev' in read.file, 'view' in read.file, 'effective' in read.file], ['draft', [], false, false, false]);
+
+  click(b.body.querySelector('.ab-back'));
+  dom.flush();
+  click(byText(b.body, 'button', 'Новая'));
+  dom.flush();
+  const choose = async (body) => {
+    const input = b.body.querySelector('.ab-new input[type="file"]');
+    input.files = [{ text: async () => body }];
+    input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    await settle();
+  };
+  b.socket.answer('ability:new', () => ({ ok: false, code: 'bad-input', issues: [{ path: '/fx/blocks/0/type', code: 'enum', msg: 'нет такого блока', level: 'error' }] }));
+  await choose('не json');
+  assert.match(b.toasts.at(-1), /Это не файл способности/);
+  await choose('PK\u0003\u0004');
+  assert.match(b.toasts.at(-1), /Это файл персонажа/);
+  await choose('{"format":"jjk-character","character":{}}');
+  assert.match(b.toasts.at(-1), /Это файл персонажа/);
+  assert.equal(b.socket.requests('ability:new').length, 0);
+  await choose(given.text);
+  assert.deepEqual(b.socket.requests('ability:new').at(-1), { name: 'Волна', from: null, file: read.file });
+  assert.equal(b.toasts.at(-1), 'Файл не подошёл: блок 1: нет такого блока');
+});
+
+test('a card opens at its top, and the way back finds the list where it was', () => {
+  const b = bench();
+  const pages = document.createElement('div');
+  pages.className = 'gm-pages';
+  document.body.appendChild(pages);
+  pages.appendChild(b.body);
+  pages.scrollTop = 540;
+  openCard(b, 'Волна');
+  assert.equal(pages.scrollTop, 0);
+  pages.scrollTop = 200;
+  click(b.body.querySelector('.ab-back'));
+  dom.flush();
+  assert.equal(pages.scrollTop, 540);
+});
+
+test('a drawn icon says where the sign is seen; the drawing comes off and back', async () => {
+  const svg = '<circle cx="32" cy="32" r="10"/>';
+  const icon = (more) => ({ glyph: 'Л', color: '#80c0ff', ...more });
+  const b = bench({ abilities: [ability('led', { name: 'Лёд', icon: icon({ svg }) }), ability('bolt', { name: 'Стрела', icon: icon({}) })] });
+  b.socket.answer('ability:save', () => ({ ok: true, rev: 2 }));
+  openCard(b, 'Стрела');
+  assert.equal(byText(b.body, 'button', 'Убрать рисунок'), null);
+  assert.equal(byText(b.body, 'button', 'Вернуть рисунок'), null);
+  click(b.body.querySelector('.ab-back'));
+  dom.flush();
+  openCard(b, 'Лёд');
+  assert.match(text(b.body.querySelector('.ab-card-form')), /знак виден в журнале/);
+  click(byText(b.body, 'button', 'Убрать рисунок'));
+  await settle();
+  b.socket.fire('delta', { abilities: [ability('led', { name: 'Лёд', rev: 2, icon: icon({}) })] });
+  dom.flush();
+  click(byText(b.body, 'button', 'Вернуть рисунок'));
+  await settle();
+  assert.deepEqual(b.socket.requests('ability:save').map((r) => r.ops), [[{ path: '/icon/svg', remove: true }], [{ path: '/icon/svg', value: svg }]]);
+});
+
 test('an ability a character has cannot be deleted', () => {
   const b = bench();
   openCard(b, 'Волна');
   assert.equal(b.body.querySelector('.ab-actions .danger').disabled, true);
   assert.match(b.body.querySelector('.ab-actions .danger').getAttribute('title'), /Мио/);
+});
+
+test('an ability an item gives cannot be deleted either: the button names whose item it is', () => {
+  const item = { id: 'wand', name: 'Жезл', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: 'bolt', counter: null, by: '' };
+  const b = bench({ chars: [gm('rin', 'Рин', { records: { people: [], diary: [], pages: [], inventory: { vis: {}, items: [item] } } })] });
+  openCard(b, 'Проклятый снаряд');
+  const del = b.body.querySelector('.ab-actions .danger');
+  assert.equal(del.disabled, true);
+  assert.match(del.getAttribute('title'), /Рин \(предмет «Жезл»\)/);
 });
 
 test('the switch «Проверено» and a remark go to the server at once', async () => {
@@ -394,4 +474,145 @@ test('the blocks of an animation are added, taken off and brought back, one requ
   assert.deepEqual(ops(), [{ path: '/roll/save/half', value: true }]);
   await choose('save', (el) => { el.value = ''; });
   assert.deepEqual(ops(), [{ path: '/roll/save', remove: true }]);
+});
+
+/** «Удар» made by the GM here and now, its card open; `say` answers the saves. */
+async function madeHere(over = {}, more = {}) {
+  const b = bench(more);
+  b.socket.answer('ability:new', () => ({ ok: true, id: 'udar' }));
+  click(byText(b.body, 'button', 'Новая'));
+  dom.flush();
+  await settle();
+  const form = b.body.querySelector('.ab-new');
+  assert.equal(document.activeElement, form.querySelector('input'), 'the name is what the hand starts with');
+  type(form.querySelector('input'), 'Удар');
+  form.dispatchEvent(new FakeEvent('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  let rev = 1;
+  const arrive = (extra = {}) => {
+    b.socket.fire('delta', { abilities: [ability('udar', { name: 'Удар', rev, ...over, ...extra })] });
+    dom.flush();
+  };
+  arrive();
+  const el = (name) => b.body.querySelector(`[name="${name}"]`);
+  const leave = async (name, value) => {
+    type(el(name), value);
+    el(name).dispatchEvent(new FakeEvent('blur'));
+    await settle();
+  };
+  const pick = async (name, set) => {
+    set(el(name));
+    el(name).dispatchEvent(new FakeEvent('change', { bubbles: true }));
+    await settle();
+  };
+  const saves = () => b.socket.requests('ability:save');
+  return { b, arrive, el, leave, pick, saves, last: () => saves().at(-1).ops, next: () => ++rev };
+}
+
+test('the glow a new ability begins with goes where it aims; a point without an area says it has no targets', async () => {
+  const glow = { type: 'aura', id: 'block-1', sfx: 'whoosh' };
+  const m = await madeHere({ fx: { blocks: [glow] }, target: { kind: 'self' }, range: null });
+  m.b.socket.answer('ability:save', () => ({ ok: true, rev: m.next() }));
+  const hint = () => /У точки без области нет целей/.test(text(m.b.body.querySelector('.ab-card-form')));
+  await m.pick('target', (el) => { el.value = 'token'; });
+  assert.deepEqual(m.last(), [{ path: '/target/kind', value: 'token' }, { path: '/fx/blocks/0/on', value: 'target' }]);
+  await m.pick('target', (el) => { el.value = 'point'; });
+  assert.deepEqual(m.last(), [{ path: '/target/kind', value: 'point' }, { path: '/fx/blocks/0/type', value: 'area' }, { path: '/fx/blocks/0/shape', value: 'circle' }]);
+  const spot = { target: { kind: 'point' }, fx: { blocks: [{ type: 'area', id: 'block-1', sfx: 'whoosh', shape: 'circle' }] } };
+  m.arrive(spot);
+  assert.equal(hint(), false, 'a step to a place hits nobody, and needs no word about it');
+  m.arrive({ ...spot, roll: { damage: '4d6' } });
+  assert.equal(hint(), true);
+  await m.pick('area', (el) => { el.value = 'circle'; });
+  assert.deepEqual(m.last(), [{ path: '/target/area/shape', value: 'circle' }, { path: '/target/area/radius', value: 10 }, { path: '/fx/blocks/0/shape', remove: true }]);
+  m.arrive({ ...spot, roll: { damage: '4d6' }, target: { kind: 'point', area: { shape: 'circle', radius: 10 } } });
+  assert.equal(hint(), false);
+});
+
+test('the card of an ability just made stands open; the dice it throws and what heals are chosen there', async () => {
+  const m = await madeHere();
+  m.b.socket.answer('ability:save', () => ({ ok: true, rev: m.next() }));
+  assert.ok(m.b.body.querySelector('.ab-card-form').hasAttribute('open'));
+  assert.match(text(m.b.body.querySelector('.ab-card-form .ab-hint')), /сохраняются сами/);
+  assert.equal(m.el('hit-dice'), null);
+  await m.pick('hit', (el) => { el.value = 'own'; });
+  assert.deepEqual(m.last(), [{ path: '/roll/hit', value: '1d20+5' }]);
+  m.arrive({ roll: { hit: '1d20+5' } });
+  await m.leave('hit-dice', '1d20+7');
+  assert.deepEqual(m.last(), [{ path: '/roll/hit', value: '1d20+7' }]);
+  m.arrive({ roll: { hit: '1d20+7' } });
+  await m.pick('hit', (el) => { el.value = 'ce'; });
+  assert.deepEqual(m.last(), [{ path: '/roll/hit', value: 'ce' }]);
+  assert.equal(m.el('heals'), null, 'nothing to heal with yet');
+  await m.leave('damage', '2d8+3');
+  assert.deepEqual(m.last(), [{ path: '/roll/damage', value: '2d8+3' }]);
+  m.arrive({ roll: { hit: 'ce', damage: '2d8+3' } });
+  await m.pick('heals', (el) => { el.checked = true; });
+  assert.deepEqual(m.last(), [{ path: '/roll/heals', value: true }]);
+  m.arrive({ roll: { hit: 'ce', damage: '2d8+3', heals: true } });
+  await m.leave('damage', '');
+  assert.deepEqual(m.last(), [{ path: '/roll/damage', remove: true }, { path: '/roll/heals', remove: true }]);
+  await m.pick('hit', (el) => { el.value = ''; });
+  assert.deepEqual(m.last(), [{ path: '/roll/hit', remove: true }]);
+});
+
+test('an ability nobody described yet has a hint at the field and no panel for a developer; other warnings lie folded', async () => {
+  const warn = (path, code, msg) => ({ file: 'abilities/bolt.json', kind: 'schema', level: 'warn', issues: [{ path, code, msg, level: 'warn' }], at: 0, entity: { collection: 'abilities', id: 'bolt' }, serving: 'last-good', pending: false, actions: [] });
+  const b = bench({ abilities: [ability('bolt', { name: 'Проклятый снаряд', description: '' })], problems: [warn('/description', 'missing', 'нет описания для игроков')] });
+  openCard(b, 'Проклятый снаряд');
+  assert.equal(b.body.querySelector('.ab-errors'), null);
+  assert.match(text(b.body.querySelector('.ab-card-form')), /Пока пусто: игрок увидит только название/);
+  b.socket.fire('problems', [warn('/fx', 'format', 'no sound at all')]);
+  dom.flush();
+  const panel = b.body.querySelector('.ab-errors');
+  assert.equal(panel.tagName.toLowerCase(), 'details');
+  assert.equal(panel.hasAttribute('open'), false);
+  assert.match(text(panel.querySelector('summary')), /Способность работает/);
+});
+
+test('what the card cannot take is said and not sent', async () => {
+  const m = await madeHere({ target: { kind: 'token' }, range: 30 });
+  await m.leave('damage', 'много');
+  assert.match(m.b.toasts.at(-1), /^Не записано: .*например 2d6\+3/);
+  await m.leave('range', 'далеко');
+  assert.equal(m.b.toasts.at(-1), 'Не записано: «далеко» — не число.');
+  assert.equal(m.el('range').value, '30');
+  await m.leave('spend', '!!!');
+  assert.match(m.b.toasts.at(-1), /«!!!» нужны буквы/);
+  assert.equal(m.saves().length, 0);
+});
+
+test('an ability spends a counter named in words; who has none is named', async () => {
+  const counters = [{ id: 'c1', name: 'Заряды', cur: 3, max: 3, color: '#88aaff', reset: 'long' }];
+  const vitals = { hp: 10, hpMax: 10, hpTemp: 0, counters };
+  const m = await madeHere({}, { chars: [gm('rin', 'Рин', { abilities: ['udar'], vitals }), gm('mio', 'Мио', { abilities: ['udar'] })] });
+  m.b.socket.answer('ability:save', () => ({ ok: true, rev: m.next() }));
+  assert.deepEqual(m.b.body.querySelectorAll('#ab-counters option').map((o) => o.getAttribute('value')), ['Заряды']);
+  await m.leave('spend', 'Заряды');
+  assert.deepEqual(m.last(), [
+    { path: '/choice/kind', value: 'energy' }, { path: '/choice/counter', value: 'zaryady' }, { path: '/choice/name', value: 'Заряды' },
+    { path: '/choice/min', value: 1 }, { path: '/choice/max', value: 1 },
+  ]);
+  const choice = { kind: 'energy', counter: 'zaryady', name: 'Заряды', min: 1, max: 1 };
+  m.arrive({ choice });
+  assert.match(text(m.b.body.querySelector('.ab-lack')), /Нет счётчика «Заряды»: Мио\./);
+  assert.doesNotMatch(text(m.b.body.querySelector('.ab-card-form')), /Сложность берётся/, 'it asks for no saving throw');
+  m.arrive({ choice, roll: { save: { stat: 1 } } });
+  assert.match(text(m.b.body.querySelector('.ab-card-form')), /Сложность берётся из листа \(«Сл заклинаний»\), когда там выбрана «Характеристика заклинаний».*Не выбрана: Мио, Рин\./);
+  await m.leave('spend-n', '1-3');
+  assert.deepEqual(m.last(), [{ path: '/choice/min', value: 1 }, { path: '/choice/max', value: 3 }]);
+  await m.leave('spend-n', '3-1');
+  assert.match(m.b.toasts.at(-1), /«3-1». Пишите число от 1 до 20/);
+  await m.leave('spend', '');
+  assert.deepEqual(m.last(), Object.keys(choice).map((key) => ({ path: `/choice/${key}`, remove: true })));
+});
+
+test('two fields left one after another on a slow link are two saves, each on the revision the one before it made', async () => {
+  const m = await madeHere();
+  await m.leave('cost', 'действие');
+  await m.leave('description', 'Бьёт копьём.');
+  assert.deepEqual(m.saves().map((r) => r.base), [1], 'the second waits');
+  m.b.socket.waiting.shift().done(null, { ok: true, rev: 2 });
+  await settle();
+  assert.deepEqual(m.saves().map((r) => [r.base, r.ops[0].path]), [[1, '/cost'], [2, '/description']]);
 });

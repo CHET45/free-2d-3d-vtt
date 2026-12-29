@@ -41,7 +41,7 @@ const ONCE_OPS: ReadonlySet<SheetOp['op']> = new Set(['add', 'quick', 'cell', 'r
 /**
  * Done twice it would count twice, or be refused as if it had not been done: a step from the number its sender saw, an
  * element or a line added, a cell of the panel that is compared first; a rest or a condition would take back what was
- * spent or taken off since; so would a cast, a roll, a line said, a thing made or taken out. Only the ids of these outlive
+ * spent or taken off since; so would a cast, a roll, a line said, a thing made, taken out or handed over. Only the ids of these outlive
  * the server. A plain value done again is the same value, and a
  * text typed for an hour would write the journal's file at every pause.
  */
@@ -50,13 +50,13 @@ const twice = (p: { vitals?: VitalsSet; counters?: CounterOp[]; conditions?: unk
   || (p.ops ?? []).some((op) => ONCE_OPS.has(op.op));
 const ONCE: { [E in keyof Requests]?: (req: Requests[E]['req']) => boolean } = {
   'char:patch': (req) => twice(req.set), 'token:patch': twice, say: () => true,
-  roll: () => true, cast: (req) => req.dry !== true, construct: () => true, make: () => true, 'stash:take': () => true,
+  roll: () => true, cast: (req) => req.dry !== true, construct: () => true, make: () => true, 'stash:take': () => true, 'item:give': () => true,
 };
 /** Of a request that was read and done. */
 const onlyOnce = <E extends keyof Requests>(event: E, req: unknown): boolean => ONCE[event]?.(req as Requests[E]['req']) ?? false;
 
 /** The lane's part of a request; the answer it gives back is sent once `wait` (the files) is over, outside the lane. */
-interface Handled { reply(r: unknown): void; result: unknown; wait: Promise<void> | null }
+interface Handled { reply(r: unknown): void; result: unknown; wait: Promise<void> | null; kept?: Promise<void> }
 
 export interface TableRequests {
   /**
@@ -146,7 +146,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
         step?.(result);
         undo.tell();
       }, undefined);
-      return { reply, result, wait: after.wait };
+      return { reply, result, wait: after.wait, ...(after.kept ? { kept: after.kept } : {}) };
     } catch (e) {
       o.log(`Сбой при обработке «${event}»: ${e instanceof Error && e.stack ? e.stack : textOf(e)}`);
       reply({ ok: false, code: 'internal' });
@@ -208,7 +208,10 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
       const answering = ran.then(async (h) => {
         if (!h) return;
-        if (rid !== null && onlyOnce(event, raw) && isPlainObject(h.result) && h.result.ok === true) answered.done(sender, key);
+        if (rid !== null && onlyOnce(event, raw) && isPlainObject(h.result) && h.result.ok === true) {
+          if (h.kept) void h.kept.then(() => answered.done(sender, key));
+          else answered.done(sender, key);
+        }
         try {
           await h.wait;
         } catch (e) {

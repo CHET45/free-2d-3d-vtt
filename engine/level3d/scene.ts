@@ -4,16 +4,19 @@
 import * as THREE from 'three';
 import { PLACE_RISE, PLACE_VIEW, viewsOver } from '../map3d/scene.ts';
 import type { SceneBuilder, SceneDef } from '../scene.ts';
-import { t } from '../../shared/i18n.ts';
+import { bothWords, lang, t } from '../../shared/i18n.ts';
+import { starter } from '../../shared/starter.ts';
 import { FLOOR_SLACK } from '../../shared/map2d.ts';
 import { placeLevel } from '../../shared/level.ts';
 import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup, Placed } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import type { Vec3 } from '../../shared/model.ts';
+import type { BothWords } from '../../shared/protocol/relay.ts';
 import { levelAt } from '../levels.ts';
 import { LOOSE } from '../surfaces.ts';
 import { cutAt, trianglesOf } from './cut.ts';
 import type { Part } from './cut.ts';
+import { lastSteps } from './last-steps.ts';
 import { planSteps } from './plan.ts';
 import type { Storey } from './plan.ts';
 
@@ -62,12 +65,13 @@ function modelOf(b: SceneBuilder, l: LevelSetup, pick: { only: string } | { with
   }
   return model;
 }
-/** What the table calls a door: those without a name of their own are told apart by a number. */
-export function doorName(doors: readonly LevelDoor[], door: LevelDoor): string {
-  if (door.name) return door.name;
+/** What the table calls a door the GM gave no name: they are told apart by a number. */
+function doorWords(doors: readonly LevelDoor[], door: LevelDoor): BothWords {
   const n = doors.filter((d) => !d.name).findIndex((d) => d.id === door.id) + 1;
-  return n > 1 ? t`Дверь ${n}` : t('Дверь');
+  const { ru, en } = n > 1 ? bothWords('Дверь {0}') : bothWords('Дверь');
+  return { ru: ru.replace('{0}', String(n)), en: en.replace('{0}', String(n)) };
 }
+export const doorName = (doors: readonly LevelDoor[], door: LevelDoor): string => door.name || doorWords(doors, door)[lang()];
 const without = (l: LevelSetup): { without: string[] } | undefined => (l.doors.length > 0 ? { without: l.doors.map((x) => x.node) } : undefined);
 
 /** The meshes of a model and where they stand in the world. */
@@ -145,7 +149,18 @@ export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: Lev
         if (parts.length === 0 || (heights.length > 0 && piece.children.length === 0)) continue;
         yield* (cut !== null && i === pieces.length - 1 ? b.roof : b.kit(b.levels[i].id)).modelSteps(piece, ...stand);
       }
+      for (const [i, { id }] of floors.slice(0, -1).entries()) {
+        const steps = yield* lastSteps(trianglesOf(parts), partsOf(pieces[i + 1], levelMatrix(place, level.scale)), { w, d, floor: floors[i + 1].y });
+        if (steps === null) continue;
+        // the storey they were cut off with hides what they hide: the sight has them once
+        const kit = b.kit(id);
+        kit.sight = false;
+        yield* kit.modelSteps(steps, ...stand);
+        kit.sight = true;
+      }
       for (const door of level.doors) {
+        // the record of a door keeps the name as the first page that opened it gave it, whoever reads it later
+        if (!door.name) starter.called(door.id, doorWords(level.doors, door).ru, doorName(level.doors, door));
         const [x, , z] = place.at([door.hinge[0], 0, door.hinge[1]]);
         const foot = new THREE.Box3();
         for (const { mesh, matrix } of partsOf(modelOf(b, level, { only: door.node }), levelMatrix(place, level.scale))) {

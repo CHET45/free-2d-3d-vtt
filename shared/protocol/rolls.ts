@@ -20,7 +20,7 @@ export interface RollFrom { kind: 'skill' | 'save' | 'ability' | 'attack' | 'dam
  * (`of` left out: «Созидание»).
  */
 export type RollSaid =
-  | { kind: 'cast'; of: string; part: 'hit' | 'far' | 'damage' }
+  | { kind: 'cast'; of: string; part: 'hit' | 'far' | 'damage' | 'heal' }
   | { kind: 'damage'; of: string; crit?: true; hit?: Id }
   | { kind: 'magic'; energy: boolean }
   | { kind: 'make'; of?: string; thing: string; dc: number };

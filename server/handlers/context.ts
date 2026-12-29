@@ -39,7 +39,11 @@ import type { OpenWorld, World } from '../world.ts';
  * change, fan out); the answer follows the write outside it, so one slow file never holds the moves, rolls and casts of
  * every screen (still no answer before the file).
  */
-export interface After { durable: boolean; wait: Promise<void> | null }
+export interface After {
+  durable: boolean; wait: Promise<void> | null;
+  /** The change outlives a stop of the computer from here on: only then is it one that was done (answers.ts `done`). Absent: at once. */
+  kept?: Promise<void>;
+}
 
 export type Handler<E extends keyof Requests> = (s: TableSocket, req: Requests[E]['req'], after: After) => Promise<Ack<Requests[E]['res']>>;
 /** A handler for every request of a family: one left out fails tsc. */

@@ -2,6 +2,7 @@
 // a page greys out controls with them. Every check answers 'not-found' when the actor cannot see the subject.
 
 import { sameName } from './ids.ts';
+import { hasAbility } from './item-abilities.ts';
 import { LIMITS } from './limits.ts';
 import type {
   AssetKind, Ability, Character, HelpWhat, Id, Look, ObjectBody, ObjectControl, ObjectRight, Policy, SceneObject, Settings, Token, TokenEffect, Traits,
@@ -294,8 +295,8 @@ export function mayHandleMade(a: Actor, o: SceneObject, c: Character | undefined
 }
 
 /**
- * The GM may cast anything with any figurine. A player needs a figurine they see whose character is theirs and lists the
- * ability, may send neither an fx of their own (`fx`) nor a dry preview (`dry`), and must be allowed to act (`act`). The
+ * The GM may cast anything with any figurine. A player needs a figurine they see whose character is theirs and has the
+ * ability, on the sheet or by an item in hand or worn, may send neither an fx of their own (`fx`) nor a dry preview (`dry`), and must be allowed to act (`act`). The
  * status of the ability plays no part; one only the GM casts (`castBy`) a player never casts. Every refusal about a figurine that is not theirs reads the same: a player learns nothing.
  */
 export function mayCast(
@@ -303,7 +304,7 @@ export function mayCast(
 ): Verdict {
   if (t === null || c === null || ab === undefined) return no('not-found');
   if (a.role === 'gm') return OK;
-  const allowed = a.role === 'player' && !t.hidden && owns(a, c) && c.abilities.includes(ab.id) && ab.castBy !== 'gm' && !o.fx && !o.dry;
+  const allowed = a.role === 'player' && !t.hidden && owns(a, c) && hasAbility(c, ab.id) && ab.castBy !== 'gm' && !o.fx && !o.dry;
   if (!allowed) return no('not-found');
   return mayAct(a, c.owner) ? OK : no('act');
 }

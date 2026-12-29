@@ -2,6 +2,7 @@
 //
 //   node tools/portable.mjs export <id> [<id> …] [--out <folder>]
 //   node tools/portable.mjs export --all [--out <folder>]        every player character
+//       --whole: with the abilities only the GM casts, for himself; a player's archive leaves them out
 //   node tools/portable.mjs import <file.character.zip | old file.json> [--hp] [--apply]
 //   node tools/portable.mjs things                                 the players' things waiting for the GM
 //   node tools/portable.mjs accept-thing <id> [--dc N] [--defects <table>] [--apply]
@@ -52,11 +53,12 @@ async function exportCmd(args) {
   if (picked.length === 0) fail('Укажите id персонажей или --all');
   mkdirSync(out, { recursive: true });
   for (const id of picked) {
-    const p = await desk.pack(id);
+    const p = await desk.pack(id, { whole: args.includes('--whole') });
     warnSkipped();
     const file = join(out, p.name);
     writeFileSync(file, p.bytes);
     say(`${file}\n  ${p.char.name}: владелец ${p.char.owner ?? '—'}, способностей ${p.abilities}, ресурсов ${p.assets}, вещей ${p.things}`);
+    if (p.byItem) say('  Есть способность предмета: такой архив откроет мастерская не старее этой версии стола');
   }
   // the guide for the players' AI goes next to the archives too (the workshop gives the same text)
   const guide = guideFile(lang);
@@ -86,6 +88,7 @@ async function importCmd(args) {
     for (const l of plan.changes) console.log(`  ${change(l)}`);
     if (!vitals) say('  (хиты, счётчики, состояния и спасброски от смерти остаются из кампании; --hp — взять из файла)');
   }
+  for (const l of plan.notes) say(l);
   const said = { same: 'без изменений', update: 'обновится', new: 'новая способность' };
   say('Способности:');
   for (const s of plan.abilities) say(s.from ? `  ${s.id}: копия для этого персонажа (из ${s.from}, у других персонажей остаётся прежняя)` : `  ${s.id}: ${said[s.action]}`);
@@ -149,7 +152,7 @@ async function acceptCmd(args) {
 const [cmd, ...rest] = argv;
 const COMMANDS = { export: exportCmd, import: importCmd, things: thingsCmd, 'accept-thing': acceptCmd };
 if (!Object.hasOwn(COMMANDS, cmd ?? '')) {
-  fail(['export <id>… | --all [--out <folder>]', 'import <file.character.zip | old file.json> [--hp] [--apply]', 'things', 'accept-thing <id> [--dc N] [--defects <table>] [--apply]']
+  fail(['export <id>… | --all [--out <folder>] [--whole]', 'import <file.character.zip | old file.json> [--hp] [--apply]', 'things', 'accept-thing <id> [--dc N] [--defects <table>] [--apply]']
     .map((c) => `node tools/portable.mjs ${c}`).join('\n'));
 }
 try {

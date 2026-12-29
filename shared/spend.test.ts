@@ -27,4 +27,5 @@ test('a missing counter is called as the own sheet has it, else by its id', () =
   assert.equal(counterTitle('proklyataya-energiya', []), 'Проклятая энергия');
   assert.equal(counterTitle('fokus', [counter('a1', 'Фокус')]), 'Фокус');
   assert.equal(counterTitle('rage', [counter('fokus', 'Фокус')]), 'rage');
+  assert.equal(counterTitle('zaryady', [], 'Заряды'), 'Заряды', 'the ability names it');
 });

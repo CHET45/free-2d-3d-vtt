@@ -61,7 +61,7 @@ export interface Party {
   enter(): { touched: Touched; problem: string | null };
 }
 
-export function openParty(o: { came: readonly Traveller[]; world: World; walls: Pick<Walls, 'arrival'>; opEnv: OpEnv }): Party {
+export function openParty(o: { came: readonly Traveller[]; world: World; walls: Pick<Walls, 'arrival'>; opEnv: OpEnv; /** One of them stands on the scene now. */ stands?(char: Id): void }): Party {
   const { world: w } = o;
   let came = [...o.came];
   const waiting = (a: Actor): Traveller[] => {
@@ -78,7 +78,9 @@ export function openParty(o: { came: readonly Traveller[]; world: World; walls: 
     return r.ok ? r.touched : null;
   };
   const stood = (char: Id): void => {
+    if (!came.some((x) => x.char === char)) return;
     came = came.filter((x) => x.char !== char);
+    o.stands?.(char);
   };
   const near = ([x, y, z]: Vec3, entry: Vec3): boolean => Math.hypot(x - entry[0], z - entry[2]) <= AROUND && Math.abs(y - entry[1]) <= LEVEL;
   return {

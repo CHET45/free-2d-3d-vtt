@@ -75,7 +75,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (choice === null || char === undefined || !('stats' in char)) return null;
     const counter = spentCounter(choice.counter, table.store.countersOf({ char: char.id, token }));
     if (counter) return counter.cur < choice.min ? tooLittleText(counter, choice.min) : null;
-    return noCounterText(counterTitle(choice.counter, char.vitals.counters));
+    return noCounterText(counterTitle(choice.counter, char.vitals.counters, choice.name));
   }
 
   /** True when the ability asks how much to spend first: the aim row shows the question, a pick starts the aim. */
@@ -94,7 +94,7 @@ export function mountAbilityControl<C extends TableHost>(table: Table<C>, deps: 
     if (max <= choice.min) return false;
     const has = counter ? t` (есть ${counter.cur})` : '';
     const options = Array.from({ length: max - choice.min + 1 }, (_, i) => choice.min + i);
-    choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? counterTitle(choice.counter, [])}${has}`, options };
+    choosing = { token, ability, hint: t`Сколько потратить: ${counter?.name ?? counterTitle(choice.counter, [], choice.name)}${has}`, options };
     emit();
     return true;
   }

@@ -1,7 +1,8 @@
 // Objects of the scene, their library, and the things abilities make or bring out.
 
 import { nameKey } from '../../shared/ids.ts';
-import type { Id, Vec3 } from '../../shared/model.ts';
+import { knownAbilities } from '../../shared/item-abilities.ts';
+import type { Id, Token, Vec3 } from '../../shared/model.ts';
 import { APART, feetOf, feetSpots, freeSpot } from '../../shared/objects/feet.ts';
 import { catalogOf, CONSTRUCT_ABILITY, CONSTRUCT_LIST, d20Face, makeOf } from '../../shared/objects/traits/jjk/construct.ts';
 import type { ObjectOp, ObjectRequests, RollVis } from '../../shared/protocol.ts';
@@ -15,7 +16,7 @@ import type { OpEnv } from '../ops.ts';
 import type { TableSocket } from '../table-types.ts';
 import type { Family, TableDeps } from './context.ts';
 
-export function objectHandlers({ w, opEnv, library, rolls, finish, record, safely, placeOf, players, walls, fog, fogHides }: TableDeps): Family<ObjectRequests> {
+export function objectHandlers({ w, opEnv, library, rolls, finish, record, safely, placeOf, players, walls, fog, fogHides, dragFrom }: TableDeps): Family<ObjectRequests> {
   // the check of a quick making is the caster's roll: 1d20 + Intelligence, no proficiency
   const makeCheck = (s: TableSocket, ability: Id, vis: RollVis | undefined): ConstructCheck => ({ char, caster, item, dc }) => {
     const mod = modifier(char.stats[3] ?? 10);
@@ -57,13 +58,27 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     }
   };
 
-  /** Whether a figurine's way to a spot by it is open, as far as the table can tell, and with `see` whether its player sees the spot. */
-  const way: NonNullable<OpEnv['way']> = (a, t, p, see) => {
-    const at: Vec3 = [t.p[0], t.p[1], t.p[2]];
-    return walls.within(p) && !walls.stops([at, p]) && !(see && (w.masked(p) || w.unseen(a, p))) && (!fogHides() || fog.walked(at, [], p, t.up));
+  const stood: NonNullable<OpEnv['stood']> = (id) => dragFrom.get(id)?.from ?? null;
+  const stands = (t: Token): Vec3 => stood(t.id) ?? [t.p[0], t.p[1], t.p[2]];
+  /** Whether the player gets a spot of the map, and no wall of the scene parts it from the figurine. */
+  const open = (a: Actor, t: Token, from: Vec3, p: Vec3): boolean =>
+    walls.within(p) && !w.masked(p) && !w.unseen(a, p) && (!fogHides() || fog.walked(from, [], p, t.up));
+
+  /** Whether the hand of a figurine gets to a spot its player sees or to a figurine it gives to, as far as the table can tell: past what `arm` gets past. */
+  const way: NonNullable<OpEnv['way']> = (a, t, to) => {
+    const from = stands(t);
+    if (!('id' in to)) return walls.arm(from, to, '') && open(a, t, from, to);
+    const p = stands(to);
+    return walls.arm(from, p, `t:${to.id}`) && (!fogHides() || fog.walked(from, [], p, t.up));
   };
 
-  /** A thing laid down at the feet of who holds it goes where he could step himself, and where he sees it. */
+  /** Whether no wall is between a figurine and what it takes. A hand goes over a low fence, though nobody steps over it. */
+  const arm: NonNullable<OpEnv['arm']> = (who, what) => {
+    const [key, to]: [string, Vec3] = 'thing' in what ? [`o:${what.thing}`, [what.p[0], what.floor, what.p[2]]] : [`t:${what.id}`, stands(what)];
+    return walls.arm(stands(who), to, key) && (!fogHides() || fog.arm(who.id, key));
+  };
+
+  /** A thing laid down at the feet of who holds it goes where he could step himself, never over a low fence, and where he sees it. */
   const atFeet = (a: Actor, op: ObjectOp): ObjectOp => {
     if (op.kind !== 'place' || op.feet !== true) return op;
     const t = w.token(handOf(op.id) ?? '');
@@ -76,14 +91,14 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     // of the figurines those he sees alone: a side skipped for another would tell of one he does not
     const beside = [...w.tokens()].filter((o) => o.id !== t.id && !tokenHidden(w, a, o));
     const taken = [...lying.map((o) => ({ p: o.p, r: APART.thing })), ...beside.map((o) => ({ p: o.p, r: APART.figure * Math.max(1, w.char(o.char)?.look.scale ?? 1) }))];
-    return { ...op, at: freeSpot(spots, taken, (p) => way(a, t, p, true)) ?? at };
+    return { ...op, at: freeSpot(spots, taken, (p) => !walls.stops([at, p]) && open(a, t, at, p)) ?? at };
   };
 
   return {
     'object:set': (s, req, after) => {
       const op = atFeet(s.data.actor, req.op);
       const was = 'id' in op ? handOf(op.id) : null;
-      const r = objectSet(w, s.data.actor, op, { ...opEnv, way });
+      const r = objectSet(w, s.data.actor, op, { ...opEnv, way, arm, stood });
       // the delta goes out in here, so whoever is told holds the thing already
       const done = finish(r, after);
       if (r.ok && (op.kind === 'give' || op.kind === 'throw') && op.to !== undefined) safely(() => tellGiven(s, op.id, op.to!, was), undefined);
@@ -107,7 +122,7 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
         return from !== undefined && 'list' in from && from.list === list;
       };
       // what the library holds is the GM's to tell: a player reads the lists his characters make things of
-      if (a.role !== 'gm' && ![...w.chars()].some((c) => owns(a, c) && c.abilities.some(makes))) return { ok: false, code: 'forbidden' };
+      if (a.role !== 'gm' && ![...w.chars()].some((c) => owns(a, c) && knownAbilities(c).some(makes))) return { ok: false, code: 'forbidden' };
       return { ok: true, items: catalogOf(await library.items(), list) };
     },
     'make': async (s, req, after) => {

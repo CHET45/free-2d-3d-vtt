@@ -35,7 +35,7 @@ export interface ReplaceOptions {
   /** Waits between attempts while the target is in use. Default 15, 30, 60, 120, 250, 500. */
   delaysMs?: readonly number[];
   /** Tests only: called before the named step; may throw or edit the target. */
-  fault?(step: 'temp' | 'guard' | 'rename'): void;
+  fault?(step: 'temp' | 'guard' | 'rename', file: string): void;
 }
 
 export type ReplaceResult =
@@ -491,14 +491,14 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
     if (tagOrNull(old) !== expect) return { state: 'changed' };
     await o.onBefore?.(old);
 
-    o.fault?.('temp');
+    o.fault?.('temp', file);
     let temp = await writeTemp(o.tmpDir, file, bytes);
     tmp = temp.tmp;
 
     const move = () => patiently(async () => {
-      o.fault?.('guard');
+      o.fault?.('guard', file);
       if (tagOrNull(await currentBytes(file)) !== expect || o.flight?.stopped) return false;
-      o.fault?.('rename');
+      o.fault?.('rename', file);
       mayWrite(file);
       if (o.flight) o.flight.moving = temp.tmp;
       try {

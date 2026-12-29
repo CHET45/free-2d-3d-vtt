@@ -3,6 +3,7 @@
 // per socket. The snapshot is `viewOf`, so the snapshot and the stream of deltas can never disagree.
 
 import type { Carrier, Id, SceneObject, Token } from '../shared/model.ts';
+import { knownAbilities } from '../shared/item-abilities.ts';
 import { maskActive } from '../shared/mask.ts';
 import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
@@ -34,11 +35,11 @@ export interface Fanout {
   mask(change: MaskChange): void;
 }
 
-/** Ids of the abilities that characters the actor owns list: the abilities a player may know. */
+/** Ids of the abilities that characters the actor owns have, on the sheet or by an item: the abilities a player may know. */
 function assignedTo(w: WorldRead, a: Actor): Set<Id> {
   const own = new Set<Id>();
   if (a.role !== 'player') return own;
-  for (const c of w.chars()) if (owns(a, c)) for (const id of c.abilities) own.add(id);
+  for (const c of w.chars()) if (owns(a, c)) for (const id of knownAbilities(c)) own.add(id);
   return own;
 }
 

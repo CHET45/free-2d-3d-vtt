@@ -19,7 +19,7 @@ export const hurtHp = (to: { hp: number; hpTemp: number }, was: { hp: number; hp
   const left = n - (was.hp - to.hp) - (was.hpTemp - to.hpTemp);
   return { vitals: { hp: to.hp, hpTemp: to.hpTemp, was: { hp: was.hp, hpTemp: was.hpTemp }, ...(left > 0 ? { over: { hp: -left } } : {}) } };
 };
-export const setCounter = (id: Id, f: { max?: number | null; name?: string }): VitalsEdit => ({ counters: [{ op: 'set', id, ...f }] });
+export const setCounter = (id: Id, f: { max?: number | null; name?: string; cur?: number }): VitalsEdit => ({ counters: [{ op: 'set', id, ...f }] });
 export const setCounterCur = (id: Id, cur: number, step?: Step): VitalsEdit =>
   ({ counters: [{ op: 'set', id, cur, ...(step === undefined ? {} : { was: step.was, ...(over(cur, step) ? { over: over(cur, step) } : {}) }) }] });
 export const dropCounter = (id: Id): VitalsEdit => ({ counters: [{ op: 'remove', id }] });

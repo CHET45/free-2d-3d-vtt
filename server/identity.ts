@@ -395,7 +395,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       heard: now,
       buckets: {
         any: bucket('any'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), list: bucket('list'), rename: bucket('rename'), ticket: bucket('ticket'),
-        time: bucket('time'), roll: bucket('roll'), say: bucket('say'),
+        time: bucket('time'), roll: bucket('roll'), say: bucket('say'), give: bucket('give'),
       },
       drops: [],
       lastMark: 0,

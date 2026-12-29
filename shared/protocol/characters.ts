@@ -6,6 +6,7 @@ import type {
   Feature, Id, Item, Look, Page, Person, Prof, Section, Vis,
 } from '../model.ts';
 import type { RestKind } from '../rest.ts';
+import type { UndoLeft } from './undo.ts';
 
 export type CounterOp =
   /** The server assigns the id. */
@@ -133,9 +134,23 @@ export interface RemovedItem {
   owner?: string | null;
 }
 
+/** `qty` of one item of the inventory of `from` for `to`. */
+export interface ItemGiveReq { from: Id; item: Id; to: Id; qty: number }
+
 export interface CharacterRequests {
   'char:create':    { req: CharCreateReq;                                            res: { id: Id } };
   'char:patch':     { req: CharPatchReq;                                             res: { rev: number } };
+  /**
+   * A thing handed over: off one inventory and onto the other in one step, into the bag there. A player gives what is on his
+   * own sheet to a player character he sees, also while the sheets are locked; 'not-found' alike for a character who is not
+   * there and one he may not know of. The GM gives anything he sees to anybody.
+   */
+  'item:give':      { req: ItemGiveReq;                                              res: {} };
+  /**
+   * GM only: what a player handed over goes back to the one who gave it, as far as the receiver has it still; `id` is its line of
+   * the journal. `done` false: nothing went, `left` says why, and it may be asked for again; without `left` it went back before.
+   */
+  'item:back':      { req: { id: string };                                           res: { done: boolean; left: UndoLeft[] } };
   'char:claim':     { req: { id: Id };                                               res: {} };
   'char:release':   { req: { id: Id };                                               res: {} };
   'char:delete':    { req: { id: Id };                                               res: {} };

@@ -58,7 +58,16 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-invline { margin-bottom: 6px; }
 .rec .two-step.small { padding: 1px 8px; font-size: 12px; }
 
+/* «Передать» of a thing */
+.rec-give { margin: 6px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.rec-give p { margin: 4px 0; font-size: 12px; }
+.rec-give .rec-f:not([type]) { flex: 1; min-width: 0; }
+.rec-give .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.rec-give-open { padding: 1px 8px; font-size: 12px; }
+
 @media (pointer: coarse) {
+  .rec-give .btn, .rec-give .rec-f, .rec-give-open { min-height: 44px; }
+  .rec-give-open { padding: 4px 14px; }
   .rec-whole { min-height: 40px; padding-right: 16px; }
 }
 
@@ -70,3 +79,7 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-quick .sh-seg button { padding: 3px 7px; font-size: 12px; white-space: nowrap; }
 /* the point a figurine's menu stands by */
 .hud > .rec-anchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+.rec-gives { margin: 6px 0; border-top: 1px solid var(--line); padding-top: 6px; }
+.rec-gives > summary { cursor: pointer; }
+.rec-gives > p { margin: 4px 0; }
+.rec-gives select.rec-f { flex: 1 1 140px; width: auto; min-width: 0; }

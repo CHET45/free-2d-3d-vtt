@@ -4,7 +4,7 @@
 
 import { html, nothing, render } from 'lit-html';
 import { LIMITS } from '../../../shared/limits.ts';
-import type { ObjectBody } from '../../../shared/model.ts';
+import type { Id, ObjectBody } from '../../../shared/model.ts';
 import type { ObjectInit } from '../../../shared/protocol.ts';
 import type { Fail } from '../../table/state/outbox.ts';
 import type { TableStore } from '../../table/state/store.ts';
@@ -43,6 +43,9 @@ export function placeHint(name: string, sizing: boolean): string {
     ? t('Щёлкните центр зоны и потяните, чтобы задать размер · Esc — отмена')
     : t`${name}: щёлкните, куда поставить · Q и E — повернуть · Shift — ещё · Esc — отмена`;
 }
+
+/** The names of the characters a thing answers to, in one line. */
+export const namesOf = (store: Pick<TableStore, 'char'>, who: readonly Id[]): string => who.map((id) => store.char(id)?.name ?? t('персонаж')).join(', ');
 
 const isModel = (body: ObjectBody): boolean => body.kind === 'shape' && body.shape.kind === 'model';
 

@@ -126,10 +126,10 @@ test('what was made and taken out, its answer lost with the server, is not made 
   const rin = makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', abilities: ['construct', 'fetch', 'take'] });
   rin.stats = [10, 14, 12, 16, 16, 10];
   rin.vitals = { ...rin.vitals, counters: [{ id: 'proklyataya-energiya', name: 'Проклятая энергия', cur: 7, max: 7, reset: 'long', pinned: true }] };
-  rin.records.inventory.items = [{ id: 'camera', name: 'Камера', qty: 1, where: 'stash', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'rin', thing: 'made-pistol' }];
+  rin.records.inventory.items = [{ id: 'camera', name: 'Камера', qty: 1, where: 'stash', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'мио', thing: 'made-pistol' }];
   const knife = JSON.parse(fs.readFileSync(path.join(LIBRARY, 'made-knife.json'), 'utf8')) as Record<string, unknown>;
   writeCampaign(campaignDir, {
-    chars: [rin],
+    chars: [rin, makeChar('grom', { kind: 'pc', unique: true, owner: 'Аня', name: 'Гром' })],
     abilities: [
       makeAbility('construct', { name: 'Созидание', range: 30, target: { kind: 'point' } }),
       makeAbility('fetch', { name: 'Достать', range: 30, target: { kind: 'point' }, does: { kind: 'make', from: { list: 'gear' } } }),
@@ -153,6 +153,8 @@ test('what was made and taken out, its answer lost with the server, is not made 
   try {
     const first = await ask();
     assert.ok(first.every((r) => r.ok && 'id' in r), JSON.stringify(first));
+    const out = await mio.request('item:give', { from: 'rin', item: 'camera', to: 'grom', qty: 1 });
+    assert.ok(!out.ok && out.code === 'conflict' && /на столе/.test(out.msg ?? ''), 'a thing that stands on the table is not handed over');
     mio.close();
     await t.close();
     t = await start();

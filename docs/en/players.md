@@ -19,9 +19,12 @@ and around the corner. `Q` and `E` turn it. If the map is dark, your figure is n
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
 
-**Things.** Press a thing on the map: its card says what you may do with it. **Take in hand** picks it up. To pass
+**Things.** Press a thing on the map: its card says what you may do with it. **Take in hand** picks it up. As a rule
+your figure has to stand by it, within 10 feet and with no wall between; from further off the page tells you to go closer. While you
+have no figure on the scene, you cannot take anything. To pass
 a torch to somebody, press the thing in your hand, **Move**, then their figure. On a flat map the figure covers what it holds:
 right-click your figure, or hold a finger on it, and choose **In hand: …**.
+You put down and hand over within 10 feet and not through a wall; farther off, throw it.
 
 **Looking around.** A flat map: drag an empty spot, zoom with the wheel or two fingers. A 3D scene: the left button rotates, the
 right one moves, the wheel zooms. The key `Home` shows everything again. A flat map can be seen in 3D as well: the menu “⋯” →
@@ -39,6 +42,7 @@ stairs. In the 3D view the figure is raised, and the dark spot under it is its p
 
 **A wall before your figure.** On a 3D scene made of a GLB file a wall that stands before your figure opens in a round window; in the
 fog of war you see through it only what your character has seen. The switch **Cutaway** in the menu of the scene turns this off.
+Stairs never open: pick somebody behind them by the name.
 
 **Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
 the bottom panel. The floors you have been to are listed under the name of the scene.
@@ -63,6 +67,13 @@ master, as written under the choice. A private message from the game master come
 other players do not see it. **Reply** under a private message answers the one who sent it. The number on the button of the log says how
 many messages of others you have not opened yet.
 
+**Giving a thing to another player.** Open the thing in “Notes”, “Inventory” and press **Give**: choose the character of another player, for a
+pile type how many, and press the button with the name. It lies in his bag at once, with its note, bonuses and attack; the
+same thing joins his pile of it. Only you, he and the game master read of it in the log. When the receiver's inventory is open to the
+party, the window says so before you press: everybody will see the thing. A game master who saw it at yours sees it at the new owner's
+too. It works with locked sheets and at any distance: how far the characters are is for the table to decide. A thing with an ability or
+a counter is given by the game master. To take a gift back, ask the game master to return it.
+
 **A picture or a text from the game master** (a letter, a note) opens over the table. Click a picture to see it in full size,
 press “Close” or `Esc` to put it away. It stays in the log, so you can open it again.
 
@@ -81,8 +92,13 @@ music follows the buttons of the phone; in the menu only “Mute” works.
 round bar then has “‹” and **Next turn**, and **Music** opens the tracks marked for you, **Stop** and the volume for
 everybody. The game master sees each such step and can take a turn back.
 
+**Items** are in **Notes**, **Inventory**. On the card of an item, under **What the item gives**, you can write its attack and its bonuses;
+an ability is the game master's to give. The ability and the bonuses work while the item is in hand or worn, the attack can be rolled at any time, and **to the panel** puts the attack or the
+ability into a slot.
+
 **Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
-plays the animation for everybody but does not count damage; you and the game master do.
+plays the animation for everybody but does not count damage; you and the game master do. When the ability spends a counter of your
+sheet, the table takes it off, and the card of the ability says how much it spends and how much is left.
 
 ![A fireball bursts in the yard; behind the wall of the inn the map is dark to the player](../images/ability.webp)
 

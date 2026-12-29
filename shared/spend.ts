@@ -23,9 +23,9 @@ export function spentCounter(id: Id | '', counters: readonly Counter[]): Counter
   return named(id, counters).reduce<Counter | undefined>((best, c) => (best === undefined || c.cur > best.cur ? c : best), undefined);
 }
 
-/** What to call a counter the caster lacks: as his own character sheet has it, else its id, which does as a name. No other sheet is asked: its words are its player's. */
-export function counterTitle(id: Id | '', sheet: readonly Counter[]): string {
-  return ENERGY.has(id) ? t('Проклятая энергия') : (sheet.find((c) => c.id === id) ?? named(id, sheet)[0])?.name ?? id;
+/** What to call a counter the caster lacks: as his own character sheet has it, else as the ability names it, else its id, which does as a name. No other sheet is asked: its words are its player's. */
+export function counterTitle(id: Id | '', sheet: readonly Counter[], name: string = id): string {
+  return ENERGY.has(id) ? t('Проклятая энергия') : (sheet.find((c) => c.id === id) ?? named(id, sheet)[0])?.name ?? name;
 }
 
 export const noCounterText = (name: string): string =>

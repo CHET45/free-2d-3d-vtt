@@ -28,6 +28,8 @@ export interface AimingDeps {
   walls?(): { clear(a: Vec3, b: Vec3): boolean } | null;
   /** How high a figurine stands over its floor on a flat map, metres (Token.height); the range counts it. Absent: none. */
   lift?(id: Id): number;
+  /** The caster by name for somebody he is not, the game master; absent or null: he is the one who reads. */
+  caster?(id: Id): string | null;
   /** What the keys need besides (engine/table/state/aim-keys.ts); absent: this aim has no keys but Enter and Escape. */
   keys?: Pick<AimKeysHost, 'things' | 'name' | 'up' | 'floor'> & {
     /** What is aimed at now, to be kept on the screen; `id`: the figurine, null for a thing or a spot. */
@@ -306,6 +308,10 @@ export function createAiming(host: FxHost, prims: Prims, deps: AimingDeps = {}):
       const lines = [formatDistance(sol.distance * FT, ...aimMarks(s.card, sol))];
       if (far) lines.push(t`вне дальности на ${formatPast(sol.over as number, s.card.range)}`);
       else if (isLong(s.card.roll, sol.distance)) lines.push(t('дальняя дистанция: помеха'));
+      if (sol.self) {
+        const name = deps.caster?.(s.caster) ?? null;
+        lines.push(name === null ? t('вы тоже в области') : t`${name} тоже в области`);
+      }
       showLabel(lines, far);
     } else {
       showLabel(null, false);

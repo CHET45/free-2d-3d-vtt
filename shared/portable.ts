@@ -5,6 +5,7 @@
 import { isPlainObject } from './checkers.ts';
 import { isId, nameKey, slugify } from './ids.ts';
 import type { Issue, Result } from './issue.ts';
+import { knownAbilities } from './item-abilities.ts';
 import { LIMITS } from './limits.ts';
 import { migrate, SCHEMA } from './migrate.ts';
 import { defaultSettings } from './model.ts';
@@ -74,11 +75,10 @@ export function portableAssetIds(character: Character, _abilities?: Ability[], t
   return [...new Set(assetRefs(character, things).map(({ id }) => id))];
 }
 
-/** Only assignments authorize definitions. Inventory links and lasting-effect targets keep their IDs. */
+/** The abilities on the sheet and those the owner's items give. Lasting-effect targets keep their IDs. */
 export function portableAbilityIds(character: Character, _abilities?: Ability[]): Id[] {
-  return [...new Set(character.abilities)];
+  return knownAbilities(character);
 }
-
 
 export function makePortable(
   character: Character,
@@ -86,8 +86,9 @@ export function makePortable(
   assets: PortableAsset[],
   statLabels = defaultSettings().statLabels,
   things: PortableThing[] = [],
+  gmOnly?: (id: Id) => boolean,
 ): PortableCharacter {
-  const sheet = characterForPortable(character);
+  const sheet = characterForPortable(character, gmOnly);
   const wantedAbilities = new Set(portableAbilityIds(sheet));
   const wantedAssets = new Set(portableAssetIds(sheet, undefined, things));
   return {
@@ -197,10 +198,10 @@ function readFile<T>(
 }
 
 function checkRefs<T extends { id: Id }>(
-  refs: Ref<Id>[], definitions: T[], path: string, noun: string, out: Issue[], legacy: boolean,
+  refs: Ref<Id>[], definitions: T[], path: string, noun: string, out: Issue[], legacy: boolean, allowed: readonly Id[] = [],
 ): void {
   const given = new Set(definitions.map(({ id }) => id));
-  const wanted = new Set(refs.map(({ id }) => id));
+  const wanted = new Set([...refs.map(({ id }) => id), ...allowed]);
   for (const ref of refs) {
     if (given.has(ref.id)) continue;
     const msg = `отсутствует ${noun} ${ref.id}`;
@@ -226,7 +227,7 @@ function readBody(
   if (!legacy) {
     const ids = new Set<Id>();
     if (!Array.isArray(raw.abilities)) fail(out, '/abilities', 'type', 'ожидался список способностей');
-    else if (raw.abilities.length > LIMITS.abilitiesPerChar) fail(out, '/abilities', 'count', 'слишком много определений способностей');
+    else if (raw.abilities.length > LIMITS.abilitiesPerChar + LIMITS.items) fail(out, '/abilities', 'count', 'слишком много определений способностей');
     else for (const [i, entry] of raw.abilities.entries()) {
       const path = '/abilities/' + i;
       const a = readFile('abilities', entry, path, out, parseAbilityFile);
@@ -249,7 +250,8 @@ function readBody(
   if (character !== null && !out.some((i) => i.level === 'error')) {
     checkRefs(assetRefs(character, things), assets, assetsAt, 'файл', out, legacy);
     const assigned = character.abilities.map((id, i) => ({ id, path: '/character/abilities/' + i }));
-    checkRefs(assigned, abilities, '/abilities', 'способность', out, legacy);
+    // the definition an item needs may be missing: older archives never carried one
+    checkRefs(assigned, abilities, '/abilities', 'способность', out, legacy, portableAbilityIds(character));
   }
   if (character === null || out.some((i) => i.level === 'error')) return { ok: false, issues: out };
   return { ok: true, value: { format: FORMAT, version: VERSION, character, abilities, assets, statLabels, things }, warnings: out };

@@ -51,6 +51,19 @@ export interface CollectionSpec<T extends object> {
   merge: MergeSpec;
 }
 
+/**
+ * What left this entity went to another one of the folder. Until the file of that one has it, the file of this one keeps it as
+ * well: a computer that stops between the two writes finds the thing in one of the two files, never in neither.
+ */
+export interface Hold<T> {
+  /** The one it went to, whose put comes first. */
+  on: Id;
+  /** The value with what left it back in its place. */
+  back(value: T): T;
+  /** The file of the other one has it. Not called when that one is gone. */
+  kept?(): void;
+}
+
 export type ChangeKind = 'added' | 'outside' | 'merged' | 'removed';
 
 export interface FileCollection<T extends object> {
@@ -67,7 +80,7 @@ export interface FileCollection<T extends object> {
    */
   settled(id: Id): boolean;
   /** Replace the value in memory, mark it dirty, start the write. Resolves when it is durable or parked. */
-  put(id: Id, next: T): Promise<'saved' | 'parked'>;
+  put(id: Id, next: T, hold?: Hold<T>): Promise<'saved' | 'parked'>;
   /** Drops the entity and moves its file into backups as .deleted. 'parked': the file could not be taken away and the entity comes back. */
   remove(id: Id): Promise<'saved' | 'parked'>;
   problems(): FileProblem[];
@@ -178,6 +191,13 @@ interface Entry<T> {
   parked: null | 'broken' | 'busy';
   /** Schema version of the file while it is older than the code's: its bytes get a copy before the first rewrite. */
   oldVersion: number | null;
+  /** Counts the puts; `saved`: the last one its file has. */
+  puts: number;
+  saved: number;
+  /** What left it and is not in the file of the other one yet. */
+  holds: Array<Hold<T> & { entry: Entry<T>; put: number }>;
+  /** The value that is in the file but for `holds`. */
+  within?: T;
   /** The value last kept in backups as .pending, so that the same edits are copied once. */
   pendingKept?: T;
   /** The file name of that copy, until the edits are in the file after all. */
@@ -267,6 +287,8 @@ export async function openCollection<T extends object>(
   const changeFns: Array<(id: Id, kind: ChangeKind, fields: string[], notice: Notice | null) => void> = [];
   const problemFns: Array<() => void> = [];
   let closed = false;
+  /** Writes that begin after the write of another file. */
+  const following = new Set<Promise<unknown>>();
   /** Ids removed at this table: an older copy of the folder still has their files. */
   const removed = new Set<Id>();
   /** performance.now() until which files of another, older copy of the folder may still arrive. */
@@ -507,6 +529,30 @@ export async function openCollection<T extends object>(
     void run(target, () => reconcile(target), undefined);
   }
 
+  /** The holds of an entity that still stand; the rest is forgotten. */
+  function standing(entry: Entry<T>): Entry<T>['holds'] {
+    const over = entry.holds.filter((h) => slots.get(h.on)?.entry !== h.entry || !h.entry.dirty || h.entry.saved >= h.put);
+    if (over.length === 0) return entry.holds;
+    entry.holds = entry.holds.filter((h) => !over.includes(h));
+    delete entry.within;
+    for (const h of over) if (slots.get(h.on)?.entry === h.entry) h.kept?.();
+    return entry.holds;
+  }
+
+  /** The value as its file takes it now. */
+  const forFile = (entry: Entry<T>): T => standing(entry).reduceRight((v, h) => h.back(v), entry.value);
+
+  /** A file was written, or an entity went: those that kept something for it in their files are written without it. */
+  function released(): void {
+    for (const slot of slots.values()) {
+      const entry = slot.entry;
+      if (!entry || entry.holds.length === 0) continue;
+      const before = entry.holds.length;
+      if (standing(entry).length === before) continue;
+      if (entry.dirty && entry.parked === null && !slot.outsidePending) void enqueueWrite(slot);
+    }
+  }
+
   function enqueueWrite(slot: Slot<T>): Promise<'saved' | 'parked'> {
     if (slot.queued) return slot.queued;
     const entry = slot.entry;
@@ -530,7 +576,15 @@ export async function openCollection<T extends object>(
     if (!entry || entry.parked === 'broken' || slot.outsidePending) return 'parked';
     if (!entry.dirty) return 'saved';
     clearRetry(slot);
-    const written = entry.value;
+    const { value, puts } = entry;
+    const written = forFile(entry);
+    if (written !== value) {
+      if (entry.within === value) return 'parked';
+      if (!valid(written, slot.id)) {
+        env.log(`Файл ${slot.rel} ждёт: переданная вещь ещё не записана у получателя`);
+        return 'parked';
+      }
+    }
     const bytes = Buffer.from(spec.print(written), 'utf8');
     const synced = deepFreeze(structuredClone(written));
     slot.writing = sha256(bytes);
@@ -564,8 +618,11 @@ export async function openCollection<T extends object>(
     entry.oldVersion = null;
     entry.parked = null;
     entry.dirty = entry.value !== written;
+    entry.saved = puts;
+    if (written !== value) entry.within = value;
     slot.busySince = null;
     landed(slot);
+    released();
     // the warnings belong to the bytes now on disk: a replaced portrait no longer points nowhere
     const check = parseFile(bytes, slot.id);
     if (!check.ok) env.log(`Файл ${slot.rel} записан, но не читается обратно: ${check.issues[0].msg}`);
@@ -577,8 +634,8 @@ export async function openCollection<T extends object>(
       problemsChanged();
     }
     // a put that came while the file was in use started no write of its own
-    if (entry.dirty) void enqueueWrite(slot);
-    return 'saved';
+    if (entry.dirty && entry.within !== entry.value) void enqueueWrite(slot);
+    return entry.within === value ? 'parked' : 'saved';
   }
 
   const away = (slot: Slot<T>): boolean => {
@@ -678,6 +735,7 @@ export async function openCollection<T extends object>(
     const hadNotes = slot.notes !== null;
     slot.notes = null;
     clearRetry(slot);
+    released();
     emit(slot.id, 'removed', [], noticeOf('removed', slot, entry.value));
     if (hadProblem || hadNotes) problemsChanged();
     admitOverflow();
@@ -778,7 +836,7 @@ export async function openCollection<T extends object>(
     const entry = slot.entry;
     let lost: { value: T; reason: BackupReason } | null = null;
     if (!entry) {
-      slot.entry = { value: theirs, synced: theirs, diskTag: r.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion };
+      slot.entry = { value: theirs, synced: theirs, diskTag: r.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion, puts: 0, saved: 0, holds: [] };
       removed.delete(slot.id);
       emit(slot.id, 'added', [], noticeOf('added', slot, theirs));
     } else if (!entry.dirty) {
@@ -813,12 +871,14 @@ export async function openCollection<T extends object>(
         entry.rev = env.nextRev();
       }
       entry.dirty = !deepEqual(entry.value, theirs);
+      delete entry.within;
       if (m.overridden.length > 0) lost = { value: ours, reason: 'overridden' };
       if (moved) {
         const notice = m.overridden.length > 0 ? noticeOf('override', slot, entry.value, m.overridden) : noticeOf('changed', slot, entry.value, m.taken);
         emit(slot.id, 'merged', m.taken, notice);
       }
       if (entry.dirty) void enqueueWrite(slot);
+      else released();
     }
     if (listChanged) problemsChanged();
     landed(slot);
@@ -899,7 +959,9 @@ export async function openCollection<T extends object>(
       expect = r.tag;
     }
     const entry = slot.entry;
-    const value = action === 'restore' ? restored : entry ? entry.value : null;
+    const own = entry?.value;
+    const puts = entry?.puts ?? 0;
+    const value = action === 'restore' ? restored : entry ? forFile(entry) : null;
     if (value === null) return { ok: false, code: 'not-found' };
     const bytes = Buffer.from(spec.print(value), 'utf8');
     const synced = deepFreeze(structuredClone(value));
@@ -934,11 +996,14 @@ export async function openCollection<T extends object>(
       entry.oldVersion = null;
       entry.parked = null;
       entry.dirty = entry.value !== value;
+      entry.saved = puts;
+      if (own !== value) entry.within = own;
       landed(slot);
-      if (entry.dirty) void enqueueWrite(slot);
+      released();
+      if (entry.dirty && entry.within !== entry.value) void enqueueWrite(slot);
     } else {
       slot.outsidePending = false;
-      slot.entry = { value, synced, diskTag: w.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion: null };
+      slot.entry = { value, synced, diskTag: w.tag, rev: env.nextRev(), dirty: false, parked: null, oldVersion: null, puts: 0, saved: 0, holds: [] };
       emit(slot.id, 'added', [], null);
     }
     problemsChanged();
@@ -1016,7 +1081,7 @@ export async function openCollection<T extends object>(
       return !slot || (slot.problem === null && !slot.outsidePending && (slot.entry?.parked ?? null) === null);
     },
 
-    put(id, next) {
+    put(id, next, hold) {
       const slot = slotOf(id);
       let entry = slot.entry;
       if (entry) {
@@ -1025,10 +1090,13 @@ export async function openCollection<T extends object>(
         entry.dirty = true;
       } else {
         removed.delete(id);
-        entry = slot.entry = { value: next, synced: null, diskTag: null, rev: env.nextRev(), dirty: true, parked: null, oldVersion: null };
+        entry = slot.entry = { value: next, synced: null, diskTag: null, rev: env.nextRev(), dirty: true, parked: null, oldVersion: null, puts: 0, saved: 0, holds: [] };
         // a file that cannot be used already holds the place: the new value waits in memory like any edit of a broken file
         if (slot.problem && slot.problem.kind !== 'busy') entry.parked = 'broken';
       }
+      entry.puts++;
+      const on = hold && slots.get(hold.on);
+      if (hold && on?.entry) entry.holds.push({ ...hold, entry: on.entry, put: on.entry.puts });
       if (entry.parked !== null) {
         const p = slot.problem;
         if (p && !(p.pending && p.serving === 'last-good')) {
@@ -1039,7 +1107,11 @@ export async function openCollection<T extends object>(
         return Promise.resolve('parked');
       }
       if (slot.outsidePending) return Promise.resolve('parked');
-      return enqueueWrite(slot);
+      // the other file first; one that takes no write now leaves this one to be written with what left it
+      if (!on?.queued) return enqueueWrite(slot);
+      const then = on.queued.then(() => enqueueWrite(slot));
+      following.add(then);
+      return then.finally(() => following.delete(then));
     },
 
     remove(id) {
@@ -1056,6 +1128,7 @@ export async function openCollection<T extends object>(
       slot.removing++;
       clearRetry(slot);
       const told = shownOf(slot) !== null;
+      released();
       if (slot.offer) decide(slot, slot.offer.name, true);
       slot.offer = null;
       slot.problem = null;
@@ -1097,9 +1170,9 @@ export async function openCollection<T extends object>(
       // a job may queue another one behind it: wait until no chain has grown
       for (;;) {
         const chains = [...slots.values()].map((slot) => slot.chain);
-        await Promise.all(chains);
+        await Promise.all([...chains, ...following]);
         const now = [...slots.values()];
-        if (now.length === chains.length && now.every((slot, i) => slot.chain === chains[i])) return;
+        if (now.length === chains.length && now.every((slot, i) => slot.chain === chains[i]) && following.size === 0) return;
       }
     },
 
@@ -1111,7 +1184,7 @@ export async function openCollection<T extends object>(
       }
     },
 
-    unsaved: () => [...slots.values()].some(({ entry }) => entry?.dirty === true && entry.pendingKept !== entry.value),
+    unsaved: () => [...slots.values()].some(({ entry }) => entry?.dirty === true && entry.pendingKept !== entry.value && entry.within !== entry.value),
     stuck: () => [...slots.values()].find(({ entry }) => entry?.dirty === true && entry.parked === 'busy')?.rel ?? null,
 
     close() {
@@ -1126,12 +1199,12 @@ export async function openCollection<T extends object>(
   function keepPending(): void {
     for (const slot of slots.values()) {
       const entry = slot.entry;
-      if (!entry || !entry.dirty || (entry.parked === null && !slot.outsidePending) || entry.pendingKept === entry.value) continue;
+      if (!entry || !entry.dirty || (entry.parked === null && !slot.outsidePending && (entry.holds.length === 0 || entry.within === entry.value)) || entry.pendingKept === entry.value) continue;
       try {
         const copy = env.backups.keepSync(spec.name, slot.id, Buffer.from(spec.print(entry.value), 'utf8'), 'pending');
         entry.pendingKept = entry.value;
         entry.pendingCopy = path.basename(copy);
-        const why = givenUp(slot.file) ? 'папку кампании занял другой сервер' : entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : 'он изменён снаружи';
+        const why = givenUp(slot.file) ? 'папку кампании занял другой сервер' : entry.parked === 'busy' ? 'он занят' : entry.parked === 'broken' ? 'он сломан' : slot.outsidePending ? 'он изменён снаружи' : 'переданная вещь не записана у получателя';
         env.log(`Правки ${slot.rel} не записаны в файл (${why}); они сохранены в ${path.relative(env.campaignDir, copy).split(path.sep).join('/')}`);
       } catch (e) {
         env.log(`Правки ${slot.rel} не записаны и не сохранены: ${textOf(e)}`);
@@ -1139,12 +1212,21 @@ export async function openCollection<T extends object>(
     }
   }
 
+  /** Those that keep something for another one after all the others, and once more when that one was written after them. */
   function flushNow(): void {
+    flushPass((entry) => standing(entry).length === 0);
+    flushPass(() => true);
+    flushPass((entry) => standing(entry).length === 0);
+  }
+
+  function flushPass(due: (entry: Entry<T>) => boolean): void {
     for (const slot of slots.values()) {
       const entry = slot.entry;
-      if (!entry || !entry.dirty || entry.parked === 'broken' || slot.outsidePending) continue;
+      if (!entry || !entry.dirty || entry.parked === 'broken' || slot.outsidePending || !due(entry)) continue;
       try {
-        const value = entry.value;
+        const own = entry.value;
+        const value = forFile(entry);
+        if (value !== own && (entry.within === own || !valid(value, slot.id))) continue;
         const bytes = Buffer.from(spec.print(value), 'utf8');
         let state = replaceGuardedSync(slot.file, bytes, entry.diskTag, env.tmpDir);
         // a write that was on its way may have landed already: its bytes are the server's own
@@ -1165,7 +1247,9 @@ export async function openCollection<T extends object>(
         entry.diskTag = sha256(bytes);
         entry.synced = deepFreeze(structuredClone(value));
         entry.oldVersion = null;
-        entry.dirty = false;
+        entry.dirty = value !== own;
+        entry.saved = entry.puts;
+        if (value !== own) entry.within = own;
         entry.parked = null;
         clearRetry(slot);
         landed(slot);

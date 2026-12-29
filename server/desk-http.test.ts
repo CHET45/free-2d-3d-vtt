@@ -53,6 +53,13 @@ test('an archive is shown first and written only when the GM accepts what was sh
   assert.equal((await d.post('read', zip)).body.look.dirty, false, 'the same file again changes nothing');
 });
 
+test('a warning names the ability it is about; what only the maker of an animation can act on is not told', async () => {
+  const d = desk('desk-warn');
+  const quiet = { ...makeAbility('spark'), name: 'Искра', description: '', fx: { blocks: [{ type: 'burst' }] } } as never;
+  const { look } = (await d.post('read', packPortable(makePortable({ ...rin, abilities: ['spark'] }, [quiet], [])))).body;
+  assert.deepEqual(look.warnings, ['«Искра»: нет описания для игроков']);
+});
+
 test('a character made in the workshop comes in as nobody\'s', async () => {
   const d = desk('desk-fresh');
   const zip = packPortable(makePortable(makeChar('noa', { kind: 'pc', unique: true, owner: 'Я', name: 'Ноа' }), [], []));
@@ -86,6 +93,46 @@ test('an archive given out reads back without the GM\'s notes', async () => {
   const nobody = await d.http.handle('GET', 'file/..%2Fsettings', none, null);
   assert.equal(nobody && 'code' in nobody && nobody.code, 400);
   assert.equal(await d.http.handle('GET', 'other', none, null), null);
+});
+
+test('the archive for the player leaves out what only the GM casts, its id too; it stays in the campaign when the archive comes back; the GM has it whole', async () => {
+  const thing = { id: 'wand', name: 'Жезл', qty: 1, where: 'hands' as const, worn: false, note: '', bonuses: [], attack: null, ability: 'curse', counter: null, by: '' };
+  const abilities = [makeAbility('spark'), makeAbility('doom', { castBy: 'gm', name: 'Приговор' }), makeAbility('curse', { castBy: 'gm', name: 'Порча' })];
+  const holds = { ...rin, abilities: ['doom', 'spark'], records: { ...rin.records, inventory: { vis: {}, items: [thing] } } };
+  const give = (name: string) => {
+    const d = desk(name);
+    writeCampaign(d.at(), { chars: [holds], abilities });
+    return d;
+  };
+  const d = give('desk-secret');
+  const get = async (whole: boolean) => {
+    const a = await d.http.handle('GET', 'file/rin', whole ? new URLSearchParams({ whole: '1' }) : none, null);
+    assert.ok(a && 'file' in a);
+    const back = await unpackPortable(a.file.bytes);
+    assert.ok(back.ok);
+    return { name: a.file.name, bytes: a.file.bytes, value: back.value };
+  };
+  const theirs = await get(false);
+  assert.deepEqual(theirs.value.abilities.map((a) => a.id), ['spark']);
+  assert.doesNotMatch(JSON.stringify(theirs.value), /doom|curse|Приговор|Порча/);
+  const mine = await get(true);
+  assert.deepEqual([mine.value.character.abilities, mine.value.abilities.map((a) => a.id).sort(), mine.value.character.records.inventory.items[0].ability], [['doom', 'spark'], ['curse', 'doom', 'spark'], 'curse']);
+  for (const { bytes } of [theirs, mine]) assert.equal((await d.post('read', bytes)).body.look.dirty, false, 'nothing is lost on the way back');
+  // the player changed his sheet meanwhile
+  const edited = packPortable({ ...theirs.value, character: { ...theirs.value.character, name: 'Римма' } });
+  const { look } = (await d.post('read', edited)).body;
+  assert.deepEqual(look.changes, ['Имя: "Рин" → "Римма"']);
+  assert.equal((await d.post('accept', edited, seen(look))).code, 200);
+  const now = d.json('characters', 'rin.json');
+  assert.deepEqual([now.abilities, now.records.inventory.items[0].ability], [['doom', 'spark'], 'curse']);
+  // another campaign takes the whole one, and they are still the GM's alone
+  const there = desk('desk-secret-there');
+  fs.rmSync(there.at('characters', 'rin.json'));
+  const came = (await there.post('read', mine.bytes)).body.look;
+  assert.deepEqual([came.fresh, came.changes], [true, ['Предмет «Жезл» даст способность «Порча»']], 'the GM reads it before he takes a new character');
+  assert.deepEqual([theirs.name, mine.name], ['rin.character.zip', 'rin.gm.character.zip']);
+  assert.equal((await there.post('accept', mine.bytes, seen(came))).code, 200);
+  assert.deepEqual(['doom', 'curse', 'spark'].map((id) => there.json('abilities', `${id}.json`).castBy ?? null), ['gm', 'gm', null]);
 });
 
 test('a thing that waits is accepted with the GM\'s DC, or put aside', async () => {

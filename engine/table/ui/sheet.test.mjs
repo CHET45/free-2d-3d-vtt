@@ -560,6 +560,8 @@ test('counters: an empty line, adding through the server, editing a row, removin
   });
   const name = fieldOf(body(), 'Название счётчика');
   assert.equal(name.getAttribute('placeholder'), 'Название счётчика');
+  click(byText(body(), 'button', '+ счётчик'));
+  assert.equal(document.activeElement, name, 'without a name the hand is led to its field');
   type(name, 'Проклятая энергия');
   click(byText(body(), 'button', '+ счётчик'));
   await settle();
@@ -567,9 +569,18 @@ test('counters: an empty line, adding through the server, editing a row, removin
   assert.equal(name.value, '');
   const row = body().querySelector('.counter-edit');
   assert.ok(row);
-  assert.equal(fieldOf(row, 'Максимум: Проклятая энергия').getAttribute('placeholder'), 'без предела');
+  assert.equal(fieldOf(row, 'Максимум: Проклятая энергия').getAttribute('title'), 'без предела');
 
   t.mock.timers.enable({ apis: ['setTimeout'] });
+  const max = fieldOf(row, 'Максимум: Проклятая энергия');
+  type(max, '3');
+  press(max, 'Enter');
+  t.mock.timers.tick(1000);
+  await settle();
+  t.mock.timers.tick(1000);
+  await settle();
+  const sent = b.socket.requests('char:patch').slice(1).flatMap((r) => r.set.counters);
+  assert.deepEqual(Object.assign({}, ...sent), { op: 'set', id: 'c1', max: 3, cur: 3 }, 'a new pool is full');
   const remove = row.querySelector('button[title="Убрать счётчик"]');
   click(remove);
   click(remove);

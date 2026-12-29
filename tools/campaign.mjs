@@ -154,6 +154,7 @@ if (command === 'place') {
   }
   const r = await placeLayout({
     scene: positional[0], scenesDir, dir, hooks: HOOKS, dry: opts.dry === true, reset: opts.reset === true, replace: opts.replace === true, log: say,
+    ...(lang === 'en' ? { number: String } : {}),
   });
   const failed = r.failed.length > 0 ? ` Персонажей с ошибкой: ${r.failed.length}.` : '';
   const head = opts.dry ? 'Будет' : 'Итого';

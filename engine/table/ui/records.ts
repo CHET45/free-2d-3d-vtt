@@ -23,6 +23,7 @@ import { nameKey, newId } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Attitude, DiaryEntry, Id, Item, ItemPlace, Page, Person, Records, Vis, Visible } from '../../../shared/model.ts';
 import { gmVisAllowed, invVis } from '../../../shared/sheet.ts';
+import { itemActive } from '../../../shared/sheet-calc.ts';
 import type { CharView } from '../../../shared/view.ts';
 import type { CatalogItem } from '../../../shared/objects/traits/jjk/construct.ts';
 import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
@@ -43,6 +44,8 @@ import {
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import { field } from './field.ts';
+import { createGiving } from './give.ts';
+import { itemGives } from './item-gives.ts';
 import { toPanel } from './to-panel.ts';
 import { avatar, safeColor, twoStep } from './parts.ts';
 import { mountView, type Tpl } from './view.ts';
@@ -476,6 +479,8 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
       </select></label>`;
   };
 
+  const giving = createGiving(table, () => view.refresh());
+
   function itemItem(id: Id, it: Item, live: boolean): Tpl {
     const open = opened.has(it.id);
     const patch = (set: Partial<Item>) => send(id, patchElement('items', it.id, set));
@@ -504,10 +509,13 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
             ${it.where === STASH_PLACE || it.thing ? modelRow(it, live, patch) : nothing}
             ${it.bonuses.length ? html`<div class="rec-ln"><span class="mut">${t('Даёт, пока надет или в руках:')}</span>${it.bonuses.map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>` : nothing}
             ${it.attack ? html`<div class="rec-ln"><span class="mut">${t('Атака:')}</span><span class="sh-chip">${it.attack.name || it.name}</span>${it.attack.damage ? html`<span class="sh-chip">${t`урон ${it.attack.damage}`}</span>` : nothing}${toPanel(table, { id }, { kind: 'attack', id: it.id })}</div>` : nothing}
-            ${it.ability ? html`<div class="rec-ln"><span class="mut">${t('Способность:')}</span><b>${store.ability(it.ability)?.name ?? t('способность')}</b>${toPanel(table, { id }, { kind: 'item', id: it.id })}</div>` : nothing}
+            ${it.ability ? html`<div class="rec-ln"><span class="mut">${t('Способность:')}</span><b>${store.ability(it.ability)?.name ?? t('способность')}</b>${itemActive(it) ? nothing : html`<span class="mut sm">${t('сейчас не применить: возьмите предмет в руки или наденьте')}</span>`}${toPanel(table, { id }, { kind: 'item', id: it.id })}</div>` : nothing}
             ${counter ? html`<div class="rec-ln"><span class="mut">${t('Счётчик:')}</span><span class="sh-chip">${counter.name} ${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span></div>` : nothing}
+            ${live && store.access(id) === 'full' ? itemGives(table, id, it, { gm: gmOf(id), patch }) : nothing}
             ${textField(t('Заметка'), it.note, LIMITS.itemNote, (note) => patch({ note }), { area: true, disabled: !live, placeholder: t('Заметка') })}
-            ${live ? html`<div class="rec-ln"><span class="sp"></span>${twoStep(t('Убрать'), t('Убрать предмет?'), () => send(id, removeElement('items', it.id)), { cls: 'small' })}</div>` : nothing}
+            ${it.gmReads && it.by === me(id) && !gmOf(id) && invVis(store.char(id)!.records!.inventory, it.by) === 'me' ? html`<div class="mut sm rec-hint">${t('Эту вещь видит и ведущий: он видел её до передачи.')}</div>` : nothing}
+            ${live ? giving.box(id, it) : nothing}
+            ${live ? html`<div class="rec-ln">${giving.button(id, it)}<span class="sp"></span>${twoStep(t('Убрать'), t('Убрать предмет?'), () => send(id, removeElement('items', it.id)), { cls: 'small' })}</div>` : nothing}
           </div>`
         : nothing}
     </div>`;

@@ -4,16 +4,19 @@
 import './abilities.css';
 import { html } from 'lit-html';
 import type { Timeline } from '../../../../shared/fx/compile.ts';
+import { spentCounter } from '../../../../shared/spend.ts';
 import { blockRefusal } from '../../../../shared/fx/blocks.ts';
 import type { AbilityOp } from '../../../../shared/fx/ops.ts';
 import type { Issue } from '../../../../shared/issue.ts';
+import { hasAbility } from '../../../../shared/item-abilities.ts';
 import { LIMITS } from '../../../../shared/limits.ts';
 import type { Ability, Id } from '../../../../shared/model.ts';
 import type { BlockOp, RemarkOp, SaveOp } from '../../../../shared/protocol.ts';
 import type { AbilityGm } from '../../../../shared/view.ts';
-import { magicWords, statLabelsOf } from '../../../table/state/magic.ts';
+import { magicWords, saveDc, statLabelsOf } from '../../../table/state/magic.ts';
 import type { Table } from '../../../table/table.ts';
 import { errorText } from '../../../table/ui/errors.ts';
+import { download } from '../../../table/ui/sheet-sections.ts';
 import { mountView } from '../../../table/ui/view.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
 import type { GmShell } from '../../console.ts';
@@ -21,6 +24,7 @@ import { createCatalog, wantsCatalog } from './catalog.ts';
 import { detailView } from './detail.ts';
 import { createDraft } from './draft.ts';
 import type { Draft } from './draft.ts';
+import { abilityFile, readAbilityFile } from './file.ts';
 import { galleryView } from './gallery.ts';
 import { kitsBlock, onKitTaken } from '../kits.ts';
 import type { NewForm } from './gallery.ts';
@@ -108,12 +112,19 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
   let blockKind = 'particles';
   /** The block taken off last, and how it comes back; for the ability open now. */
   let taken: BlockOp | null = null;
+  /** The drawing of the icon taken off last; for the ability open now. */
+  let drawing: string | null = null;
   /** The form «Новая способность»; null while closed. */
   let making: NewForm | null = null;
   const kits = kitsBlock(() => view.refresh());
   let kitsOpen = false;
   /** An ability just made, whose view is on its way. */
   let awaited: Id | null = null;
+  /** The ability made last: its card stands open, there is everything to fill in. */
+  let fresh: Id | null = null;
+  /** The saves of the cards go one after another, each on the revision the one before it made: two fields left in a row on a slow link are two edits, not an edit and a refusal. */
+  let cards: Promise<void> = Promise.resolve();
+  const revs = new Map<Id, number>();
   let copied = false;
   let copiedTimer = 0;
   let saveIssues: Issue[] = [];
@@ -170,18 +181,31 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     catalog.refresh();
   });
 
+  /** Where the list of abilities was scrolled to: a card opens at its top, and the way back finds the list as it was left. */
+  let listAt = 0;
+  function scrollPane(to: number): void {
+    // after the panel is drawn: the list is taller than the card
+    requestAnimationFrame(() => {
+      const pane = tab.body.closest('.gm-pages');
+      if (pane && !dead) pane.scrollTop = to;
+    });
+  }
+
   function openAbility(id: Id): void {
+    if (open === null) listAt = tab.body.closest('.gm-pages')?.scrollTop ?? 0;
     open = id;
     awaited = null;
     making = null;
     block = null;
     taken = null;
+    drawing = null;
     assignQuery = '';
     saveIssues = [];
     seen.add(id);
     writeSeen(seen);
     badge();
     view.refresh();
+    scrollPane(0);
   }
 
   function close(): void {
@@ -190,6 +214,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     block = null;
     saveIssues = [];
     view.refresh();
+    scrollPane(listAt);
   }
 
   function edit(op: AbilityOp): void {
@@ -237,29 +262,47 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     view.refresh();
   }
 
-  async function create(name: string, from: Id | null): Promise<void> {
+  async function createFromFile(chosen: File): Promise<void> {
+    const read = readAbilityFile(await chosen.text().catch(() => ''));
+    if (dead) return;
+    if (typeof read === 'string') table.toast(read);
+    else await create(read.name.slice(0, LIMITS.abilityName), null, read.file);
+  }
+
+  async function create(name: string, from: Id | null, file?: Record<string, unknown>): Promise<void> {
     if (making) making.sending = true;
     view.refresh();
-    const res = await store.wire.request<{ id: Id }>('ability:new', { name, from });
+    const res = await store.wire.request<{ id: Id }>('ability:new', { name, from, ...(file ? { file } : {}) });
     if (dead) return;
     if (!res.ok) {
       if (making) making.sending = false;
-      fail(res);
+      if (file && res.issues) table.toast(t`Файл не подошёл: ${blockRefusal(res.issues)}`);
+      else fail(res);
       view.refresh();
       return;
     }
+    fresh = res.id;
     table.toast(t`Способность «${name}» создана: это черновик, правьте его здесь`);
     if (entries.get(res.id)) openAbility(res.id);
     else awaited = res.id;
   }
 
-  async function saveCard(ops: SaveOp[]): Promise<void> {
-    if (open === null) return;
-    const a = stored(open);
-    if (!a) return;
-    const res = await store.wire.request('ability:save', { id: a.id, base: a.rev, ops });
+  function saveCard(ops: SaveOp[]): void {
+    const id = open;
+    if (id !== null && ops.length > 0) cards = cards.then(() => sendCard(id, ops));
+  }
+  async function sendCard(id: Id, ops: SaveOp[]): Promise<void> {
+    const a = stored(id);
+    if (!a || dead) return;
+    const res = await store.wire.request<{ rev: number }>('ability:save', { id, base: Math.max(a.rev, revs.get(id) ?? 0), ops });
     if (dead) return;
-    table.toast(res.ok ? t('Сохранено в файл') : t`Не сохранено: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
+    if (res.ok) {
+      revs.set(id, res.rev);
+      if (open === id && ops.some((op) => op.path === '/icon/svg' && 'remove' in op)) drawing = a.icon.svg ?? null;
+    }
+    // field after field: one line says it for them all
+    if (res.ok) table.toast(t('Сохранено в файл'), 'ability-card');
+    else table.toast(t`Не сохранено: ${res.issues ? blockRefusal(res.issues) : errorText(res)}`);
     view.refresh();
   }
 
@@ -324,7 +367,18 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
     });
   }
 
-  const holders = (id: Id): string[] => store.chars().filter((c) => 'abilities' in c && c.abilities.includes(id)).map((c) => c.name);
+  /** Who has the ability, on the sheet or by an item of theirs. */
+  const holders = (id: Id): string[] => store.chars().flatMap((c) => {
+    if (c.view === 'card') return [];
+    if (c.abilities.includes(id)) return [c.name];
+    const item = c.records?.inventory.items.find((i) => i.ability === id);
+    return item ? [t`${c.name} (предмет «${item.name}»)`] : [];
+  });
+  const counters = (): string[] => [...new Set(store.chars().flatMap((c) => (c.view === 'card' ? [] : c.vitals.counters.map((k) => k.name))))].sort((a, b) => a.localeCompare(b, 'ru'));
+  /** Who has the ability and no counter it could spend. */
+  const lacking = (a: AbilityGm | null): string[] => (a?.choice ? store.chars().flatMap((c) => (c.view !== 'card' && hasAbility(c, a.id) && !spentCounter(a.choice!.counter, c.vitals.counters) ? [c.name] : [])) : []);
+  /** Who has the ability and no DC for the saving throw it asks for. */
+  const noDc = (a: AbilityGm | null): string[] => (a?.roll?.save ? store.chars().flatMap((c) => (c.view !== 'card' && hasAbility(c, a.id) && saveDc(c) === null ? [c.name] : [])) : []);
 
   const catalog = createCatalog({
     lab: layer.lab,
@@ -369,7 +423,16 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
         },
         setList: (char, list) => store.patchChar(char, { abilities: list }),
         back: close,
-        saveCard: (ops) => void saveCard(ops),
+        saveCard,
+        redraw: drawing === null ? null : () => saveCard([{ path: '/icon/svg', value: drawing! }]),
+        refuse: (text) => table.toast(text),
+        attackName: magicWords(store).attack,
+        counters: counters(),
+        lack: lacking(entry.ability),
+        noDc: noDc(entry.ability),
+        dcName: magicWords(store).dc,
+        statName: magicWords(store).stat,
+        fresh: fresh === entry.id,
         blockKind,
         setBlockKind: (k) => {
           blockKind = k;
@@ -377,6 +440,9 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
         },
         changeBlocks: (op, select) => void changeBlocks(op, select),
         undoBlock: ((op) => op && (() => void changeBlocks(op, op.kind === 'add' ? op.to ?? null : null)))(taken),
+        toFile: () => {
+          if (entry.ability && !download(abilityFile(entry.ability))) table.toast(t('Файл не скачался. Попробуйте в другом браузере.'));
+        },
         duplicate: () => void create(t`${entry.ability?.name ?? ''} — копия`.slice(-LIMITS.abilityName), entry.id),
         remove: () => void remove(entry.id),
         holders: holders(entry.id),
@@ -419,6 +485,7 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
         view.refresh();
       },
       create: (name, from) => void create(name, from),
+      createFromFile: (file) => void createFromFile(file),
     })}`;
   };
 

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import type { Mech, ObjectControl, ObjectRight, Traits } from '../shared/model.ts';
 import type { ObjectInit, ObjectOp } from '../shared/protocol.ts';
 import { mayControlObject } from '../shared/permissions.ts';
+import { LIMITS } from '../shared/limits.ts';
 import type { Delta } from '../shared/protocol.ts';
 import type { Actor, ObjectPublic, SummonView } from '../shared/view.ts';
 import { createFanout } from './fanout.ts';
@@ -100,7 +101,7 @@ test('carry: what his own figurine holds he puts down and hands over without the
 });
 
 test('carry alone reaches as far as an arm: the floor or a table by the figurine and a hand beside it; further it is thrown', () => {
-  const { w, set, id } = setup(crate('Нож', { traits: { ...control('party', 'carry'), portable: {} } }));
+  const { w, clock, set, id } = setup(crate('Нож', { traits: { ...control('party', 'carry'), portable: {} } }));
   const take = () => assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'ok');
   const place = (at: [number, number, number]) => set({ kind: 'place', id, at }, MIO);
   take();
@@ -119,6 +120,7 @@ test('carry alone reaches as far as an arm: the floor or a table by the figurine
   assert.equal(code(far), 'bad-input');
   assert.match(far.ok ? '' : far.msg ?? '', /подойдите ближе или бросьте/);
   assert.equal(code(set({ kind: 'throw', id, to: 't-kei' }, MIO)), 'ok');
+  assert.equal(code(set({ kind: 'place', id, at: [1, 0, 1] })), 'ok');
   // a figurine he does not see answers as one that is not there, near or far
   take();
   for (const p of [[4, 0, 0], [1, 0, 0]] as Array<[number, number, number]>) {
@@ -137,7 +139,10 @@ test('carry alone reaches as far as an arm: the floor or a table by the figurine
   }
   assert.equal(code(set({ kind: 'carry', id, by: null }, MIO)), 'ok', 'out of the hand where it is');
   assert.equal(code(set({ kind: 'place', id, at: [30, 0, 0] })), 'ok');
+  clock.advance(1000);
   assert.equal(code(set({ kind: 'carry', id, by: { kind: 'token', id: 't-rin' } }, MIO)), 'bad-input', 'it would hang where it lies');
+  assert.equal(code(set({ kind: 'place', id, at: [1, 0, 0] })), 'ok');
+  clock.advance(1000);
   take();
   // nor from where it lies into the hand of another far away
   assert.equal(code(place([0, 0, 0])), 'ok');
@@ -156,6 +161,125 @@ test('a big figurine reaches further; who may move the thing puts it anywhere, a
   assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'ok');
   assert.equal(code(set({ kind: 'place', id, at: [30, 0, 0] }, MIO)), 'ok');
   assert.equal(code(set({ kind: 'give', id, to: 't-kei' }, MIO)), 'ok');
+});
+
+const KNIFE = { traits: { ...control('party', 'carry'), portable: {} } } as const;
+const FAR = /^До этой вещи не дотянуться: подойдите ближе$/;
+type P3 = [number, number, number];
+
+test('taking with carry alone: what an arm gets to, from the floor, a shelf or another hand; one answer for all the rest', () => {
+  const { w, clock, set, id } = setup(crate('Нож', KNIFE));
+  const asks: ObjectOp[] = [
+    { kind: 'give', id, to: 't-rin' }, { kind: 'carry', id, by: { kind: 'token', id: 't-rin' } },
+    // the page's word of where it sits changes nothing, nor does a throw into his own hand or past it
+    { kind: 'carry', id, by: { kind: 'token', id: 't-rin' }, offset: [0.2, 1, 0.2] }, { kind: 'throw', id, to: 't-rin' }, { kind: 'throw', id, at: [1, 0, 0] },
+  ];
+  const lie = (p: P3) => {
+    assert.equal(code(set({ kind: 'place', id, at: p })), 'ok');
+    clock.advance(1000);
+  };
+  const want = set(asks[0], MIO);
+  assert.ok(want.ok);
+  const said: unknown[] = [];
+  for (const p of [[3.2, 0, 0], [300, 0, 0], [0, 3, 0], [1, 2.6, 0], [1, -2.6, 0], [0, 40, 0]] as P3[]) {
+    lie(p);
+    for (const op of asks) said.push(set(op, MIO));
+    assert.equal(w.object(id)?.carrier, undefined, `${p}`);
+  }
+  // in the hand of another
+  assert.equal(code(set({ kind: 'give', id, to: 't-kei' })), 'ok');
+  for (const p of [[0, 0, 4], [0, 0, 60], [1, 3, 0]] as P3[]) {
+    w.putToken({ ...w.token('t-kei')!, p });
+    for (const op of asks) said.push(set(op, MIO));
+    assert.equal(w.object(id)?.carrier?.id, 't-kei', `${p}`);
+  }
+  for (const r of said) assert.deepEqual(r, said[0]);
+  const first = said[0] as ReturnType<typeof set>;
+  assert.ok(!first.ok && first.code === 'bad-input' && FAR.test(first.msg ?? ''), JSON.stringify(first));
+
+  // near: beside, on a table, on a shelf a raised hand just gets to, at the foot of a step, on the other side of the cell
+  for (const p of [[3, 0, 0], [1, 0.9, 0], [0.5, 2.3, 0.5], [1, -1.8, 0]] as P3[]) {
+    for (const op of asks) {
+      lie(p);
+      assert.equal(code(set(op, MIO)), 'ok', `${p} ${op.kind}`);
+    }
+  }
+  for (const p of [[0, 0, 3], [2, 0.9, 0], [1, -1.5, 1]] as P3[]) {
+    w.putToken({ ...w.token('t-kei')!, p });
+    for (const op of asks) {
+      assert.equal(code(set({ kind: 'give', id, to: 't-kei' })), 'ok');
+      assert.equal(code(set(op, MIO)), 'ok', `out of the hand at ${p} ${op.kind}`);
+    }
+  }
+});
+
+test('taking: a hidden thing and one in the hand of a hidden figurine answer as one that is not there, near and far', () => {
+  const { w, set, id } = setup(crate('Нож', KNIFE));
+  const none = (who: string): ObjectOp[] => [{ kind: 'give', id: who, to: 't-rin' }, { kind: 'carry', id: who, by: { kind: 'token', id: 't-rin' }, offset: [0, 1, 0] }, { kind: 'throw', id: who, to: 't-rin' }];
+  const same = (what: string) => none(id).forEach((op, i) => assert.deepEqual(set(op, MIO), set(none('no-such-thing')[i], MIO), what));
+  assert.equal(code(set({ kind: 'patch', id, set: { hidden: true } })), 'ok');
+  same('hidden beside him');
+  assert.equal(code(set({ kind: 'patch', id, set: { hidden: false } })), 'ok');
+  for (const p of [[1, 0, 0], [40, 0, 0]] as P3[]) {
+    w.putToken({ ...w.token('t-shade')!, p });
+    assert.equal(code(set({ kind: 'give', id, to: 't-shade' })), 'ok');
+    same(`in the hidden hand at ${p}`);
+  }
+});
+
+test('taking: the figurine that takes is the one that counts; a big one reaches further; who may move the thing and the GM take it from anywhere', () => {
+  const { w, clock, set, id } = setup(crate('Нож', { ...KNIFE, p: [20, 0, 0] }));
+  w.putToken(makeToken('t-rin-2', 'rin', { p: [19, 0, 0] }));
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'bad-input', 'his other one is by it, this one is not');
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin-2' }, MIO)), 'ok');
+  assert.equal(code(set({ kind: 'place', id, at: [4.5, 0, 0] })), 'ok');
+  clock.advance(1000);
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'bad-input');
+  const c = w.char('rin')!;
+  w.putChar({ ...c, look: { ...c.look, scale: 3 } });
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'ok');
+  w.putChar(c);
+  // a big one holds it, and stands wider itself
+  const kei = w.char('kei')!;
+  w.putChar({ ...kei, look: { ...kei.look, scale: 3 } });
+  assert.equal(code(set({ kind: 'give', id, to: 't-kei' })), 'ok');
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'ok');
+  assert.equal(code(set({ kind: 'patch', id, set: { traits: { ...control('party', 'carry', 'move'), portable: {} } } })), 'ok');
+  assert.equal(code(set({ kind: 'place', id, at: [300, 0, 0] })), 'ok');
+  clock.advance(1000);
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' }, MIO)), 'ok', 'the right to move it');
+  assert.equal(code(set({ kind: 'patch', id, set: { traits: { ...control('party', 'carry'), portable: {} } } })), 'ok');
+  assert.equal(code(set({ kind: 'place', id, at: [300, 0, 0] })), 'ok');
+  clock.advance(1000);
+  assert.equal(code(set({ kind: 'give', id, to: 't-rin' })), 'ok', 'the GM');
+});
+
+test('taking counts where the thing is now: in its flight, and with what it stands on; so with the figurine that takes', () => {
+  const { w, clock, set, id } = setup(crate('Нож', KNIFE));
+  const take = () => set({ kind: 'give', id, to: 't-rin' }, MIO);
+  assert.equal(code(set({ kind: 'throw', id, at: [40, 0, 1], ms: 2000 })), 'ok');
+  clock.advance(1000 + LIMITS.castLeadMs);
+  assert.equal(code(take()), 'bad-input', 'half way there');
+  assert.equal(code(set({ kind: 'throw', id, at: [1, 0, 1], ms: 2000 })), 'ok');
+  assert.equal(code(take()), 'bad-input', 'it is on its way to him, and is far');
+  clock.advance(2000 + LIMITS.castLeadMs);
+  assert.equal(code(take()), 'ok');
+
+  // on a cart that rolls from him to the end of the hall, and back
+  const cart = set({ kind: 'add', items: [crate('Тележка', { p: [1, 0, 1], walk: true })] });
+  assert.ok(cart.ok);
+  const by = cart.data.ids[0];
+  assert.equal(code(set({ kind: 'place', id, at: [1, 1, 1] })), 'ok');
+  assert.equal(code(set({ kind: 'carry', id, by: { kind: 'object', id: by } })), 'ok');
+  assert.equal(code(set({ kind: 'move', id: by, to: { p: [31, 0, 1], ry: 0 }, ms: 10_000 })), 'ok');
+  clock.advance(LIMITS.castLeadMs + 100);
+  assert.equal(code(take()), 'ok', 'it has only started');
+  assert.equal(code(set({ kind: 'undo', seq: w.env.seq })), 'ok');
+  clock.advance(5000);
+  assert.equal(code(take()), 'bad-input', 'half way');
+  w.putToken({ ...w.token('t-rin')!, p: [30, 0, 0] });
+  clock.advance(10_000);
+  assert.equal(code(take()), 'ok', 'at the end, where he waits for it');
 });
 
 test('a locked door does not open for a player, and he learns only that it does not give', () => {
@@ -301,4 +425,21 @@ test('what the owner may do with a thing reaches his page when the GM changes th
   fan.sync(r.touched);
   assert.deepEqual([mio.traits, mio.deltas], [{ control: { who: ['rin'], may: ['move', 'dismiss'] } }, 1]);
   assert.equal(katya.deltas, 0);
+});
+
+test('a piece of the scene whose place the server does not know yet is not in reach; once it knows, one beside is', () => {
+  const w = objectWorld();
+  const op: ObjectOp = { kind: 'give', id: 'lamp', to: 't-rin' };
+  const env = objectEnv(fakeClock());
+  const item = piece('lamp', { body: { kind: 'piece' }, traits: { portable: {}, ...control('party', 'carry') } });
+  assert.ok(objectSet(w, GM, { kind: 'add', items: [item] }, env).ok);
+  const blind = objectSet(w, MIO, op, env);
+  assert.ok(!blind.ok && blind.msg === 'До этой вещи не дотянуться: подойдите ближе', JSON.stringify(blind));
+  const framesAt = (x: number) => ({
+    ...env, frames: () => ({ origin: [0, 0, 0] as [number, number, number], frames: new Map([['lamp', {
+      key: 'lamp', origin: [x, 0, 0] as [number, number, number], min: [-0.2, 0, -0.2] as [number, number, number], max: [0.2, 0.4, 0.2] as [number, number, number],
+    }]]) }),
+  });
+  assert.deepEqual(objectSet(w, MIO, op, framesAt(9)), blind, 'far');
+  assert.equal(code(objectSet(w, MIO, op, framesAt(1))), 'ok');
 });

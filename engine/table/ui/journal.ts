@@ -172,7 +172,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
         ${b.title ? html`<span class="txt">${b.title}</span>` : nothing}${b.note ? html`<small class="mut">${b.note}</small>` : nothing}`;
     }
     return html`<span class="txt">${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${l.reply === undefined ? nothing
-      : html`<button type="button" class="jr-reply" @click=${() => answer(l.reply!)}>${t('Ответить')}</button>`}`;
+      : html`<button type="button" class="jr-reply" @click=${() => answer(l.reply!)}>${t('Ответить')}</button>`}${b.gift ? table.slots.giftLine?.(l.id) ?? nothing : nothing}`;
   }
 
   function line(l: LineView, at: number, roll: RollEvent | null) {

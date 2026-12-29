@@ -101,8 +101,18 @@ Ctrl+Y or “↷” does it again. The hint of the button names the step, and a 
   never over the maximum. What cannot be told apart is left as it is, and the line at the bottom names it.
 - Two pages of the game master share one order of steps.
 - The turns of a helper (“Players”) stand in the same order, and the hint of the button says whose the step was.
+- A thing one player gave to another does not stand in this order: the button **Return the item** at the line of the gift in the
+  log sends it back. It goes from the receiver to the giver, and both read of it in the log. When the receiver has used up a part, the
+  rest comes back; when he has none left, nothing does, and the line says why. When the giver has no room, the button stays: make room
+  and press again. What the receiver wrote on the thing is not shown to the giver.
+- You give things by the same button **Give** in “Notes”, between any two characters, but only what you see: a thing a player keeps to
+  himself he gives himself. Ctrl+Z takes your gift back. The ability and bonuses of a thing go with it, its slots leave the panel of the one who had it, and the new holder uses the ability
+  once the thing is in hand or worn; given back, it stands in its slots again. The counter of a thing stays on the sheet it was on. A thing you saw at one
+  character you see at the next one too.
+- A gift is a matter of two sheets: neither distance nor walls nor floors stop it, and no figure has to stand on the scene, so it works
+  without a map too. If it could not have been done in the story, return the thing.
 - The table remembers the last 60 steps, until another scene opens or the server restarts; steps of the objects outlast a restart.
-- Not taken back: abilities used (only the zones they left), closing or opening the whole map with the fog, the eraser of the
+- Not taken back: abilities used (only the zones they left; give a spent charge back with “+” at the counter), closing or opening the whole map with the fog, the eraser of the
   pencil, texts of the sheets, a deleted character, thing of the library or scene: these come back with
   **Restore** in the list “Deleted”.
 - In a text field and under an open window Ctrl+Z is the browser's own. While the map is being set up, `Z` undoes its last wall.
@@ -132,10 +142,10 @@ one before it, and a player who has just ended a turn may guess why: leave an am
 **Damage the targets** stands under an ability in your log, **Heal the targets** under one that heals, and **Damage or healing**
 where the card does not say which. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
-down) or nothing, then **Deal damage** or **Heal**. The line then wears a ✓ on every page of yours, after a restart too;
+down) or nothing, then **Deal damage** or **Heal** (under an ability that heals, **Heal** stands first). The line then wears a ✓ on every page of yours, after a restart too;
 Ctrl+Z gives the hit points back and takes the mark off. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
-you say otherwise; the player learns nothing of it. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
+you say otherwise; the player learns nothing of it. So does the caster when he stands in the area of his own ability. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
 damage and no saving throw until you give him a share, while healing raises him like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
 
 **Saving throws of the targets.** When the ability asks for a save, the same window reminds you which: “DEX save, DC 14 · half on a
@@ -175,7 +185,9 @@ When you sit down at a table you know, one line stands under the name of the sce
 is a line of the log, and the lines before it stay. A return takes out of the log the rolls, abilities and messages of the session;
 they stay in its recording. What was said after **Stop the session** stays in the log.
 When the table has been on another scene and is back, **Return to the start** still means the start of the session, not the
-moment it came back; on a scene the table came to in the middle of a session, the start is the first time it came there.
+moment it came back; on a scene the table came to in the middle of a session, the start is the first time it came there, with the party.
+Only the scene on the table goes back. On the others figures, objects and doors stay as they are, while the hit points of characters
+and the log are shared by all scenes and go back as a whole. The question before the return names those scenes.
 Stopping the server ends the session in the same way: the lines before it go, and what is said after the server
 is back stays. If the disk did not take a part of the recording, the log stays whole.
 If the server falls, the recording goes on by itself when it is back, and with it the session. When the disk does not take
@@ -259,7 +271,10 @@ their pages follow by themselves.
   Move the figures yourself after that.
 - **Take the roof off**: the button **Cutaway** hides everything above this height. A level under the open sky needs none, so
   clear the box. The same button opens the wall that stands before the chosen figure: a round window appears in it, and the foot of
-  the wall stays. Floors, ceilings and stairs stay whole. What is seen does not change: with the fog of war on, a player finds in the
+  the wall stays. Floors, ceilings and stairs stay whole. The table finds the stairs by itself when they are at least half a metre
+  wide, their steps no higher than 45 cm and a ramp no steeper than 40°; others, and those whose faces are turned inside out, open
+  like a wall. A click takes what is drawn first, and the name of a figure lies over everything: take somebody behind the steps by
+  the name. What is seen does not change: with the fog of war on, a player finds in the
   window only what his character has seen.
 - **Floors**: when the table sees several floors in the file, the settings of a new level begin with **Split into
   floors**: until then the upper floor covers the figures on the lower one, on the players' screens too. One press splits
@@ -329,8 +344,20 @@ zone**, then click the map. The card of a placed thing holds its behaviour: open
 ## Abilities
 
 Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character in
-their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Abilities** (**Techniques** at a table with cursed energy); the player finds it in the slots of the bottom panel. Making your own is described in
+their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Abilities** (**Techniques** at a table with cursed energy); the player finds it in the slots of the bottom panel.
+
+For one of your own press **New** in **Abilities**, type a name and take a sample if you like. In its **Card** each field is saved as you
+leave it: what the players read, the target, the area, **To hit** (the attack of the sheet or dice of its own), **Damage or healing**
+(“2d6+3”; tick **it heals** for healing) and **Saving throw of the targets** (the DC comes from the sheet of whoever uses it: **Edit** → **Basics** → **Spellcasting ability**). The table rolls these dice by itself when the ability is
+used; the hit points are yours to change. For charges add a counter on the sheet (**Edit**, **Resources**, **+ counter**) and type its
+name into **Spends a counter**: the table takes the charge off and refuses the cast when there is none left. **Download the file** on
+the card gives the ability as a file for another campaign: there press **New**, then **From a file…**, and it comes as a draft. The rest is described in
 [Abilities](abilities.md).
+
+An item can give an ability: **Notes** of the character, **Inventory**, **+ item**, then **What the item gives** on its card. Only you choose
+the ability; its attack, its counter (durability, charges) and its bonuses the player may write too while the sheets are not locked. The
+ability and the bonuses work while the item is in hand or worn; from the bag the ability cannot be used, and its slot says so. The attack can be rolled at any time. **To the panel** on the card puts
+the ability or the attack into a slot. An ability that an item gives cannot be deleted, and the button names whose item it is.
 
 ## Pictures and sound
 
@@ -407,7 +434,7 @@ is off until you tick it: it asks GitHub for the number of the last release and 
 
 **Disk space** shows what the pictures, models, backups, removed scenes and session records take. It moves the pictures
 nobody needs to the bin, clears the scenes removed more than 30 days ago and the session records older than the last ten
-(the one being recorded stays; they wait 30 days in `backups/chronicle-removed` before they go for good). Only old backups go by themselves: the last ten of each reason stay.
+(the one being recorded stays; they wait 30 days in `backups/chronicle-removed` before they go for good). Only old backups go by themselves: of the copies made while you play the last twelve stay, ten minutes or more apart, and one a day for thirty days; of those made for a reason, a deletion or an edit of the file by hand, the last ten, of a map twenty.
 
 “Diagonal over the cells” there is one rule for the ruler, the label of a move and the circle of speed on a flat map: a
 straight line, one cell each, or 5, 10, 5 feet in turn. Six cells of 5 feet along a diagonal are 42, 30 or 45 feet. The ranges

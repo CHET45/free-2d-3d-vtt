@@ -10,7 +10,7 @@ export interface WorkshopLook {
   /** The campaign has no such character yet. */
   fresh: boolean;
   owner: string | null;
-  /** A Russian line per changed member of the sheet. */
+  /** A Russian line per changed member of the sheet (none for a new character), then what the file asks of abilities. */
   changes: string[];
   abilities: Array<{ name: string; action: 'update' | 'new' | 'fork' }>;
   /** Names of the things that will wait for the GM. */

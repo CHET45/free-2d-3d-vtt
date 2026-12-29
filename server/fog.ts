@@ -170,6 +170,11 @@ export interface Fog {
   /** «Сбросить туман»: forgets what the characters explored, met and last saw (null: every character). */
   reset(char: Id | null): void;
   /**
+   * Figurines and things were put back as they stood at another time: what the characters last saw of them is no memory of
+   * this world. Where they have been and whom they met stays. `update` with all of them follows.
+   */
+  putBack(): void;
+  /**
    * The scene stands otherwise from now on: all of its memory goes, with the fog off as well. Throws while the file still
    * holds the old one: a later start would open by it what nobody has seen.
    */
@@ -179,6 +184,11 @@ export interface Fog {
    * (fog-walk.ts `walked`); true while there is nothing to tell by.
    */
   walked(from: Vec3, trail: readonly Vec3[], to: Vec3, up?: Vec3): boolean;
+  /**
+   * Whether nothing of the scene stands between a figurine and a figurine or a thing beside it (`t:<id>`, `o:<id>`), where
+   * both are now: from its eyes, its chest or its feet to any part of the other. True while there is nothing to tell by.
+   */
+  arm(who: Id, key: string): boolean;
   /** The memory of a character as it is now, kept to be brought back by `back`; null while the fog keeps none of it. */
   keep(char: Id): FogKept | null;
   /**
@@ -1862,6 +1872,17 @@ export function openFog(o: {
       statusListeners.add(fn);
       return () => void statusListeners.delete(fn);
     },
+    putBack() {
+      if (!enabled || loading !== null) return;
+      for (const c of chars.values()) {
+        c.ghosts.clear();
+        c.lastSeen.clear();
+        c.live.clear();
+        c.ver++;
+      }
+      goneSoon = true;
+      dirty = true;
+    },
     reset(char) {
       if (!enabled || loading !== null) return;
       const list = char === null ? [...chars.values()] : [chars.get(char)].filter((c): c is CharFog => c !== undefined);
@@ -1903,6 +1924,18 @@ export function openFog(o: {
       }
       await store.flush();
       if (store.unsaved()) throw new Error('память тумана войны не записывается');
+    },
+    arm(who, key) {
+      const sight = core;
+      if (!enabled || sight === null) return true;
+      const r = reader(), now = o.clock();
+      const feet = tokenFeet(r, who, now);
+      const own = feet === null ? null : sight.stand(feet.o, { up: feet.up });
+      objCache = null;
+      const to = target(r, key, now);
+      // from inside a solid, or to what the scene has no box of, nothing can be told
+      if (own === null || own.eye === null || to.points.length === 0) return true;
+      return [own.eye, ...own.points].some((p) => sight.sees(p, to.points, to.ignore));
     },
     walked: (from, trail, to, up) => (!enabled || core === null ? true : walked(core, from, trail, to, up)),
     keep(char) {

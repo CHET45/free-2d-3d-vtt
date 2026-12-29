@@ -7,25 +7,32 @@ import type { Grid, Triangles } from './raster.ts';
 
 /** What stays whole over a place of the grid is between two heights, world metres; the first over the second: nothing. */
 export interface Climb extends Grid {
-  /** Two a place: the lower and the upper. */
+  /** Four a place: the lower and the upper of the highest, and of what is under it, a flight under a flight. */
   spans: Float32Array;
 }
+/** Numbers a place in `spans`. */
+export const EACH = 4;
 
 /** Between two rays, metres, and as many of them along a side at most. */
 const CELL = 0.1;
 const SIDE = 400;
 /** One goes up by so much from a place to the next, metres. */
-const STEP = 0.4;
+export const STEP = 0.45;
+/** What slants more is a roof, a tent or a rock and no ramp: the cosine of 42°. */
+const LEVEL = 0.743;
 /** What is narrower is the top of a wall or a rail, metres. */
 const BROAD = 0.5;
 /** One comes to a part of so much floor from the rest of it, though no steps show how, unless it lies so high, square metres and metres. */
 const AREA = 4;
 const RAISED = 1;
-/** With so much room under it only the slab one walks on stays, so thick, metres: what is behind it is a wall like any other. */
+/**
+ * With so much room under it, or so high over the floor, only the slab one walks on stays, so thick, metres: what is
+ * under it is a wall like any other, and somebody may stand behind it.
+ */
 const ROOM = 1.9;
 const SLAB = 0.4;
 /** Surfaces this near lie on one another, metres. */
-const TOUCH = 0.05;
+export const TOUCH = 0.05;
 /** Lower and higher than anything, metres: a video card need not know the infinite. */
 const FAR = 1e4;
 /** Places gone through in one step of the work. */
@@ -43,8 +50,8 @@ export function* climbSteps(triangles: Triangles, { x, z, w, d }: { x: number; z
   const { nx } = grid;
   const count = nx * grid.nz;
   const met: { place: number[]; y: number[]; up: boolean[] } = { place: [], y: [], up: [] };
-  const whole = yield* castDown(triangles, grid, (place, y, up) => {
-    if (y >= cut - TOUCH) return;
+  const whole = yield* castDown(triangles, grid, (place, y, up, level) => {
+    if (y >= cut - TOUCH || (up && level < LEVEL)) return;
     met.place.push(place);
     met.y.push(y);
     met.up.push(up);
@@ -52,6 +59,8 @@ export function* climbSteps(triangles: Triangles, { x, z, w, d }: { x: number; z
   if (!whole) return null;
 
   // the surfaces of each place side by side, the highest first; those one may stand on by themselves
+  yield* closeGaps(met, listsOf(met, count, true), nx);
+  yield;
   const [ups, downs] = [listsOf(met, count, true), listsOf(met, count, false)];
   const { from, y } = ups;
   const all = y.length;
@@ -109,15 +118,16 @@ export function* climbSteps(triangles: Triangles, { x, z, w, d }: { x: number; z
   const largest = parts.reduce((a, b) => (b.size > a.size ? b : a), { size: 0, low: 0 });
   const walked = parts.map((p) => p.size * cell * cell >= AREA && p.low <= largest.low + RAISED);
 
-  const own = new Float32Array(count * 2);
+  const own = new Float32Array(count * EACH);
   for (let p = 0; p < count; p++) {
-    own[p * 2] = FAR;
-    own[p * 2 + 1] = -FAR;
-    for (let n = from[p]; n < from[p + 1]; n++) {
-      if (part[n] < 0 || !walked[part[n]]) continue;
-      own[p * 2] = footOf(y[n], p, ups, downs);
-      own[p * 2 + 1] = y[n] + TOUCH;
-      break;
+    let at = p * EACH;
+    own.set([FAR, -FAR, FAR, -FAR], at);
+    let foot = Infinity;
+    for (let n = from[p]; n < from[p + 1] && at < (p + 1) * EACH; n++) {
+      if (part[n] < 0 || !walked[part[n]] || y[n] + TOUCH > foot || covered(y[n], p, ups, downs)) continue;
+      foot = footOf(y[n], p, ups, downs, parts[part[n]].low);
+      own.set([foot, y[n] + TOUCH], at);
+      at += 2;
     }
   }
   yield;
@@ -125,7 +135,17 @@ export function* climbSteps(triangles: Triangles, { x, z, w, d }: { x: number; z
   const spans = own.slice();
   const round = [-nx - 1, -nx, 1 - nx, -1, 1, nx - 1, nx, nx + 1];
   for (let p = nx + 1; p < count - nx - 1; p++) {
-    for (const o of round) if (own[(p + o) * 2 + 1] > spans[p * 2 + 1]) spans.set(own.subarray((p + o) * 2, (p + o) * 2 + 2), p * 2);
+    if (p % PLACES === PLACES - 1) yield;
+    const at = p * EACH;
+    for (const o of round) if (own[(p + o) * EACH + 1] > spans[at + 1]) spans.set(own.subarray((p + o) * EACH, (p + o) * EACH + 2), at);
+    // and the highest of what is under that
+    spans.set([FAR, -FAR], at + 2);
+    for (const o of [0, ...round]) {
+      for (const k of [0, 2]) {
+        const from = (p + o) * EACH + k;
+        if (own[from + 1] <= spans[at] && own[from + 1] > spans[at + 3]) spans.set(own.subarray(from, from + 2), at + 2);
+      }
+    }
   }
   return { ...grid, spans };
 }
@@ -146,8 +166,36 @@ function listsOf(met: { place: number[]; y: number[]; up: boolean[] }, count: nu
   return { from, y };
 }
 
-/** How far down what one walks on at a height goes: to the first room under it. */
-function footOf(top: number, place: number, ups: Lists, downs: Lists): number {
+/** A gap no wider than a place between two steps, or in a floor of planks, is no gap: it is as high as the lower side of it. */
+function* closeGaps(met: { place: number[]; y: number[]; up: boolean[] }, { from, y }: Lists, nx: number): Generator<void, void, void> {
+  const has = (p: number, low: number, high: number): number | null => {
+    for (let n = from[p]; n < from[p + 1]; n++) if (y[n] >= low && y[n] <= high) return y[n];
+    return null;
+  };
+  for (let p = nx; p < from.length - 1 - nx; p++) {
+    if (p % PLACES === PLACES - 1) yield;
+    for (const o of [1, nx]) {
+      for (let n = from[p - o]; n < from[p - o + 1]; n++) {
+        const over = has(p + o, y[n] - STEP, y[n] + STEP);
+        if (over === null) continue;
+        const [low, high] = [Math.min(y[n], over), Math.max(y[n], over)];
+        if (has(p, low - TOUCH, high + TOUCH) !== null) continue;
+        met.place.push(p);
+        met.y.push(low);
+        met.up.push(true);
+      }
+    }
+  }
+}
+
+/** Whether something lies on it: plates one on another are one step. */
+function covered(top: number, place: number, ups: Lists, downs: Lists): boolean {
+  const has = ({ from, y }: Lists, low: number, high: number): boolean => y.subarray(from[place], from[place + 1]).some((h) => h >= low && h <= high);
+  return has(downs, top - TOUCH, top + STEP) && has(ups, top + 2 * TOUCH, top + STEP + TOUCH);
+}
+
+/** How far down what one walks on at a height goes: to the first room under it; no farther than the slab when it is `ROOM` over the lowest floor one comes to it from. */
+function footOf(top: number, place: number, ups: Lists, downs: Lists, low: number): number {
   for (let n = downs.from[place]; n < downs.from[place + 1]; n++) {
     const under = downs.y[n];
     if (under >= top) continue;
@@ -155,13 +203,22 @@ function footOf(top: number, place: number, ups: Lists, downs: Lists): number {
     for (let m = ups.from[place]; m < ups.from[place + 1] && floor === -Infinity; m++) if (ups.y[m] <= under + TOUCH) floor = ups.y[m];
     if (floor > -Infinity && under - floor >= ROOM) return under - SLAB;
   }
-  return -FAR;
+  return top - low >= ROOM ? top - SLAB : -FAR;
+}
+
+/** The highest one walks on at a spot, no higher than `most`, metres; null: nothing. */
+export function topAt({ x: x0, z: z0, cell, nx, nz, spans }: Climb, x: number, z: number, most = Infinity): number | null {
+  const [i, k] = [Math.floor((x - x0) / cell), Math.floor((z - z0) / cell)];
+  if (i < 0 || k < 0 || i >= nx || k >= nz) return null;
+  const at = (k * nx + i) * EACH;
+  for (const n of [at, at + 2]) if (spans[n] < spans[n + 1] && spans[n + 1] - TOUCH <= most) return spans[n + 1] - TOUCH;
+  return null;
 }
 
 /** Whether a point is of what stays whole. */
 export function keeps({ x, z, cell, nx, nz, spans }: Climb, p: { x: number; y: number; z: number }): boolean {
   const [i, k] = [Math.floor((p.x - x) / cell), Math.floor((p.z - z) / cell)];
   if (i < 0 || k < 0 || i >= nx || k >= nz) return false;
-  const at = (k * nx + i) * 2;
-  return p.y > spans[at] && p.y < spans[at + 1];
+  const at = (k * nx + i) * EACH;
+  return (p.y > spans[at] && p.y < spans[at + 1]) || (p.y > spans[at + 2] && p.y < spans[at + 3]);
 }

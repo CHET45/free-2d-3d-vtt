@@ -86,7 +86,13 @@ export function copyText(p: FileProblem): string {
 
 /** The badge of «Настройки»: how many files have a problem; '' draws none. */
 export function problemsBadge(list: readonly FileProblem[]): string {
-  return list.length ? String(list.length) : '';
+  const n = seriousProblems(list).length;
+  return n ? String(n) : '';
+}
+
+/** The files but those that only lack the words for the players: a new ability has none for a while, and its card says so. */
+export function seriousProblems(list: readonly FileProblem[]): FileProblem[] {
+  return list.filter((p) => p.level === 'error' || p.issues.length === 0 || p.issues.some((i) => i.path !== '/description' || i.code !== 'missing'));
 }
 
 /** Russian plural: 1 ошибка, 2 ошибки, 5 ошибок. */

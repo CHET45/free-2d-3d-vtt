@@ -182,8 +182,8 @@ test('what one walks on is cut neither for the eye nor for the pointer, by one g
   const hole = opened();
   const step = at(0.05, 1.3, 1.05);
   assert.equal(hole.cuts(step), true);
-  // four places of half a metre from (-0.5, 0.5): the one at (0…0.5, 1…1.5) is walked on at 1.4 m
-  const climb = { x: -0.5, z: 0.5, cell: 0.5, nx: 2, nz: 2, spans: new Float32Array([1e4, -1e4, 1e4, -1e4, 1e4, -1e4, 0, 1.4]) };
+  // four places of half a metre from (-0.5, 0.5): the one at (0…0.5, 1…1.5) is walked on at 1.4 m, under a landing at 5.2
+  const climb = { x: -0.5, z: 0.5, cell: 0.5, nx: 2, nz: 2, spans: new Float32Array([...Array.from({ length: 6 }, () => [1e4, -1e4]).flat(), 5, 5.2, 0, 1.4]) };
   const camera = eyeAt([0, 4, 10], [0, 0.9, 0]);
   hole.walk(climb);
   hole.aim(camera, WIDTH, HEIGHT, him(), 1);

@@ -4,9 +4,11 @@
 // the Core of a scene are its old cases. Public code.
 
 import { html, nothing } from 'lit-html';
-import type { Id, Mech, ObjectRight } from '../../../shared/model.ts';
+import type { Id, Mech, ObjectRight, Token, Vec3 } from '../../../shared/model.ts';
 import { mechOf, publicState, statesOf } from '../../../shared/objects/mech.ts';
-import { stopAt } from '../../../shared/objects/motion.ts';
+import { bottomOf } from '../../../shared/objects/carry.ts';
+import { takes } from '../../../shared/objects/feet.ts';
+import { motionRuns, stopAt } from '../../../shared/objects/motion.ts';
 import { shapeBounds } from '../../../shared/objects/shapes.ts';
 import { RIGHTS } from '../../../shared/objects/traits/control.ts';
 import { isPortable, mayControlObject, mayPlaceObject } from '../../../shared/permissions.ts';
@@ -52,14 +54,35 @@ export function doorOf(table: Table<TableHost>, id: Id | null): Id | null {
   return table.role === 'gm' || (v.view === 'public' && playerRights(table, v).includes('operate')) ? id : null;
 }
 
-/** A figurine of his own that may take the thing in hand: the selected one, the active caster, else the first. */
+/**
+ * Whether a figurine is surely too far off to take the thing with the right to carry alone, by where both stand on this
+ * page. What it cannot be sure of (a wall it may not know of, a thing on its way or on what carries it, a piece of the
+ * scene) it leaves to the server, whose one answer tells no more.
+ */
+function tooFar(table: Table<TableHost>, v: ObjectPublic, id: Id): boolean {
+  const { store } = table;
+  const feet = (t: Pick<Token, 'p' | 'height' | 'carrier'> | undefined): Vec3 | null => (t === undefined || t.carrier !== undefined ? null : [t.p[0], t.p[1] + (t.height ?? 0) * FT, t.p[2]]);
+  const who = feet(store.token(id));
+  const scale = store.charOf(id)?.look.scale;
+  if (who === null) return false;
+  if (v.carrier?.kind === 'token') {
+    const by = feet(store.token(v.carrier.id));
+    const holder = store.charOf(v.carrier.id);
+    return by !== null && holder !== undefined && !takes(who, by, scale, holder.look.scale ?? 1);
+  }
+  if (v.carrier !== undefined || v.body.kind !== 'shape' || motionRuns(v.motion, table.clock.now())) return false;
+  return !takes(who, bottomOf({ origin: [0, 0, 0], ...shapeBounds(v.body.shape) }, { p: v.p, ry: v.ry }, v.s), scale);
+}
+
+/** A figurine of his own that may take the thing in hand: the selected one, else, with the right to carry alone, one that gets to it, the active caster first. */
 function handFigure(table: Table<TableHost>, v: ObjectPublic): Id | null {
   const { store } = table;
   const w = pageControlWorld(table);
   const own = store.myChars().flatMap((c) => store.tokensOf(c.id)).filter((t) => !t.hidden
     && mayControlObject(PLAYER, v, 'carry', { ...w, mine: (c) => c === t.char && w.mine(c) }).ok);
-  const pick = (id: Id | null) => own.find((t) => t.id === id)?.id;
-  return pick(store.selection()) ?? pick(store.activeCaster()) ?? own[0]?.id ?? null;
+  const pick = (id: Id | null, of = own) => of.find((t) => t.id === id)?.id;
+  const near = own.length > 1 && !mayControlObject(PLAYER, v, 'move', w).ok ? own.filter((t) => !tooFar(table, v, t.id)) : [];
+  return pick(store.selection()) ?? pick(store.activeCaster(), near) ?? near[0]?.id ?? pick(store.activeCaster()) ?? own[0]?.id ?? null;
 }
 
 /** A thing of at most five feet across and ten long flies; so does every thing given as portable and the Core. */
@@ -106,6 +129,13 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
   const held = figure !== null && v.carrier?.kind === 'token' && v.carrier.id === figure;
   const by = v.carrier?.kind === 'token' ? v.carrier.id : null;
   const mine = by !== null && store.myChars().some((c) => store.tokensOf(c.id).some((x) => x.id === by));
+  /** Before he takes or throws it: said at once when the figurine is surely too far, in the server's own words. */
+  const within = (to: Id): boolean => {
+    const now = store.object(id);
+    const far = !can('move') && now !== undefined && now.view === 'public' && tooFar(table, now, to);
+    if (far) table.toast(t('До этой вещи не дотянуться: подойдите ближе'));
+    return !far;
+  };
   const moves = !zone && mayPlaceObject(PLAYER, v, pageControlWorld(table), mine).ok;
   const turns = can('turn') && !zone && v.carrier === undefined;
   const ops: Tpl[] = [];
@@ -127,14 +157,14 @@ export function controlBlock(table: Table<TableHost>, id: Id, o: { line?: Tpl; d
     }
   }
   const row = [
-    hand && !held ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
+    hand && !held ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && within(figure) && send({ kind: 'give', id, to: figure })}>${t('В руку')}</button>` : nothing,
     moves ? html`<button class="btn" type="button" title=${t('Щёлкните по месту на сцене')}
       @click=${() => startPlayerHand(table, id, isPortable(v) ? 'place' : 'move', hand, !can('move'))}>${t('Переставить')}</button>` : nothing,
     turns ? html`<button class="icon-btn small" type="button" title=${t('Повернуть влево')} aria-label=${t('Повернуть влево')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, TURN) } })}>⟲</button>
       <button class="icon-btn small" type="button" title=${t('Повернуть вправо')} aria-label=${t('Повернуть вправо')}
       @click=${() => send({ kind: 'move', id, to: { p: [v.p[0], v.p[1], v.p[2]], ry: turned(v.ry, -TURN) } })}>⟳</button>` : nothing,
-    hand && throwable(v) ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => startPlayerHand(table, id, 'throw')}>${t('Бросить')}</button>` : nothing,
+    hand && throwable(v) ? html`<button class="btn" type="button" ?disabled=${figure === null} @click=${() => figure !== null && (mine || within(figure)) && startPlayerHand(table, id, 'throw')}>${t('Бросить')}</button>` : nothing,
     can('dismiss') ? html`<button class="btn" type="button" title=${o.dismissTitle ?? ''}
       @click=${() => send({ kind: 'remove', ids: [id] }, o.dismissed)}>${o.dismissLabel ?? t('Убрать')}</button>` : nothing,
   ];

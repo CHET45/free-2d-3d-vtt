@@ -35,6 +35,11 @@ const LIFT = 0.025;
 const FILL = 0x9fd4ff;
 const EDGE = 0xd8efff;
 const OVER = 0xffb84d;
+/** On stairs the area lies on the steps in pieces so long, metres, and no more of them from the middle out. */
+const PIECE = 0.2;
+const PIECES = 48;
+/** Heights this near are one floor, metres. */
+const FLAT = 0.03;
 /** What was never explored is looked for in steps so long, metres. */
 const DARK_STEP = 0.2;
 /** A door that swings, the fog that opens: the area is measured anew this often while it is shown, seconds. */
@@ -62,6 +67,32 @@ export function areaEnd(at: Around, [x, y, z]: Vec3, dx: number, dz: number, far
   const last = Math.min(end, far);
   for (let r = 0; r < last; r += DARK_STEP) if (at.dark({ x: x + dx * r, y, z: z + dz * r })) return r;
   return at.dark({ x: x + dx * last, y, z: z + dz * last }) ? last : end;
+}
+
+interface Lay { long: number; heights: Float32Array }
+const sameLay = (a: Lay | null, b: Lay | null): boolean => a === b || (a !== null && b !== null && a.heights.every((y, i) => y === b.heights[i]));
+
+/**
+ * How high the area lies where the floor is not flat: by the direction and then by the piece from the middle out, metres,
+ * `long` each; null: it is flat. `heightAt`: what one walks on at a spot, no more than a step over a height; null: nobody
+ * knows, and it goes on as it was.
+ */
+export function layOf([x, y, z]: Vec3, radii: Float32Array, heightAt: (x: number, z: number, near: number) => number | null): Lay | null {
+  const long = Math.max(PIECE, Math.max(...radii) / PIECES);
+  const heights = new Float32Array(radii.length * PIECES).fill(y);
+  let flat = true;
+  for (let i = 0; i < radii.length; i++) {
+    const a = ((i + 0.5) / radii.length) * Math.PI * 2;
+    const far = Math.max(radii[i], radii[(i + 1) % radii.length]);
+    let h = y;
+    for (let k = 0; k < PIECES && k * long < far; k++) {
+      const r = (k + 0.5) * long;
+      h = heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r, h) ?? h;
+      heights[i * PIECES + k] = h;
+      flat &&= Math.abs(h - y) <= FLAT;
+    }
+  }
+  return flat ? null : { long, heights };
 }
 
 /** What this page knows round a spot of its scene. */
@@ -136,7 +167,10 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   const edge = new THREE.LineLoop(edgeGeo, edgeMat);
   const group = new THREE.Group();
   group.name = 'speed-ring';
-  for (const o of [fill, edge]) {
+  // the area on steps, a piece at the height of each: made when it is first needed
+  const steps = new THREE.Mesh(new THREE.BufferGeometry(), fillMat);
+  steps.visible = false;
+  for (const o of [fill, edge, steps]) {
     o.frustumCulled = false;
     o.renderOrder = 4;
     group.add(o);
@@ -154,6 +188,7 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
   let shownKey = '';
   /** The edge drawn, metres in each direction, and how long ago it was measured, seconds. */
   let shown: Float32Array = new Float32Array(0);
+  let lay: Lay | null = null;
   let measured = 0;
   let note = '';
   const feet = new THREE.Vector3();
@@ -181,6 +216,36 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     return reachOutline(reach, SIDES, (dx, dz, far) => areaEnd(at, center, dx, dz, far));
   };
 
+  const drawSteps = (cx: number, cz: number, radii: Float32Array, { long, heights }: Lay, rim: THREE.BufferAttribute): void => {
+    let sp = steps.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!sp) {
+      const all = SIDES * PIECES;
+      steps.geometry.setAttribute('position', sp = new THREE.BufferAttribute(new Float32Array(all * 12), 3));
+      const corners = new Uint32Array(all * 6);
+      for (let n = 0; n < all; n++) corners.set([0, 1, 2, 0, 2, 3].map((c) => n * 4 + c), n * 6);
+      steps.geometry.setIndex(new THREE.BufferAttribute(corners, 1));
+    }
+    let n = 0;
+    for (let i = 0; i < SIDES; i++) {
+      const next = (i + 1) % SIDES;
+      const [a, b] = [(i / SIDES) * Math.PI * 2, (next / SIDES) * Math.PI * 2];
+      const [ax, az, bx, bz] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+      for (let k = 0; k < PIECES && k * long < Math.max(radii[i], radii[next]); k++) {
+        const y = heights[i * PIECES + k] + LIFT;
+        const [from, to] = [k * long, (k + 1) * long];
+        const [a0, a1, b0, b1] = [Math.min(from, radii[i]), Math.min(to, radii[i]), Math.min(from, radii[next]), Math.min(to, radii[next])];
+        sp.setXYZ(n++, cx + ax * a0, y, cz + az * a0);
+        sp.setXYZ(n++, cx + ax * a1, y, cz + az * a1);
+        sp.setXYZ(n++, cx + bx * b1, y, cz + bz * b1);
+        sp.setXYZ(n++, cx + bx * b0, y, cz + bz * b0);
+      }
+      const last = Math.min(PIECES, Math.max(1, Math.ceil(radii[i] / long))) - 1;
+      rim.setY(i, heights[i * PIECES + last] + LIFT);
+    }
+    steps.geometry.setDrawRange(0, n / 4 * 6);
+    sp.needsUpdate = true;
+  };
+
   const draw = ([cx, cy, cz]: Vec3, radii: Float32Array, over: boolean): void => {
     const y = cy + LIFT;
     const fp = fillGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -193,7 +258,10 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
       ep.setXYZ(i, x, y, z);
     }
     fp.needsUpdate = true;
+    if (lay) drawSteps(cx, cz, radii, lay, ep);
     ep.needsUpdate = true;
+    fill.visible = lay === null;
+    steps.visible = lay !== null;
     edgeMat.color.setHex(over ? OVER : EDGE);
     group.visible = true;
   };
@@ -227,8 +295,10 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
     if (key !== shownKey || (group.visible && measured >= AGAIN_S)) {
       measured = 0;
       const radii = ring.left > 0 ? edgeOf(center, ring) : null;
-      if (key !== shownKey || radii?.some((r, i) => r !== shown[i])) {
+      const laid = radii && ctx.walkedAt ? layOf(center, radii, ctx.walkedAt) : null;
+      if (key !== shownKey || radii?.some((r, i) => r !== shown[i]) || !sameLay(lay, laid)) {
         shownKey = key;
+        lay = laid;
         if (radii) draw(center, (shown = radii), over);
         else group.visible = false;
         redraw = true;
@@ -251,6 +321,7 @@ export function attachSpeedRing(table: Table): SpeedRingLayer | null {
       for (const off of [offFrame, offHints, offDrop, offTokens, offTurn, offSel]) off();
       group.removeFromParent();
       fillGeo.dispose();
+      steps.geometry.dispose();
       edgeGeo.dispose();
       fillMat.dispose();
       edgeMat.dispose();

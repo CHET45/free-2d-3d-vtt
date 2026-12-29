@@ -108,3 +108,9 @@ test('a line keeps its edges and its values, whatever the values are', async () 
   assert.equal(words('Сцена «Двор» не собралась: Нет сцены «Двор». Есть: example\nВозвращаю «example».'), 'The scene “Двор” could not be built: There is no scene “Двор”. There are: example\nGoing back to “example”.');
   assert.equal(words('plain words'), 'plain words');
 });
+
+test('where `campaign.mjs place` puts a figure is said in English to the last letter', async () => {
+  const { EN_TOOLS } = await import('./lang/en.ts');
+  await speakHere('en', EN_TOOLS);
+  assert.equal(words('будет поставлена: «Гром» (скрыта) — 5.4; 9.8 м'), 'to be placed: “Гром” (hidden) at 5.4, 9.8 m');
+});

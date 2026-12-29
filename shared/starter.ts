@@ -22,6 +22,8 @@ export function createStarter() {
   let back: Map<string, string> | null = null;
   /** What `fill` itself put in, by entity: the translation and the text of the file. */
   const turned = new Map<string, Map<string, string>>();
+  /** Names the program itself gave: as they are kept and in the language of this page, by entity. */
+  const given = new Map<string, { was: string; here: string }>();
   let any = false;
 
   const word = (text: string): string | undefined => (Object.hasOwn(words, text) ? words[text] : undefined);
@@ -58,7 +60,11 @@ export function createStarter() {
     // a prepared encounter
     if (typeof o.name === 'string' && Array.isArray(o.figures)) return;
     // it came anew: a name the GM gave it since is his, though it reads as the translation did
-    if (typeof o.id === 'string' && typeof o.name === 'string') turned.delete(o.id);
+    if (typeof o.id === 'string' && typeof o.name === 'string') {
+      turned.delete(o.id);
+      const name = given.get(o.id);
+      if (name?.was === o.name) o.name = name.here;
+    }
     if (o.kind === 'npc') {
       // the rest of a sheet is the GM's: nothing of it comes with the table
       if (ofStarter(o)) for (const key of ['name', 'subtitle', 'gmNotes']) put(o, key);
@@ -93,6 +99,11 @@ export function createStarter() {
       back = null;
       any = true;
     },
+    /** A name the program gives the entity `id` when the GM gave none (the door of a level): `was` is kept, `here` is shown. */
+    called(id: string, was: string, here: string): void {
+      given.set(id, { was, here });
+      any = true;
+    },
     word,
     /** The title of a scene in the language of this page: only the example scenes have another one. */
     title,
@@ -113,6 +124,8 @@ export function createStarter() {
      */
     originalOf(id: string | null, text: string): string {
       if (id === null) return text;
+      const name = given.get(id);
+      if (name?.here === text) return name.was;
       return ids.has(id) ? starter.original(text) : turned.get(id)?.get(text) ?? text;
     },
     /** The same of a scene's title and the name of its lowest floor. */

@@ -148,6 +148,7 @@ An object made from the template gets a copy of them:
 
 - `control` is **Players’ control**: `who` is `"party"` or a list of character ids (up to 12), `may` is what is
   allowed: `move`, `turn`, `operate`, `carry`, `dismiss`. With `carry` the holder also puts the thing down and hands it over, within 3 m;
+  with `carry` alone a thing is taken, off the floor or out of another hand, within 3 m too and not through a wall;
 - `portable` is **Portable**, with no settings; figures only;
 - `container` is **Stash**: `inside` is what lies inside (only the game master sees it), `"shown": true` means the
   players already see the text; not on a zone;

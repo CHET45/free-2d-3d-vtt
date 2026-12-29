@@ -1,7 +1,7 @@
 // «Архивы мастерской»: an archive is looked at, then accepted; a thing that waits goes to the catalog with its DC.
 
 import { FakeEvent, dom, byText, click, text } from '../../table/ui/fake-html.mjs';
-import { tableBench } from '../../table/ui/bench.mjs';
+import { gm, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mountWorkshopDesk } from './workshop-desk.ts';
@@ -55,4 +55,49 @@ test('an archive is shown, accepted with what was seen, and the things it brough
   await later();
   assert.deepEqual(JSON.parse(asked.at(-1).body), { id: 'axe', dc: 14, defects: '' });
   assert.doesNotMatch(text(host), /ждёт проверки/);
+});
+
+test('a new character: what the file asks of abilities is read before «Принять», and the whole archive has a name of its own', async () => {
+  dom.reset();
+  const asks = 'Предмет «Жезл» просит способность «Тайна» и не получит её. Дать её можно в инвентаре персонажа';
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ look: { ...LOOK, fresh: true, changes: [asks] } }) });
+  const b = tableBench({ role: 'gm' });
+  b.connect(snapshot({ you: { role: 'gm' }, chars: [gm('rin', 'Рин', { kind: 'pc', abilities: ['doom'], records: { people: [], diary: [], pages: [], inventory: { vis: {}, items: [] } } })],
+    abilities: [{ view: 'gm', rev: 1, id: 'doom', name: 'Приговор', status: 'draft', effective: 'draft', remarks: [], icon: { glyph: 'A', color: '#ffffff' }, castBy: 'gm' }] }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  mountWorkshopDesk(host, b.table, { onShow: () => {} });
+  dom.flush();
+  assert.deepEqual([...host.querySelectorAll('a')].map((a) => a.getAttribute('download')), ['rin.character.zip', 'rin.gm.character.zip']);
+  assert.match(text(host), /игроку его не отдавайте/);
+  const input = host.querySelector('input[type="file"]');
+  input.files = [{ name: 'rin.character.zip' }];
+  input.dispatchEvent(new FakeEvent('change'));
+  await later();
+  assert.ok(text(host).includes(asks));
+});
+
+test('beside the archive of a character: the whole one while the GM keeps an ability to himself, and which workshop opens the ability of an item', async () => {
+  const ability = (id, extra = {}) => ({ view: 'gm', rev: 1, id, name: id, status: 'draft', effective: 'draft', remarks: [], icon: { glyph: 'A', color: '#ffffff' }, ...extra });
+  const item = (of) => ({ id: 'wand', name: 'Жезл', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], attack: null, ability: of, counter: null, by: '' });
+  const records = (of) => ({ people: [], diary: [], pages: [], inventory: { vis: {}, items: [item(of)] } });
+  let bench;
+  const seen = (host) => [[...host.querySelectorAll('a')].map((a) => a.getAttribute('href').replace('/gm/api/workshop/', '')), /не старее этой версии/.test(text(host))];
+  const shown = (abilities, of) => {
+    dom.reset();
+    const b = bench = tableBench({ role: 'gm' });
+    b.connect(snapshot({ you: { role: 'gm' }, chars: [gm('rin', 'Рин', { kind: 'pc', abilities, records: records(of) })], abilities: [ability('spark'), ability('doom', { castBy: 'gm' })] }));
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountWorkshopDesk(host, b.table, { onShow: () => {} });
+    dom.flush();
+    return seen(host);
+  };
+  assert.deepEqual(shown(['spark'], null), [['file/rin'], false]);
+  assert.deepEqual(shown(['spark', 'doom'], null), [['file/rin', 'file/rin?whole=1'], false]);
+  assert.deepEqual(shown([], 'spark'), [['file/rin'], true]);
+  assert.deepEqual(shown([], 'doom'), [['file/rin', 'file/rin?whole=1'], false]);
+  // the ability is opened to the players while the page stands
+  bench.delta({ abilities: [ability('doom')] });
+  assert.deepEqual(seen(document.body.lastChild), [['file/rin'], true]);
 });

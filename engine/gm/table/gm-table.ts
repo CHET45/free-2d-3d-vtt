@@ -8,6 +8,7 @@ import { PROTOCOL } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
 import type { GmShell } from '../console.ts';
 import { mountCastDamage } from './cast-damage.ts';
+import { mountGiftBack } from './gift-back.ts';
 import { gmFigurineRows, gmVitalsChip } from './card-gm.ts';
 import { mountKeySheet } from './keys.ts';
 import { mountCampaignTitle, mountDiagonal, mountEnergySwitch, mountPlayerRights, mountStatLabels, mountTableLang, mountWealthTexts } from './campaign-rules.ts';
@@ -118,6 +119,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   table.slots.choosePicture = pictureChoice(table);
   mountShowPicture(table);
   mountCastDamage(table);
+  mountGiftBack(table);
   mountTurnQueue(table);
   noteHelper(table);
   mountKeySheet(table);

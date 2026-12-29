@@ -1,10 +1,10 @@
 # What a scene is made of
 
-A scene is either flat (2D: a picture with a grid) or solid (3D: code). A flat one is easier to make in the browser, see
-[Scenes and the map](game-master.md#scenes-and-the-map); the table then writes the files itself.
+A scene is either flat (2D: a picture with a grid) or solid (3D: a GLB file or code). A flat one and a level from a GLB file are easier to make in the
+browser, see [Scenes and the map](game-master.md#scenes-and-the-map); the table then writes the files itself.
 
-Flat scenes made in the browser lie in the folder `scenes/` beside your campaign, [apart from the
-program](quick-start.md#where-your-things-are). A 3D scene is built with the program and lies in the program's own
+Scenes made in the browser lie in the folder `scenes/` beside your campaign, [apart from the
+program](quick-start.md#where-your-things-are). A 3D scene of code is built with the program and lies in the program's own
 `scenes/`.
 
 ## A 2D scene

@@ -15,6 +15,8 @@ export const feetOf = (scale: number | undefined): number => FEET * Math.max(1, 
 export const REACH = 3;
 /** How high over the feet and how far under them the hand gets, metres. */
 const REACH_UP = 2;
+/** How high over the feet it gets for what it takes, metres: a shelf over the head, and still not the next storey. */
+const TAKE_UP = 2.4;
 
 /** How far the hand of a figurine of this size gets. */
 export const reachOf = (scale: number | undefined): number => REACH + feetOf(scale) - FEET;
@@ -23,6 +25,17 @@ export const reachOf = (scale: number | undefined): number => REACH + feetOf(sca
 export function reaches(from: Readonly<Vec3>, spot: Readonly<Vec3>, scale?: number, to?: number): boolean {
   const far = reachOf(scale) + feetOf(to) - FEET;
   return Math.hypot(spot[0] - from[0], spot[2] - from[2]) <= far + 0.01 && Math.abs(spot[1] - from[1]) <= REACH_UP * Math.max(1, scale ?? 1);
+}
+
+/**
+ * Whether the hand of a figurine at `from` gets to a thing whose bottom is at `spot`, to take it, or, `holder` given, to
+ * the figurine of that size that stands at `spot` with the thing in its hand: as far to the side as `reaches`, a little higher.
+ */
+export function takes(from: Readonly<Vec3>, spot: Readonly<Vec3>, scale?: number, holder?: number): boolean {
+  const far = reachOf(scale) + feetOf(holder) - FEET;
+  const tall = Math.max(1, scale ?? 1, holder ?? 1);
+  const up = spot[1] - from[1];
+  return Math.hypot(spot[0] - from[0], spot[2] - from[2]) <= far + 0.01 && up <= TAKE_UP * tall + 0.01 && -up <= REACH_UP * tall + 0.01;
 }
 
 /** The spots round a figurine at `p`, `r` off its middle: the side of `press` first, then those next to it on both sides, the far side last. */

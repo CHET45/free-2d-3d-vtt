@@ -1091,6 +1091,30 @@ describe('the fog of war on the server: cost of a drag and robustness', () => {
     await r.fog.close();
   });
 
+  test('a table put back to another time leaves nobody a ghost of what stood there meanwhile; where one has been stays known', async () => {
+    const r = rig({ dir: scratch('fog-put-back') });
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    await r.fog.settled();
+    assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'ghost');
+    const known = new Uint8Array(r.fog.eyes('ilya')!.explored);
+    // Akira is gone with all that came later, the shade stands where it stood
+    r.w.dropToken('t-akira');
+    r.fog.putBack();
+    r.fog.update({ ...emptyTouched(), tokens: new Set([...r.w.tokens()].map((t) => t.id)), settings: true }, r.clock.now());
+    await r.fog.settled();
+    for (const key of ['t:t-shade', 't:t-akira']) assert.equal(r.fog.verdict(MIO, key), 'none', key);
+    assert.equal(r.fog.met(MIO, 't-akira'), false);
+    assert.equal(r.fog.met(MIO, 't-shade'), true);
+    assert.deepEqual(new Uint8Array(r.fog.eyes('ilya')!.explored), known);
+    // and what he sees from now on he remembers as ever
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'ghost');
+  });
+
   test('removed figurines and things leave the memory, and the file, unless a character still holds their ghost', async () => {
     const dir = scratch('fog-forget');
     const r = rig({ dir });

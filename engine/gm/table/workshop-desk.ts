@@ -2,6 +2,7 @@
 // character's archive is given out, and the players' things for «Созидание» wait here for the GM (server/desk-http.ts).
 
 import { html, nothing } from 'lit-html';
+import { knownAbilities, usesAbility } from '../../../shared/item-abilities.ts';
 import { plural } from '../../../shared/objects/rules.ts';
 import type { ThingDraft, WorkshopLook } from '../../../shared/protocol.ts';
 import type { Table } from '../../table/table.ts';
@@ -99,7 +100,7 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
     return html`<div class="gm-item" role="group" aria-label=${t('Что поменяет архив')}>
       <div class="gm-item-t"><b>${l.name}</b><span>${l.fresh ? t('новый персонаж') : l.owner ? t`игрок: ${l.owner}` : t('свободен')}</span></div>
       ${l.dirty ? nothing : html`<p class="gm-note">${t('В архиве то же, что в кампании. Принимать нечего.')}</p>`}
-      ${l.fresh ? nothing : lines(t('Лист'), l.changes)}
+      ${lines(t('Лист'), l.changes)}
       ${lines(t('Способности'), l.abilities.map((a) => `${a.name}: ${ACTIONS[a.action]}`))}
       ${lines(t('Вещи для Созидания, на вашу проверку'), l.things)}
       ${l.files ? html`<p class="gm-note">${t`Новых картинок и моделей: ${l.files}.`}</p>` : nothing}
@@ -134,9 +135,13 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
     </li>`;
   }
 
-  const view = mountView(host, store, ['chars', 'phase'], () => {
+  const view = mountView(host, store, ['chars', 'abilities', 'phase'], () => {
     const chars = store.chars().filter((c) => c.kind === 'pc');
     const chosen = chars.find((c) => c.id === give) ?? chars[0];
+    const secret = (id: string): boolean => { const a = store.ability(id); return a !== undefined && 'castBy' in a && a.castBy === 'gm'; };
+    const sheet = chosen && chosen.view !== 'card' ? chosen : null;
+    const whole = sheet !== null && store.abilities().some((a) => secret(a.id) && usesAbility(sheet, a.id));
+    const byItem = sheet !== null && knownAbilities(sheet).some((id) => !sheet.abilities.includes(id) && !secret(id));
     const waits = things.length ? plural(things.length, [t`${things.length} вещь ждёт проверки`, t`${things.length} вещи ждут проверки`, t`${things.length} вещей ждут проверки`]) : '';
     return html`<details class="gm-item gm-desk"><summary><b>${t('Архивы мастерской')}</b>${waits ? html` <span class="sh-chip">${waits}</span>` : nothing}</summary>
       <p class="gm-note">${t('Игрок правит персонажа в мастерской без сервера и присылает вам файл .character.zip. Сначала вы увидите, что поменяется.')}</p>
@@ -147,7 +152,10 @@ export function mountWorkshopDesk(host: HTMLElement, table: Table, tab: Pick<GmT
       ${chosen ? html`<div class="gm-scenes-line"><label class="gm-field"><span>${t('Выдать архив игроку')}</span>
         <select class="inp" @change=${(e: Event) => { give = (e.target as HTMLSelectElement).value; view.refresh(); }}>
           ${chars.map((c) => html`<option value=${c.id} ?selected=${c.id === chosen.id}>${c.name}</option>`)}</select></label>
-        <a class="btn" href=${`/gm/api/workshop/file/${chosen.id}`} download=${`${chosen.id}.character.zip`}>${t('Скачать')}</a></div>` : nothing}
+        <a class="btn" href=${`/gm/api/workshop/file/${chosen.id}`} download=${`${chosen.id}.character.zip`}>${t('Скачать')}</a>
+        ${whole ? html`<a class="btn" href=${`/gm/api/workshop/file/${chosen.id}?whole=1`} download=${`${chosen.id}.gm.character.zip`}>${t('Полный, для вас')}</a>` : nothing}</div>` : nothing}
+      ${whole ? html`<p class="gm-note">${t('Способностей, которые применяет только ведущий, в архиве для игрока нет. Когда архив вернётся, они останутся на месте. «Полный, для вас» их везёт в другую кампанию: игроку его не отдавайте.')}</p>` : nothing}
+      ${byItem ? html`<p class="gm-note">${t('Персонажу даёт способность его предмет. Такой архив откроет мастерская не старее этой версии стола. Старая ответит «на этот ресурс нет ссылки»: пусть игрок обновит страницу мастерской.')}</p>` : nothing}
       ${things.length ? html`<b>${t('Вещи игроков для Созидания')}</b><ul class="gm-desk-things">${things.map(thingCard)}</ul>` : nothing}
     </details>`;
   });

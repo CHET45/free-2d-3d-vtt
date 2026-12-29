@@ -49,7 +49,7 @@ const box = (x0: number, z0: number, x1: number, z1: number): MapWall[] => [
 ];
 const near = (p: Vec3, q: Vec3): void => assert.ok(Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.01, `${p} is not ${q}`);
 
-test('with the right to carry alone: not through a wall, not off the map, not where he does not see; beside him yes', async () => {
+test('with the right to carry alone: not through a wall, not off the map, not where he does not see; beside him and over a low fence yes', async () => {
   const root = scratch('reach');
   const campaignDir = path.join(root, 'campaign');
   writeCampaign(campaignDir, {
@@ -66,13 +66,20 @@ test('with the right to carry alone: not through a wall, not off the map, not wh
     const take = async () => assert.ok((await mio.request('object:set', { op: { kind: 'give', id, to: 't-rin' } })).ok);
     await take();
     const answers = [];
-    // past the wall, past the edge, over the low fence, and one too far in the open: the same words, so none tells of a wall
-    for (const at of [[7, 0, 1], [5, 0, -0.5], [4, 0, 1], [5, 0, 5]] as Vec3[]) answers.push(await mio.request('object:set', { op: { kind: 'place', id, at } }));
+    // past the wall, past the edge, round the end of the wall that is the edge, and one too far in the open: the same words, so none tells of a wall
+    for (const at of [[7, 0, 1], [5, 0, -0.5], [6.3, 0, 0.1], [5, 0, 5]] as Vec3[]) answers.push(await mio.request('object:set', { op: { kind: 'place', id, at } }));
     for (const r of answers) assert.deepEqual(r, answers[0]);
     assert.ok(!answers[0].ok && /подойдите ближе или бросьте/.test(answers[0].msg ?? ''), JSON.stringify(answers[0]));
-    const over = await mio.request('object:set', { op: { kind: 'give', id, to: 't-shade' } });
-    assert.ok(!over.ok && over.code === 'bad-input', 'nor into a hand past what stands between');
-    assert.ok((await mio.request('object:set', { op: { kind: 'place', id, at: [5, 0, 3] } })).ok);
+    const stand = async (p: Vec3) => assert.ok((await gm.request('token:move', { id: 't-shade', p, ry: 0, final: true })).ok);
+    await stand([6.8, 0, 1]);
+    const past = await mio.request('object:set', { op: { kind: 'give', id, to: 't-shade' } });
+    assert.ok(!past.ok && past.code !== 'forbidden', 'nor into a hand past the wall');
+    await stand([3.5, 0, 1]);
+    for (const at of [[5, 0, 3], [4, 0, 1]] as Vec3[]) {
+      assert.ok((await mio.request('object:set', { op: { kind: 'place', id, at } })).ok, `put at ${at}`);
+      await take();
+    }
+    assert.ok((await mio.request('object:set', { op: { kind: 'give', id, to: 't-shade' } })).ok, 'given over the low fence');
     await take();
     // the fog the GM draws by hand
     assert.ok((await gm.request('mask:set', { op: { kind: 'fill', base: 'closed' } })).ok);

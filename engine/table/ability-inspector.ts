@@ -270,10 +270,10 @@ export function paletteStrip(d: InspectorDeps): Tpl {
     const value = Object.hasOwn(p, name) ? p[name] : d.iconColor;
     const set = Object.hasOwn(p, name);
     const pending = d.pending.has(`/fx/palette/${esc(name)}`);
-    return html`<label class="ab-swatch ${pending ? 'pending' : ''}" title=${name === 'main' && !set ? t('main: цвет значка') : name}>
+    return html`<label class="ab-swatch ${pending ? 'pending' : ''}" title=${name !== 'main' ? name : set ? t('Основной цвет, в файле main') : t('Основной цвет, в файле main. Сейчас он тот же, что у значка')}>
       <input type="color" .value=${HEX.test(value) ? value.toLowerCase() : '#ffffff'} ?disabled=${d.readOnly}
         @change=${(e: Event) => d.edit({ op: 'palette', name, value: (e.target as HTMLInputElement).value.toLowerCase() })}>
-      <span class="ab-swatch-name">${name}</span>
+      <span class="ab-swatch-name">${name === 'main' ? t('основной') : name}</span>
       ${name === 'main' && set && !d.readOnly ? html`<button class="ab-reset" type="button" title=${t('Вернуть цвет значка')}
         @click=${(e: Event) => {
           e.preventDefault();

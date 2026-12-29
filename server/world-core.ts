@@ -17,7 +17,8 @@ import { emptyObjects, objectsState, objectsText } from './objects.ts';
 import type { ObjectsState } from './objects.ts';
 
 export interface World extends WorldRead {
-  putChar(c: Character): void;
+  /** `hold`: a thing that went from it to the character `on`, put before: the thing is in one of the two files whenever the computer stops. */
+  putChar(c: Character, hold?: { on: Id; back(c: Character): Character; kept?(): void }): void;
   dropChar(id: Id): void;
   /** `positionOnly`: a move, which takes no revision; `final` writes the table within 150 ms. */
   putToken(t: Token, o?: { positionOnly?: boolean; final?: boolean }): void;
@@ -150,7 +151,8 @@ export interface Bag<T> {
   get(id: Id): T | undefined;
   ids(): Id[];
   rev(id: Id): number;
-  put(id: Id, value: T): Promise<unknown>;
+  /** `hold`: what left it stays in its file until the file of the other one has it (store/collection.ts). */
+  put(id: Id, value: T, hold?: { on: Id; back(value: T): T; kept?(): void }): Promise<unknown>;
   remove(id: Id): Promise<unknown>;
 }
 
@@ -231,10 +233,10 @@ export function makeWorld(core: Core): World {
     rev: (kind, id, level) => core.book.rev(kind, id, level),
     asset: (id) => core.asset(id),
 
-    putChar(given) {
+    putChar(given, hold) {
       // `defense` of the file is the final Защита, whatever wrote the character (shared/sheet-calc.ts)
       const c = withFinalDefense(withCursedEnergy(withEnergyResource(given)));
-      track(core.chars.put(c.id, c));
+      track(core.chars.put(c.id, c, hold));
       core.book.note('char', c.id, c, core.chars.rev(c.id));
     },
     dropChar(id) {
@@ -342,8 +344,9 @@ function memoryBag<T extends { id: Id }>(items: T[], nextRev: () => number): Bag
     get: (id) => map.get(id)?.value,
     ids: () => [...map.keys()],
     rev: (id) => map.get(id)?.rev ?? 0,
-    put(id, value) {
+    put(id, value, hold) {
       map.set(id, { value, rev: nextRev() });
+      hold?.kept?.();
       return Promise.resolve('saved');
     },
     remove(id) {

@@ -149,6 +149,9 @@ test('a problem without issues copies its file name', () => {
 test('the badge counts the files and is empty while there are none', () => {
   assert.equal(problemsBadge([]), '');
   assert.equal(problemsBadge([problem(), problem({ file: 'abilities/bolt.json' })]), '2');
+  const bare = problem({ file: 'abilities/bolt.json', level: 'warn', issues: [{ path: '/description', code: 'missing', msg: 'нет описания для игроков', level: 'warn' }] });
+  assert.equal(problemsBadge([bare]), '', 'an ability without a description is not something broken');
+  assert.equal(problemsBadge([bare, { ...bare, level: 'error' }]), '1');
 });
 
 test('the heading counts errors and warnings as the mockup words it', () => {

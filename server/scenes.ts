@@ -23,7 +23,7 @@ import { undone } from './half-done.ts';
 import { floorShift, levelFit, stretch } from './map-fit.ts';
 import type { Fit } from './map-fit.ts';
 import { copyFits, copyName, lookAt, MAP_BYTES, MAP_FILE, mapPicture, readSceneMap, shapeRefusal } from './map2d.ts';
-import { startOfSession } from './play-session.ts';
+import { filesOfSession, startOfSession } from './play-session.ts';
 import { META_FILE } from './scene-data.ts';
 import type { SceneData } from './scene-data.ts';
 import { sceneGoing } from './scene-going.ts';
@@ -262,6 +262,10 @@ export function openScenes(o: ScenesOptions): ScenesApi {
   const freeId = (name: string): string => sceneIdFor(name, (x) => existsSync(dirOf(x))
     || existsSync(path.join(removedDir, x)) || filesOf(x).some((file) => existsSync(file)));
 
+  /** In the folder of a removed scene: what is kept of its sessions. */
+  const sessionsOf = (id: string): string => path.join(removedDir, id, 'play-sessions');
+  const sessionsDir = path.dirname(startOfSession(o.campaignDir, ''));
+
   /** A folder moved; an antivirus looks into a new one for a moment. */
   async function moveFolder(from: string, to: string): Promise<void> {
     for (let n = 0; ; n++) {
@@ -384,6 +388,15 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       await moveFolder(path.join(o.scenesDir, id), path.join(removedDir, id));
       // the folder's own time says since when it lies here
       const now = new Date();
+      try {
+        for (const file of filesOfSession(o.campaignDir, id)) {
+          await makeFolder(sessionsOf(id));
+          await moveFolder(file, path.join(sessionsOf(id), path.basename(file)));
+        }
+      } catch (e) {
+        // they wait where they are: the scene finds them there when it comes back
+        o.log(`Начало сессии сцены «${name}» осталось на месте: ${plain(e)}`);
+      }
       await utimes(path.join(removedDir, id), now, now).catch(() => {});
     } catch (e) {
       o.log(`Сцена «${name}» не удалена: ${plain(e)}`);
@@ -397,6 +410,11 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     if (!isId(id) || !existsSync(path.join(removedDir, id))) return refuse(400, 'Этой сцены нет среди удалённых.');
     if (existsSync(dirOf(id))) return refuse(409, `Папка scenes/${id} уже занята.`);
     try {
+      if (existsSync(sessionsOf(id))) {
+        await makeFolder(sessionsDir);
+        for (const file of readdirSync(sessionsOf(id))) await moveFolder(path.join(sessionsOf(id), file), path.join(sessionsDir, file));
+        await rm(sessionsOf(id), { recursive: true });
+      }
       await moveFolder(path.join(removedDir, id), path.join(o.scenesDir, id));
     } catch (e) {
       o.log(`Сцена ${id} не возвращена: ${plain(e)}`);
@@ -418,7 +436,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
         await rm(dir, { recursive: true });
         // a folder of the same name put back by hand owns these files now
         if (!existsSync(dirOf(id))) {
-          await Promise.all(filesOf(id).map(removeFile));
+          await Promise.all([...filesOf(id), ...filesOfSession(o.campaignDir, id)].map(removeFile));
           await Promise.all([...OF_SCENE, 'sight', 'fog', 'scenes', SCENE_NOTES].map((kind) => rm(path.join(o.campaignDir, 'backups', kind, id), { recursive: true, force: true })));
         }
         gone++;

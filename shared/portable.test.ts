@@ -165,7 +165,7 @@ test('corrupt base64, false MIME and externally linked GLB fail validation', () 
   issue(file(c, [], [glb({ buffers: [{ uri: 'https://example.org/remote.bin', byteLength: 4 }] })]), '/assets/0/data', 'format');
 });
 
-test('ability export includes assigned definitions even when inventory and mechanics reference others', () => {
+test('ability export includes the assigned definitions and those the owner\'s items give, not what mechanics reference', () => {
   const c = char();
   c.abilities = ['flash'];
   c.records.inventory.items = [{
@@ -175,9 +175,25 @@ test('ability export includes assigned definitions even when inventory and mecha
   const flash = { ...ability(), does: { kind: 'extend' as const, of: 'burn' } };
   const burn = ability('burn');
   const itemCast = ability('item-cast');
-  assert.deepEqual(portableAbilityIds(c, [flash, burn, itemCast]), ['flash']);
+  assert.deepEqual(portableAbilityIds(c, [flash, burn, itemCast]), ['flash', 'item-cast']);
   const b = makePortable(c, [flash, burn, itemCast], []);
-  assert.deepEqual(b.abilities.map((a) => a.id), ['flash']);
+  assert.deepEqual(b.abilities.map((a) => a.id), ['flash', 'item-cast']);
+  const r = readPortable(printPortable(b));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.value.abilities.map((a) => a.id), ['flash', 'item-cast']);
+  // an item somebody else put there and keeps to himself gives nothing away
+  c.records.inventory.vis = { мария: 'me' };
+  c.records.inventory.items[0].by = 'мария';
+  assert.deepEqual(makePortable(c, [flash, burn, itemCast], []).abilities.map((a) => a.id), ['flash']);
+});
+
+test('dice that heal and the name of the counter an ability spends stay in the file', () => {
+  const c = char();
+  c.abilities = ['flash'];
+  const a: Ability = { ...ability(), roll: { damage: '1d8+2', heals: true }, choice: { kind: 'energy', counter: 'zaryady', name: 'Заряды', min: 1, max: 1 } };
+  const r = readPortable(printPortable(makePortable(c, [a], [])));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual([r.value.abilities[0].roll, r.value.abilities[0].choice], [a.roll, a.choice]);
 });
 
 test('missing unassigned references round-trip as IDs without exposing their definitions', () => {
@@ -194,7 +210,7 @@ test('missing unassigned references round-trip as IDs without exposing their def
   assert.equal(r.value.character.records.inventory.items[0].ability, 'item-cast');
 });
 
-test('unassigned definitions are refused even when their IDs appear in mechanics or inventory', () => {
+test('definitions nothing on the sheet gives are refused even when mechanics name them', () => {
   const c = char();
   c.abilities = ['flash'];
   c.records.inventory.items = [{
@@ -203,7 +219,7 @@ test('unassigned definitions are refused even when their IDs appear in mechanics
   }];
   const flash = { ...ability(), does: { kind: 'extend' as const, of: 'burn' } };
   issue(file(c, [flash, ability('burn'), ability('item-cast')]), '/abilities/1/id', 'ref');
-  issue(file(c, [flash, ability('burn'), ability('item-cast')]), '/abilities/2/id', 'ref');
+  issue(file(c, [flash, ability('item-cast'), ability('other')]), '/abilities/2/id', 'ref');
 });
 
 

@@ -58,12 +58,17 @@ test('an item\'s ability aims that ability and says which item it is from', () =
   assert.equal(info.name, 'Рассечение');
   assert.ok(info.chips.includes('предмет: Проклятый кинжал'));
   assert.equal(cellInfo(ilya(), { kind: 'item', id: 'gun' }, deps).missing, 'У предмета нет способности');
-  // the item has one, but the server sends a player only the abilities assigned to his character (E3 widens it)
+  // its file is broken or gone
   const unsent = { ability: (id: string) => (id === 'cut' ? undefined : ABILITIES.get(id)), statLabels: LABELS, magic: ENERGY_WORDS };
   const hidden = cellInfo(ilya(), { kind: 'item', id: 'dagger' }, unsent);
-  assert.equal(hidden.missing, 'Способность предмета пока недоступна');
+  assert.equal(hidden.missing, 'Способность предмета не найдена');
   assert.equal(hidden.name, 'Проклятый кинжал');
   assert.ok(cellInfo(ilya(), { kind: 'item', id: 'nope' }, deps).missing);
+  const put = ilya();
+  put.records.inventory.items[1]!.where = 'bag';
+  const away = cellInfo(put, { kind: 'item', id: 'dagger' }, deps);
+  assert.deepEqual([away.cast, away.glyph], [null, '斬']);
+  assert.equal(away.missing, 'Возьмите «Проклятый кинжал» в руки или наденьте: «Записи», «Инвентарь»');
 });
 
 test('an attack rolls its hit, from the table of attacks or from an item; the card tells the damage', () => {

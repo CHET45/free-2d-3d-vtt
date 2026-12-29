@@ -7,6 +7,7 @@
 import { cellKey } from '../../../shared/bar.ts';
 import type { AbilityIcon } from '../../../shared/icon.ts';
 import type { BarCell, FeatureSource, FeatureWhen, Id, Item } from '../../../shared/model.ts';
+import { itemActive } from '../../../shared/sheet-calc.ts';
 import { SKILLS } from '../../../shared/sheet.ts';
 import type { AbilityView, CharGm, CharSheet } from '../../../shared/view.ts';
 import type { MagicWords } from './magic.ts';
@@ -106,8 +107,8 @@ export function cellInfo(c: Sheet, cell: BarCell, d: CellDeps): CellInfo {
       if (!item) return missing(t('Предмет не найден'), t('Предмета нет в инвентаре'));
       const a = item.ability ? d.ability(item.ability) : undefined;
       if (!item.ability) return missing(item.name, t('У предмета нет способности'));
-      // the server sends a player only the abilities assigned to his character; an item's are not here yet
-      if (!a) return missing(item.name, t('Способность предмета пока недоступна'));
+      if (!a) return missing(item.name, t('Способность предмета не найдена'));
+      if (!itemActive(item)) return { ...missing(item.name, t`Возьмите «${item.name}» в руки или наденьте: «Записи», «Инвентарь»`), glyph: a.icon.glyph, icon: a.icon };
       return { ...base(a.name, a.icon.glyph), icon: a.icon, cast: a.id, view: a, desc: a.description, chips: [t`предмет: ${item.name}`] };
     }
     case 'attack': {

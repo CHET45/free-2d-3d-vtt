@@ -131,9 +131,15 @@ export function invVis(inv: Records['inventory'], author: string): Vis {
   return Object.hasOwn(inv.vis, author) ? inv.vis[author] : author === '' ? 'gm' : 'me';
 }
 
-/** Who reads an item of the inventory: readsVis of its author's visibility for the inventory, with its author. */
+/** The visibility of one item: its author's for the inventory, but never kept from a GM who read it before it was handed over. */
+export function itemVis(inv: Records['inventory'], item: Pick<Item, 'by' | 'gmReads'>): Vis {
+  const vis = invVis(inv, item.by);
+  return vis === 'me' && item.gmReads === true ? 'gm' : vis;
+}
+
+/** Who reads an item of the inventory: readsVis of its visibility, with its author. */
 export function readsItem(inv: Records['inventory'], item: Item, reader: SheetReader, owner: string | null): boolean {
-  return readsVis(item.by === '' ? { vis: invVis(inv, '') } : { vis: invVis(inv, item.by), by: item.by }, reader, owner);
+  return readsVis(item.by === '' ? { vis: itemVis(inv, item) } : { vis: itemVis(inv, item), by: item.by }, reader, owner);
 }
 
 /** The authors of an inventory: whoever keeps a visibility of their own in it, and whoever added one of its items. */
@@ -166,6 +172,7 @@ export function dropPrivate<T extends { bio: BioBlock[]; records: Records }>(c: 
   const kept = <E extends Visible>(list: E[]) => list.filter((e) => e.vis !== 'me' || (e.by !== undefined && keep.includes(e.by)));
   const inv = c.records.inventory;
   const gone = (author: string) => author !== '' && !keep.includes(author) && invVis(inv, author) === 'me';
+  const items = inv.items.filter((i) => !gone(i.by) || itemVis(inv, i) !== 'me');
   const vis: Record<string, Vis> = {};
   for (const [author, v] of Object.entries(inv.vis)) if (!gone(author)) vis[author] = v;
   return {
@@ -174,7 +181,7 @@ export function dropPrivate<T extends { bio: BioBlock[]; records: Records }>(c: 
     records: {
       people: kept(c.records.people),
       diary: kept(c.records.diary),
-      inventory: { vis, items: inv.items.filter((i) => !gone(i.by)) },
+      inventory: { vis, items },
       pages: kept(c.records.pages),
     },
   };

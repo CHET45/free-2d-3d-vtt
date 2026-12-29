@@ -36,6 +36,11 @@ test('every block of the catalogue can be added to an ability with any aim, or r
   assert.deepEqual(refused, ['self:dash'], 'only a dash of one who aims at nothing has nowhere to go');
 });
 
+test('a new ability has nothing to be warned of', () => {
+  const r = read(blankAbility('udar', 'Удар копьём'));
+  assert.deepEqual(r.ok && r.warnings.filter((i) => i.path !== '/description'), []);
+});
+
 test('a block is put, moved and taken off, and a remark that names a block by its number goes with it', () => {
   const a = aimed({ kind: 'self' });
   a.fx.blocks = [{ type: 'aura', id: 'a' }, { type: 'beat', id: 'b' }, { type: 'beat', id: 'c' }] as Ability['fx']['blocks'];

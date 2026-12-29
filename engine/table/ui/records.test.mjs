@@ -1,7 +1,7 @@
 // The dock tab «Записи» (the approved mockup's #p-rec), the quick note (#quick, :272, the key N)
 // and «Записать» on a figurine: the views on the real table and store, the server played by the test.
 
-import { dom, byText, click, press, text, type } from './fake-html.mjs';
+import { dom, byText, click, FakeEvent, press, text, type } from './fake-html.mjs';
 import { card, gm, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
@@ -184,6 +184,60 @@ test('«Страницы» show the old notes on the page «Заметки» (ru
   assert.deepEqual(vest.querySelectorAll('.rec-t .sh-chip').map(text), ['надет']);
   assert.deepEqual(kit.querySelectorAll('.rec-t .sh-chip').map(text), ['в сумке', '× 2']);
   assert.equal(visible(b).querySelector('.rec-invvis button[aria-pressed="true"]').textContent.trim(), 'партии');
+});
+
+const openInv = (b) => {
+  openRec(b);
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  return items(b)[0];
+};
+const choose = (el, value) => { el.value = value; el.dispatchEvent(new FakeEvent('change', { bubbles: true })); };
+
+test('the owner gives his item an attack and a bonus; the ability is the GM\'s to give', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = owner();
+  const last = async () => { t.mock.timers.tick(1000); await settle(); dom.flush(); return ops(b).at(-1); };
+  const card = openInv(b);
+  assert.ok(card.querySelector('.rec-gives'));
+  assert.equal(card.querySelector('[name="item-ability"]'), null);
+  click(card.querySelector('[name="item-attack"]'));
+  dom.flush();
+  const damage = items(b)[0].querySelector('[name="item-damage"]');
+  type(damage, 'сильно');
+  damage.dispatchEvent(new FakeEvent('blur'));
+  assert.match(b.toasts.at(-1), /«сильно». Пишите кубики/);
+  type(damage, '1d6+2');
+  damage.dispatchEvent(new FakeEvent('blur'));
+  assert.deepEqual(await last(), { op: 'patch', list: 'items', id: 'i1', set: { attack: { name: 'Бронежилет', stat: 0, prof: true, hit: 0, damage: '1d6+2', range: '', note: '' } } });
+  click(byText(items(b)[0], 'button', '+ бонус'));
+  assert.deepEqual((await last()).set, { bonuses: [{ to: 'defense', ref: null, n: 1, stat: null }] });
+});
+
+test('with the sheets locked the player finds no editor he could not use', () => {
+  const b = owner(RECORDS, { settings: { lockSheets: true } });
+  assert.equal(openInv(b).querySelector('.rec-gives'), null);
+});
+
+test('the GM picks the ability of an item; in the bag its line says what to do with it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = tableBench({ role: 'gm', name: '' });
+  b.socket.answer('char:patch', () => ({ ok: true }));
+  const rec = (over = {}) => ({ ...RECORDS, inventory: { vis: {}, items: [{ ...RECORDS.inventory.items[0], id: 'wand', name: 'Жезл', by: '', ...over }] } });
+  const rin = (records, rev = 1) => gm('rin', 'Рин', { ...defaultSheetV2('Аня'), kind: 'pc', unique: true, owner: 'Аня', records, rev });
+  const spark = { view: 'gm', rev: 1, id: 'spark', name: 'Искра', icon: { glyph: '✦', color: '#ffffff' }, description: '', cost: '', range: null, target: { kind: 'self' }, source: null, gmNotes: '', fx: { blocks: [] }, status: 'draft', remarks: [], effective: 'draft' };
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [rin(rec())], tokens: [token('t-rin', 'rin')], abilities: [spark] }));
+  b.table.store.select('t-rin');
+  const card = openInv(b);
+  choose(card.querySelector('[name="item-ability"]'), 'spark');
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(ops(b).at(-1), { op: 'patch', list: 'items', id: 'wand', set: { ability: 'spark' } });
+  b.delta({ chars: [rin(rec({ ability: 'spark', where: 'bag', worn: false }), 5)] });
+  dom.flush();
+  assert.match(text(items(b)[0]), /Искра.*сейчас не применить: возьмите предмет в руки/);
 });
 
 test('N opens the quick line over the bottom panel from anywhere; Enter writes a timed line into tonight’s entry, making it', async () => {
@@ -663,4 +717,101 @@ test('a long entry of the diary shows its beginning until «Показать ц�
   dom.flush();
   assert.equal(items(b).length, 1);
   assert.equal(items(b)[0].querySelectorAll('.rec-q').length, 12, 'what was found is seen');
+});
+
+// ── «Передать» ──
+
+const thing = (id, name, o = {}) => ({ id, name, qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null, by: 'аня', ...o });
+const giver = (list, more = {}) => {
+  const inventory = { vis: more.vis ?? {}, items: list };
+  const b = owner({ ...RECORDS, inventory }, { chars: [
+    sheet('yuli', 'Рин', { ...defaultSheetV2('Аня'), records: { ...RECORDS, inventory } }),
+    card('grom', 'Гром', { owner: 'Мио' }), card('free', 'Ничей', { owner: null }), card('goblin', 'гоблин', { kind: 'npc', owner: null }), ...(more.chars ?? []),
+  ] });
+  openRec(b);
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  return b;
+};
+const openThing = (b, name) => {
+  const row = items(b).find((x) => text(x.querySelector('.rec-n')) === name);
+  if (!row.querySelector('.rec-more')) click(row.querySelector('.rec-t'));
+  dom.flush();
+  return items(b).find((x) => text(x.querySelector('.rec-n')) === name);
+};
+test('«Передать»: to a character of another player, how many of a pile, and a second press that sends it', async () => {
+  const b = giver([thing('rope', 'Верёвка', { qty: 3 })], { chars: [card('mio', 'Тень', { owner: 'Катя' })] });
+  b.socket.answer('item:give', () => ({ ok: true }));
+  click(byText(openThing(b, 'Верёвка'), 'button', 'Передать'));
+  dom.flush();
+  const box = () => pane(b).querySelector('.rec-give');
+  assert.deepEqual(box().querySelectorAll('option').map(text), ['— выберите —', 'Гром (Мио)', 'Тень (Катя)'], 'neither the one nobody plays nor an opponent');
+  assert.equal(box().querySelector('.btn.primary').disabled, true);
+  choose(box().querySelector('select'), 'grom');
+  dom.flush();
+  const many = box().querySelector('input');
+  for (const [value, off] of [['4', true], ['0', true], ['', true], ['1.5', true], ['2', false]]) {
+    many.value = value;
+    many.dispatchEvent(new Event('input'));
+    dom.flush();
+    assert.equal(box().querySelector('.btn.primary').disabled, off, value);
+  }
+  assert.deepEqual(b.socket.requests('item:give'), []);
+  click(byText(box(), 'button', 'Передать: Гром'));
+  await settle();
+  dom.flush();
+  assert.deepEqual(b.socket.requests('item:give'), [{ from: 'yuli', item: 'rope', to: 'grom', qty: 2 }]);
+  assert.equal(box(), null);
+});
+
+test('a thing with an ability or a counter: the player reads whom to ask, and nothing is sent', () => {
+  const b = giver([thing('wand', 'Жезл', { ability: 'spark' })]);
+  click(byText(openThing(b, 'Жезл'), 'button', 'Передать'));
+  dom.flush();
+  const box = pane(b).querySelector('.rec-give');
+  assert.match(text(box), /передаёт ведущий: попросите его/);
+  assert.equal(box.querySelector('select'), null);
+});
+
+test('a receiver whose inventory is open to the party: said before the press; a thing of the GM’s goes by the GM’s choice', () => {
+  const vis = (v) => ({ ...RECORDS, inventory: { vis: v, items: [] } });
+  const b = giver([thing('rope', 'Верёвка'), thing('key', 'Ключ', { by: '' })], { chars: [card('mio', 'Тень', { owner: 'Катя', records: vis({ катя: 'party' }) })] });
+  const says = (name, to) => {
+    click(byText(openThing(b, name), 'button', 'Передать'));
+    dom.flush();
+    const box = pane(b).querySelector('.rec-give');
+    choose(box.querySelector('select'), to);
+    dom.flush();
+    const said = /открыт партии/.test(text(pane(b).querySelector('.rec-give')));
+    click(byText(pane(b).querySelector('.rec-give'), 'button', 'Отмена'));
+    dom.flush();
+    return said;
+  };
+  assert.deepEqual([says('Верёвка', 'mio'), says('Верёвка', 'grom'), says('Ключ', 'mio')], [true, false, false]);
+});
+
+test('a thing the GM reads says before the press that he reads it at the receiver’s too; one kept to himself, that he learns the name', () => {
+  for (const [inventory, it, says] of [
+    [{ аня: 'gm' }, thing('rope', 'Верёвка'), /увидит и у нового владельца/], [{}, thing('rope', 'Верёвка', { gmReads: true }), /увидит и у нового владельца/],
+    [{ аня: 'me' }, thing('rope', 'Верёвка'), /Название и число увидит и ведущий/],
+  ]) {
+    const b = giver([it], { vis: inventory });
+    click(byText(openThing(b, 'Верёвка'), 'button', 'Передать'));
+    dom.flush();
+    assert.match(text(pane(b).querySelector('.rec-give')), says);
+  }
+});
+
+test('a thing the GM read before it was given says so to its new owner', () => {
+  const b = giver([thing('rope', 'Верёвка', { gmReads: true }), thing('own', 'Своя')]);
+  assert.match(text(openThing(b, 'Верёвка')), /видит и ведущий/);
+  assert.doesNotMatch(text(openThing(b, 'Своя')), /видит и ведущий/);
+});
+
+test('nobody else at the table: no button', () => {
+  const b = owner(RECORDS, { chars: [sheet('yuli', 'Рин', { ...defaultSheetV2('Аня'), records: RECORDS }), card('goblin', 'гоблин', { kind: 'npc', owner: null })] });
+  openRec(b);
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  assert.equal(byText(openThing(b, 'Аптечка'), 'button', 'Передать'), null);
 });

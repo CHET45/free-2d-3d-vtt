@@ -783,6 +783,17 @@ describe('ability access follows assignment, never the status', () => {
     assert.deepEqual(items(), ['mark', 'strike']);
   });
 
+  test('an item with an ability brings its card to the page of the owner, and takes it away with it', () => {
+    const { w, mio, env, run } = table();
+    w.putAbility(makeAbility('spark'));
+    const item = { id: 'wand', name: 'Жезл', qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: 'spark', counter: null };
+    const has = () => { catchUp(mio); return mio.replica.abilities.has('spark'); };
+    run(charPatch(w, GM, { id: 'rin', set: { ops: [{ op: 'add', list: 'items', item }] } }, env));
+    assert.equal(has(), true);
+    run(charPatch(w, GM, { id: 'rin', set: { ops: [{ op: 'patch', list: 'items', id: 'wand', set: { ability: null } }] } }, env));
+    assert.equal(has(), false);
+  });
+
   test("castBy changed by the GM takes the id off the owner's sheet, or puts it back, at once", () => {
     const { w, fan, mio, env, run, clear } = table();
     w.putAbility(makeAbility('mark'));

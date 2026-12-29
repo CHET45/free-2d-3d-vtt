@@ -138,6 +138,8 @@ export interface PlaceOptions {
   /** `reset`, and the figurines the layout does not have are taken off (those of players and those that hold a thing stay). */
   replace?: boolean;
   log(line: string): void;
+  /** A number as the reader of these lines writes it; with a decimal comma when nothing is said. */
+  number?(n: number): string;
   probe?: LockProbe;
   clock?: () => number;
 }
@@ -199,7 +201,7 @@ async function readCharacter(dir: string, id: Id, hooks: SchemaHooks): Promise<C
 }
 
 const nameOf = (t: { label: string | null }, c: Character | undefined) => t.label ?? c?.name ?? '';
-const shownAt = (p: [number, number]) => `${String(p[0]).replace('.', ',')}; ${String(p[1]).replace('.', ',')} м`;
+const withComma = (n: number) => String(n).replace('.', ',');
 
 export async function placeLayout(o: PlaceOptions): Promise<PlaceResult> {
   const result: PlaceResult = { ok: false, created: [], existing: [], skipped: [], added: 0, stayed: 0, reset: 0, removed: 0, backup: null, failed: [] };
@@ -265,6 +267,7 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
   const { dir, sceneDir, map, result, say, stop } = h;
   const reset = o.reset || o.replace === true;
   const tmpDir = path.join(dir, '.runtime', 'tmp');
+  const shown = o.number ?? withComma;
 
   // the table as it is on disk: a file that does not read is the GM's to restore, never replaced
   const tableFile = path.join(dir, 'tables', `${o.scene}.json`);
@@ -350,7 +353,7 @@ async function placeHeld(o: PlaceOptions, h: Held): Promise<PlaceResult> {
     const made = (id: Id): Token => ({
       id, char: c.id, p: [p[0], 0, p[1]], ry: 0, hidden: t.hidden, label: t.label, vitals: c.unique ? null : copyVitals(c.vitals),
     });
-    const where = `«${nameOf(t, c)}»${t.hidden ? ' (скрыта)' : ''} — ${shownAt(p)}`;
+    const where = `«${nameOf(t, c)}»${t.hidden ? ' (скрыта)' : ''} — ${shown(p[0])}; ${shown(p[1])} м`;
     const at = found.get(layoutKey(t.char, t.label));
     if (at !== undefined) ofLayout.add(next[at].id);
     if (at === undefined) {

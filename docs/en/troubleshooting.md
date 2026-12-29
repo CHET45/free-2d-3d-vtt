@@ -10,7 +10,7 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 
 - **“… has already played on another device”.** The name is known, the device is not. A request comes up at the top left
   of your screen: press **Let in**. To the table a private window or another browser is a new device too.
-- **“Someone plays as … on another device”.** The same name is open somewhere else. Close it there and reload the page
+- **“Somebody plays as … on another device”.** The same name is open somewhere else. Close it there and reload the page
   in a minute.
 - **The table lets players in by personal links only.** Such a link exists for somebody already, and from then on a name
   alone is not enough. **Players** → **Add a player** makes a link for each of the others.

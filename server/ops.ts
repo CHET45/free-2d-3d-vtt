@@ -11,9 +11,11 @@ import { PERMISSIVE_HOOKS } from '../shared/hooks.ts';
 import type { CastToken, SchemaHooks } from '../shared/hooks.ts';
 import { freeId, isId, nameKey, newId, slugify, textTag } from '../shared/ids.ts';
 import type { Issue, IssueCode } from '../shared/issue.ts';
+import { knownAbilities, usesAbility } from '../shared/item-abilities.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { setCounterTo, setPoints } from '../shared/vitals.ts';
 import { deepEqual } from '../shared/merge.ts';
+import { migrate } from '../shared/migrate.ts';
 import { blankAbility, defaultCharacter } from '../shared/model.ts';
 import type {
   Ability, AssetId, Bar, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
@@ -56,7 +58,7 @@ import { applyDoes, planSpend } from './does.ts';
 import { handOpenHp } from './open-hp.ts';
 import { applyBlockOp } from '../shared/fx/blocks.ts';
 import { checkAim, scaledTarget } from '../shared/fx/cast.ts';
-import { along, inArea, resolveArea } from '../shared/fx/geometry.ts';
+import { along, inArea, inOwnArea, resolveArea } from '../shared/fx/geometry.ts';
 import type { AimData } from '../shared/protocol.ts';
 import { FT } from '../shared/units.ts';
 import type { World } from './world.ts';
@@ -90,8 +92,18 @@ export interface OpEnv {
   flat?: boolean;
   /** Keeps a copy of a sheet about to lose what its former owners wrote for themselves; false: there is no copy, so nothing may go. */
   setAside?: (c: Character) => boolean;
-  /** Whether nothing stands between a figurine and a spot by it; `see`: and the player sees the spot. Absent: nothing to tell by. */
-  way?: (a: Actor, from: Token, to: Vec3, see: boolean) => boolean;
+  /**
+   * Whether the hand of a figurine gets to a spot by it, which its player sees, or to the figurine it gives to: a low wall
+   * does not stop it. Absent: nothing to tell by.
+   */
+  way?: (a: Actor, from: Token, to: Vec3 | Token) => boolean;
+  /** Where a hand took a figurine it leads now: until the move ends, it stands there. null: nobody leads it. */
+  stood?: (id: Id) => Vec3 | null;
+  /**
+   * Whether no wall stands between a figurine and what it takes: a thing by it (its bottom at `p`, on the floor of the
+   * height `floor`) or the figurine that holds it. Absent: nothing to tell by.
+   */
+  arm?: (who: Token, what: Token | { thing: Id; p: Vec3; floor: number }) => boolean;
 }
 
 type Fail = Extract<OpResult<never>, { ok: false }>;
@@ -148,7 +160,7 @@ function releasedBy(w: World, key: string): number {
 }
 
 /** A character the actor cannot see does not exist for them. */
-function seesChar(w: World, a: Actor, c: Character): boolean {
+export function seesChar(w: World, a: Actor, c: Character): boolean {
   return charLevel(a, c, a.role === 'gm' || charSeen(w, a, c.id)) !== null;
 }
 
@@ -275,7 +287,23 @@ function fitFile(next: Character): Character {
   return fileBytes(lean) < fileBytes(next) ? lean : next;
 }
 
-const sheetFull = (): Fail => ({ ok: false, code: 'limit', msg: `на листе слишком много записей: больше ${LIMITS.sheetBytes} байт. Уберите или сократите часть` });
+/** More of the sheet opened to the whole party than every screen may be sent at each of its changes; null: it is not. */
+function partyFull(next: Character, was: Character): Fail | null {
+  const open = partyText(next);
+  return open <= LIMITS.partyText || open <= partyText(was) ? null
+    : { ok: false, code: 'limit', msg: `для всей партии открыто слишком много текста (не больше ${LIMITS.partyText} знаков на лист): сделайте часть записей личными` };
+}
+
+/**
+ * A sheet whose records alone changed, as it may go to the world. `cleared`: what former owners wrote for themselves went from
+ * it, so a copy is kept first (`OpEnv.setAside`).
+ */
+export function fitRecords(w: World, next: Character, was: Character, who: SheetWho): { ok: true; next: Character; cleared: boolean } | Fail {
+  const fits = fitFile(next);
+  return overBytes(w, fits, was, who) ? sheetFull() : partyFull(fits, was) ?? { ok: true, next: fits, cleared: fits !== next };
+}
+
+export const sheetFull = (): Fail => ({ ok: false, code: 'limit', msg: `на листе слишком много записей: больше ${LIMITS.sheetBytes} байт. Уберите или сократите часть` });
 
 const keyOf = (owner: string | null) => (owner === null ? '' : nameKey(owner));
 
@@ -348,7 +376,7 @@ function applyPatch(w: World, c: Character, p: CharSet, env: OpEnv, path: string
   const was = stored === undefined ? c : { ...c, bar: stored };
   const fits = fitFile(next);
   if (overBytes(w, fits, was, who)) return sheetFull();
-  const access = keyOf(c.owner) !== keyOf(next.owner) || !deepEqual(c.abilities, next.abilities) || c.kind !== next.kind;
+  const access = keyOf(c.owner) !== keyOf(next.owner) || !deepEqual(knownAbilities(c), knownAbilities(next)) || c.kind !== next.kind;
   return { ok: true, next: fits, access, cleared: fits !== next };
 }
 
@@ -436,12 +464,8 @@ export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): Op
   const r = applyPatch(w, seen, req.set, env, '/set', who, who === null ? undefined : c.bar);
   if (!r.ok) return r;
   // every later change of the sheet sends what the party reads of it to every screen: no more of it past the limit
-  if (req.set.ops) {
-    const open = partyText(r.next);
-    if (open > LIMITS.partyText && open > partyText(c)) {
-      return { ok: false, code: 'limit', msg: `для всей партии открыто слишком много текста (не больше ${LIMITS.partyText} знаков на лист): сделайте часть записей личными` };
-    }
-  }
+  const loud = req.set.ops ? partyFull(r.next, c) : null;
+  if (loud !== null) return loud;
   const touched = touching({ chars: [c.id], access: r.access });
   // the last thing before the write: a refused one leaves no copy
   if (r.cleared && !env.setAside?.(c)) return sheetFull();
@@ -811,10 +835,12 @@ export function tokenRemove(w: World, a: Actor, ids: Id[], env: OpEnv = UNSTAMPE
 
 // ── Abilities ────────────────────────────────────────────────────────────────
 
-/** The parts of an ability an inspector save may reach: a leaf on its own, or something inside the four objects. */
+/** The parts of an ability an inspector save may reach: a leaf on its own, or something inside one of its objects. */
 const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
-  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside',
+  name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside', choice: 'inside',
 };
+/** Objects an ability may be without: a first value makes them. */
+const MADE = new Set(['roll', 'choice']);
 const PROTO = new Set(['__proto__', 'constructor', 'prototype']);
 const INDEX = /^(0|[1-9][0-9]*)$/;
 
@@ -844,8 +870,8 @@ function applySaveOp(root: Record<string, unknown>, op: SaveOp): string | null {
   let parent: unknown = root;
   for (let i = 0; i < segments.length - 1; i++) {
     let child = memberOf(parent, segments[i]);
-    const none = child === undefined || (child === null && segments[0] === 'roll');
-    if (none && (i === segments.length - 2 || segments[0] === 'roll') && 'value' in op && isPlainObject(parent)) {
+    const none = child === undefined || (child === null && MADE.has(segments[0]));
+    if (none && (i === segments.length - 2 || MADE.has(segments[0])) && 'value' in op && isPlainObject(parent)) {
       child = {};
       define(parent, segments[i], child);
     }
@@ -879,13 +905,14 @@ function editable(w: World, a: Actor, id: Id, base: number | null): { ok: true; 
 
 /**
  * «Новая способность»: a draft under a readable free id. A copy keeps the card and the animation of the one it is made
- * from; the remarks and the GM's approval stay with that one.
+ * from, or of the file it is read from; the remarks and the GM's approval stay with that one.
  */
 export function abilityNew(w: World, a: Actor, req: Requests['ability:new']['req'], env: OpEnv): OpResult<{ id: Id }> {
   if (a.role !== 'gm') return fail('forbidden');
   if ([...w.abilities()].length >= LIMITS.abilities) return fail('limit');
   const from = req.from === null ? null : w.ability(req.from);
   if (from === undefined) return fail('not-found');
+  if (from !== null && req.file) return badInput([issue('/file', 'format', 'способность берут либо от здешней, либо из файла')]);
   const taken = (id: Id): boolean => w.ability(id) !== undefined || w.reserved('abilities', id);
   const fresh = (): Id => {
     let id = env.newId();
@@ -894,19 +921,28 @@ export function abilityNew(w: World, a: Actor, req: Requests['ability:new']['req
   };
   const id = freeId(slugify(req.name), taken, fresh);
   let next = blankAbility(id, req.name);
+  // its first letters tell it from the others on the panel
+  next.icon.glyph = req.name.match(/[\p{L}\p{N}]/gu)?.slice(0, 2).join('') || next.icon.glyph;
   if (from !== null) {
     next = { ...structuredClone(from), id, name: req.name, status: 'draft', remarks: [] };
     delete next.approvedTag;
+  } else if (req.file) {
+    const raw = migrate('abilities', req.file);
+    if (!raw.ok) return badInput([raw.issue]);
+    const { approvedTag: _tag, ...file } = raw.raw;
+    const parsed = parseAbilityFile({ ...file, id, name: req.name, status: 'draft', remarks: [] }, id, env.hooks);
+    if (!parsed.ok) return badInput(parsed.issues);
+    next = parsed.value;
   }
   w.putAbility(next);
   return done({ id }, touching({ abilities: [id] }));
 }
 
-/** Never out of a character's hands: the GM takes it off the sheets first. The file goes to the backups. */
+/** Never out of a character's hands: the GM takes it off the sheets and the items first. The file goes to the backups. */
 export function abilityDelete(w: World, a: Actor, id: Id): OpResult<{}> {
   if (a.role !== 'gm') return fail('forbidden');
   if (!w.ability(id)) return fail('not-found');
-  for (const c of w.chars()) if (c.abilities.includes(id)) return fail('conflict');
+  for (const c of w.chars()) if (usesAbility(c, id)) return fail('conflict');
   w.dropAbility(id);
   return done({}, touching({ abilities: [id] }));
 }
@@ -920,8 +956,8 @@ export function abilitySave(w: World, a: Actor, req: AbilitySaveReq, env: OpEnv)
     const msg = applySaveOp(draft, req.ops[i]);
     if (msg !== null) return badInput([issue(`/ops/${i}/path`, 'format', msg)]);
   }
-  // an ability whose last rule of dice is gone throws nothing, as one that never had any
-  if (isPlainObject(draft.roll) && Object.keys(draft.roll).length === 0) delete draft.roll;
+  // an ability whose last rule of dice, or of what it spends, is gone is as one that never had any
+  for (const key of MADE) if (isPlainObject(draft[key]) && Object.keys(draft[key]).length === 0) delete draft[key];
   return putEdited(w, e.ab, draft, env);
 }
 
@@ -1157,8 +1193,11 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
     return theirs === null ? null : playersOf(theirs.event);
   };
   // a player's page names whom he sees; whom else his area covers the GM alone is told
-  const area = gm ? null : resolveArea(scaledTarget(ab.target, ab.choice, req.spend ?? ab.choice?.min ?? 0), caster.p, event.point, caster.ry);
-  const also = area === null ? [] : [...w.tokens()].filter((t) => tokenHidden(w, a, t))
+  const target = scaledTarget(ab.target, ab.choice, req.spend ?? ab.choice?.min ?? 0);
+  const area = resolveArea(target, caster.p, event.point, caster.ry);
+  const mine = tokenFor(a, true)(caster.id);
+  const self = !!mine && inOwnArea(target, area, mine.p, mine.r);
+  const also = gm || area === null ? [] : [...w.tokens()].filter((t) => tokenHidden(w, a, t))
     .flatMap((t) => tokenFor(a, true)(t.id) ?? []).filter((t) => t.id !== caster.id && inArea(area, t.p, t.r))
     .sort((x, y) => along(area, x.p) - along(area, y.p)).slice(0, LIMITS.castTargets).map((t) => t.id);
   const own = audience === 'all' ? fogVersions(w, event, caster, version) : null;
@@ -1175,6 +1214,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   const deals = dealsOf(ab);
   if (deals !== null) cast.deals = deals;
   if (also.length > 0) cast.also = also;
+  if (self) cast.self = true;
   if (ab.roll?.save) {
     const dc = found.c ? namedDc(found.c.ceAbility, sheetCalc(found.c, () => true).ceDc) : null;
     cast.save = { ...ab.roll.save, ...(dc === null ? {} : { dc }) };

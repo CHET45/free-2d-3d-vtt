@@ -10,7 +10,8 @@ master's page alone. The build (`start.cmd`) fails if:
 The shape of a reveal or a trap goes to the players only at the moment you show it, and only to those you chose in
 **Reveal to**. With **Everyone** chosen every page gets it, including onlookers without a name and players whose
 character is in another room. The game master's marks and cards never go out. The server does not send the players your
-notes, hidden figures or the hit points of NPCs. A player gets the card of an ability only if their character has it.
+notes or hidden figures. Nor the hit points of NPCs, until you open them yourself (**Show its hit points to the players** in the menu
+of a figure); with **See how wounded an enemy is** the players get a word alone. A player gets the card of an ability only if their character has it.
 When somebody else uses one, they get the animation, the name, the icon and the name of the player, but not the
 description, the source, your notes or the hidden targets. Without the key the page `/gm/` answers 404. The identifier
 of a new NPC is random: the name you created it under cannot be read from it.

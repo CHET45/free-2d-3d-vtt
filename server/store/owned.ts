@@ -535,6 +535,9 @@ export async function openOwned<T>(
       parked = true;
       retryLater();
       failed();
+    } else if (dirty) {
+      // set while the file was in use and this try was on its way: such a set asks for no write of its own
+      want(gapLeft());
     }
     for (const done of covered) done();
   }

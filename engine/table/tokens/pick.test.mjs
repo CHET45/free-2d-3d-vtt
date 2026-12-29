@@ -295,3 +295,17 @@ test('one that stands high is picked by the spot of the floor under it, when the
   assert.equal(pickToken([flyer], c, RECT, ...at, 8, () => far - 3), null);
   assert.equal(pickToken([flyer], c, RECT, ...at, 8, () => far)?.id, 'flyer');
 });
+
+test('what is drawn first under the pointer is meant: a door before a figurine that shows beside it, not the figurine behind; its plate lies over all', () => {
+  const c = camera();
+  const [x, y] = screen(c, 0, 0.9, 0);
+  const item = token('a', 0, 0, { radius: 0.5 });
+  // a narrow door before one half of the figurine: the pointer is on it, the middle of the body is seen
+  const depthAt = (px) => (px > x + 5 ? 15 : 40);
+  const at = (dx, items = [item], depth = depthAt) => pickToken(items, c, RECT, x + dx, y, 8, depth);
+  assert.deepEqual([at(8).id, at(8).past], ['a', true]);
+  assert.equal(at(0).past, false, 'on the half that is seen');
+  assert.equal(at(8, [item], () => 40).past, false, 'no door there');
+  const plate = { x: x + 6, y: y - 5, w: 40, h: 10 };
+  assert.equal(at(8, [{ ...item, plate }]).past, false);
+});

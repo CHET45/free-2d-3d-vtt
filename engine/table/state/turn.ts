@@ -162,3 +162,23 @@ export function chipDetails(chip: LastingChip): string[] {
   if (chip.hidden) lines.push(t('Игроки не видят'));
   return lines;
 }
+
+/** What of the figurines on the scene is in its last round, by figurine and chip: «Горит — Гоблин 2». */
+export function lastRounds(s: ChipSource & { tokens(): readonly TokenView[] }): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const tok of s.tokens()) {
+    for (const chip of lastingChips(s, tok.id)) {
+      if (chip.rounds !== null && chip.rounds.left <= 1) out.set(`${tok.id} ${chip.key}`, `${chip.name} — ${tokenName(s, tok.id) ?? ''}`);
+    }
+  }
+  return out;
+}
+
+/** What of `last` the new round took off: the figurine is still here and the chip is not. */
+export function runOut(s: ChipSource, last: ReadonlyMap<string, string>): string[] {
+  return [...last].filter(([key]) => {
+    const at = key.indexOf(' ');
+    const id = key.slice(0, at);
+    return s.token(id) !== undefined && !lastingChips(s, id).some((chip) => chip.key === key.slice(at + 1));
+  }).map(([, text]) => text);
+}

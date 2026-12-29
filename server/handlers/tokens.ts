@@ -46,7 +46,8 @@ export function tokenHandlers({
     },
     'token:move': async (s, req) => {
       const was = w.token(req.id);
-      const from = was ? dragFrom.get(req.id)?.from ?? point(was.p) : null;
+      const held = was ? dragFrom.get(req.id) : undefined;
+      const from = held?.from ?? (was ? point(was.p) : null);
       const whose = was ? w.char(was.char) : undefined;
       let straight = true;
       if (was && whose && from && !tokenHidden(w, s.data.actor, was) && mayMoveToken(s.data.actor, was, whose).ok) {
@@ -71,22 +72,24 @@ export function tokenHandlers({
         if (t && c && !tokenHidden(w, s.data.actor, t)) s.emit('token:move', moveFor(w, s.data.actor, t, true, clock()));
         return refusal(r);
       }
+      // still in the hand, wherever this frame has left it
+      if (held) held.at = point(r.data.token.p);
       if (from && fogHides() && s.data.actor.role === 'player' && (req.final || req.path)) {
-        const way = req.path ? req.path.segs.flatMap((x) => x.points) : dragFrom.get(req.id)?.trail ?? [];
+        const way = req.path ? req.path.segs.flatMap((x) => x.points) : held?.trail ?? [];
         crossings.note(r.data.token, from, way, s.data.actor);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
-      const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : dragFrom.get(req.id)?.trail);
+      const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : held?.trail);
       // a path starts at the server's moment, which the mover learns as everyone does: its own screen plays it too
       fan.moved(r.data.token, req.final, req.path ? null : s);
       followFog(judged);
       if (from && !req.final) {
-        let drag = dragFrom.get(req.id);
-        if (drag === undefined) dragFrom.set(req.id, (drag = { from, by: s, trail: [] }));
+        const drag = held ?? { from, by: s, trail: [], at: point(r.data.token.p) };
+        dragFrom.set(req.id, drag);
         if (walls.holds(s.data.actor)) goOn(drag.trail, r.data.token.p);
         else if (fogHides()) goOn(drag.trail, r.data.token.p, FOG_TRAIL);
       } else if (from) {
-        const trail = dragFrom.get(req.id)?.trail ?? [];
+        const trail = held?.trail ?? [];
         if (!straight && trail.length > 0) went.set(req.id, trail);
         dragFrom.delete(req.id);
         const to = point(r.data.token.p);

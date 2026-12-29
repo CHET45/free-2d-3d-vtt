@@ -8,7 +8,7 @@ import { DEFAULT_COLOR, isHexColor } from '../../../shared/figure.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import { isMark } from '../../../shared/journal.ts';
 import type { AssetId, Id } from '../../../shared/model.ts';
-import type { JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
+import type { GiftLine, JournalCast, JournalEntry, RollEvent } from '../../../shared/protocol.ts';
 import { formatPast } from '../../../shared/units.ts';
 import { isCriticalHit, rollName } from '../state/rolls.ts';
 import { heard, t } from '../../../shared/i18n.ts';
@@ -58,7 +58,8 @@ export interface LineCtx {
 }
 
 export type LineBody =
-  | { type: 'text'; text: string; note: string | null }
+  /** `gift`: a thing a player gave, which the GM may send back. */
+  | { type: 'text'; text: string; note: string | null; gift?: true }
   | { type: 'roll'; total: number; label: string; how: string; critical?: true }
   /** A picture or a text the GM showed: `asset`, `text` or both. */
   | { type: 'picture'; asset?: AssetId; title: string; text?: string; note: string | null }
@@ -168,6 +169,8 @@ function sayNote(e: Extract<JournalEntry, { kind: 'say' }>, c: LineCtx): string 
   return c.role === 'gm' || own(c, e.by, e.role) ? t`лично: ${e.names.join(', ')}` : t('лично вам');
 }
 
+const giftText = ({ what, char, item, qty }: GiftLine): string => (what === 'got' ? t`${char} получает: ${item} × ${qty}` : t`${char} отдаёт: ${item} × ${qty}`);
+
 /** What the tab shows of one line of this viewer's journal. */
 export function lineView(e: JournalEntry, c: LineCtx): LineView {
   switch (e.kind) {
@@ -185,9 +188,9 @@ export function lineView(e: JournalEntry, c: LineCtx): LineView {
         kind: 'msg',
         mine,
         ...author(c, e.by, e.role),
-        body: { type: 'text', text: e.text, note: sayNote(e, c) },
+        body: { type: 'text', text: e.give ? giftText(e.give) : e.text, note: sayNote(e, c), ...(e.give?.back === undefined ? {} : { gift: true as const }) },
         // a player's line to a player is answered by the players alone; the GM only reads it
-        ...((e.to === 'gm' || (e.to === 'player' && c.role === 'player')) && !mine && c.role !== 'spectator' ? { reply: e.by } : {}),
+        ...(!e.give && (e.to === 'gm' || (e.to === 'player' && c.role === 'player')) && !mine && c.role !== 'spectator' ? { reply: e.by } : {}),
       };
     }
     case 'picture':

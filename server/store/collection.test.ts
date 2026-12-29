@@ -915,6 +915,109 @@ test('a file in use is tried again by itself after the retry pause', async () =>
   store.close();
 });
 
+// ── a thing that goes from one file to another ──
+
+const thing = (n: number): Partial<Sheet> => ({ counters: n === 0 ? [] : [{ id: 'rope', name: 'Верёвка', cur: n }] });
+const ropes = (r: Room, name: string) => (JSON.parse(r.text(name)) as Sheet).counters.reduce((n, c) => n + c.cur, 0);
+/** One rope from rin to mio, as gifts.ts does it: the receiver first, the giver with what he gave held in his file. */
+function handOver(store: FileCollection<Sheet>, kept?: () => void): Promise<Array<'saved' | 'parked'>> {
+  const has = (id: Id) => store.get(id)!.counters.reduce((n, c) => n + c.cur, 0);
+  const back = (s: Sheet): Sheet => ({ ...s, ...thing(s.counters.reduce((n, c) => n + c.cur, 0) + 1) });
+  const got = store.put('mio', { ...store.get('mio')!, ...thing(has('mio') + 1) });
+  return Promise.all([got, store.put('rin', { ...store.get('rin')!, ...thing(has('rin') - 1) }, { on: 'mio', back, ...(kept ? { kept } : {}) })]);
+}
+const pair = (r: Room) => {
+  r.write('rin.json', printSheet(sheet(thing(3))));
+  r.write('mio.json', printSheet(sheet({ id: 'mio', name: 'Мио' })));
+};
+
+test('a thing that goes over: the giver’s file loses it only after the receiver’s has it', async () => {
+  const r = room();
+  pair(r);
+  const order: string[] = [];
+  const fault = (step: 'temp' | 'guard' | 'rename', file: string) => {
+    if (step === 'rename') order.push(path.basename(file));
+  };
+  const { store } = await open(r, { probe: { fault, retryMs: 0 } });
+  let kept = 0;
+  assert.deepEqual(await handOver(store, () => kept++), ['saved', 'saved']);
+  assert.deepEqual([order, kept], [['mio.json', 'rin.json'], 1]);
+  assert.deepEqual([ropes(r, 'rin.json'), ropes(r, 'mio.json')], [2, 1]);
+  store.close();
+});
+
+test('the receiver’s file takes no write: the giver’s keeps the thing, whatever else he does, until it is there', async () => {
+  const r = room();
+  pair(r);
+  let busy = true;
+  const fault = (step: 'temp' | 'guard' | 'rename', file: string) => {
+    if (step === 'rename' && busy && path.basename(file) === 'mio.json') throw fsError('EBUSY');
+  };
+  const { store } = await open(r, { probe: { fault, delaysMs: [], retryMs: 0 } });
+  let kept = 0;
+  await handOver(store, () => kept++);
+  await handOver(store);
+  assert.deepEqual([ropes(r, 'rin.json'), ropes(r, 'mio.json')], [3, 0]);
+  await store.put('rin', { ...store.get('rin')!, hp: 5 });
+  assert.deepEqual([ropes(r, 'rin.json'), (JSON.parse(r.text('rin.json')) as Sheet).hp, kept], [3, 5, 0], 'his other edits are saved');
+  // and one made in the file meanwhile is merged
+  r.write('rin.json', printSheet(sheet({ ...thing(3), hp: 5, notes: 'из файла' })));
+  await settle(store);
+  assert.deepEqual([store.get('rin')!.counters[0]!.cur, store.get('rin')!.notes], [1, 'из файла']);
+  busy = false;
+  await store.flush();
+  assert.deepEqual([ropes(r, 'rin.json'), ropes(r, 'mio.json'), kept], [1, 2, 1]);
+  assert.equal(store.unsaved(), false);
+  store.close();
+});
+
+test('nothing is lost by a stop while the receiver’s file is broken: the thing is in the giver’s, and the edit of the other in backups', async () => {
+  for (const stop of ['flushSync', 'close'] as const) {
+    const r = room();
+    pair(r);
+    const { store } = await open(r);
+    r.write('mio.json', BROKEN);
+    await settle(store);
+    await handOver(store);
+    await store.flush();
+    if (stop === 'flushSync') store.flushSync();
+    store.close();
+    assert.equal(ropes(r, 'rin.json'), 3, stop);
+    assert.equal(withSuffix(r.copies('mio'), '.pending.json').length, 1, stop);
+    assert.equal(withSuffix(r.copies('rin'), '.pending.json').length, 0, stop);
+  }
+});
+
+test('there and back at once, and an exit in the middle: every file has it once', async () => {
+  const r = room();
+  pair(r);
+  const { store } = await open(r);
+  const there = handOver(store);
+  const back = (s: Sheet): Sheet => ({ ...s, ...thing(s.counters.reduce((n, c) => n + c.cur, 0) + 1) });
+  void store.put('rin', sheet(thing(3)));
+  void store.put('mio', sheet({ id: 'mio', name: 'Мио' }), { on: 'rin', back });
+  store.flushSync();
+  assert.deepEqual([ropes(r, 'rin.json'), ropes(r, 'mio.json')], [3, 0]);
+  await there;
+  await store.flush();
+  assert.deepEqual([ropes(r, 'rin.json'), ropes(r, 'mio.json'), store.unsaved()], [3, 0, false]);
+  store.close();
+});
+
+test('the receiver goes with the thing: the giver’s file lets it go too', async () => {
+  const r = room();
+  pair(r);
+  const { store } = await open(r);
+  r.write('mio.json', BROKEN);
+  await settle(store);
+  let kept = 0;
+  await handOver(store, () => kept++);
+  await store.remove('mio');
+  await store.flush();
+  assert.deepEqual([ropes(r, 'rin.json'), kept, store.unsaved()], [2, 0, false]);
+  store.close();
+});
+
 // ── remove, flushSync, close ────────────────────────────────────────────────
 
 test('remove drops the entity and moves its file into backups as .deleted', async () => {

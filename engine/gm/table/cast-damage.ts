@@ -16,7 +16,7 @@ import type { Id } from '../../../shared/model.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { JournalCast, JournalEntry, JournalFigure, JournalSave, RollEvent } from '../../../shared/protocol.ts';
 import type { Hp } from '../../../shared/view.ts';
-import { statLabelsOf } from '../../table/state/magic.ts';
+import { magicWords, statLabelsOf } from '../../table/state/magic.ts';
 import { rollName } from '../../table/state/rolls.ts';
 import type { Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
@@ -33,10 +33,10 @@ const WIDTH = 370;
 /** What a target gets of the number: a half is rounded down, as the books do. */
 export const shareOf = (n: number, share: Share): number => (share === 'whole' ? n : share === 'half' ? Math.floor(n / 2) : 0);
 
-/** The figurines a cast took, those the players do not see too, and who else stands in its area out of the caster's sight, each once. */
+/** The figurines a cast took, those the players do not see too, who else stands in its area out of the caster's sight and the caster himself when he does, each once. */
 export function castFigures(c: JournalCast): JournalFigure[] {
   const seen = new Set<Id>();
-  return [...c.targets, ...(c.gm?.unseen ?? []), ...(c.gm?.also ?? [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
+  return [...c.targets, ...(c.gm?.unseen ?? []), ...(c.gm?.also ?? []), ...(c.gm?.self ? [c.caster] : [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
 }
 
 /** Whether a throw met the DC of its cast; null while it is not rolled, or without a DC: then the GM alone knows. */
@@ -140,7 +140,7 @@ export function mountCastDamage(table: Table): void {
   const throwOf = (c: JournalCast, token: Id): JournalSave | undefined => c.gm?.saves?.find((s) => s.token === token);
   /**
    * Till the GM says: a target takes the whole, and what the ability leaves it when its saving throw met the DC; who only
-   * stood in the area out of the caster's sight, often behind a wall, nothing, unless the GM asked him for a throw. One who
+   * stood in the area out of the caster's sight, often behind a wall, nothing, nor the caster in his own area, unless the GM asked him for a throw. One who
    * lies already gets no damage; healing is what may raise him.
    */
   function shareNow(c: JournalCast, d: Draft, r: Row, act: 'dmg' | 'heal' = 'dmg'): Share {
@@ -152,7 +152,7 @@ export function mountCastDamage(table: Table): void {
     // nobody saves against being healed
     if (thrown && act === 'heal') return 'whole';
     if (thrown) return saveMet(c.gm?.save, thrown) ? (c.gm?.save?.half ? 'half' : 'none') : 'whole';
-    return c.gm?.also?.some((f) => f.token === token) ? 'none' : 'whole';
+    return c.gm?.also?.some((f) => f.token === token) || (c.gm?.self && c.caster.token === token) ? 'none' : 'whole';
   }
   /** Who may still be asked for a throw: on the scene, and not left out by the GM. */
   const unasked = (c: JournalCast, d: Draft, rows: readonly Row[]): Id[] =>
@@ -206,9 +206,13 @@ export function mountCastDamage(table: Table): void {
     const typed = d.typed ?? (roll ? String(roll.total) : '');
     const n = readAmount(typed);
     const here = rows.filter((r) => r.hp !== null);
-    const lying = rows.filter(fell);
-    const standing = rows.filter((r) => !fell(r));
-    const all = here.filter((r) => !fell(r)).map((r) => r.token);
+    // what the ability itself does is what the window offers first and shows the shares of; healing passes nobody by
+    const heals = c.gm?.deals === 'heal';
+    const main = heals ? 'heal' : 'dmg';
+    const lies = (r: Row): boolean => !heals && fell(r);
+    const lying = rows.filter(lies);
+    const standing = rows.filter((r) => !lies(r));
+    const all = here.filter((r) => !lies(r)).map((r) => r.token);
     const off = (act: 'dmg' | 'heal') => store.phase() !== 'ready' || n === undefined || !here.some((r) => shareNow(c, d, r, act) !== 'none');
     const put = (tokens: readonly Id[], share: Share): void => {
       for (const token of tokens) {
@@ -235,10 +239,12 @@ export function mountCastDamage(table: Table): void {
     };
     const ask = unasked(c, d, rows);
     const row = (r: Row): Tpl => html`<div class=${r.hp ? 'gm-hit' : 'gm-hit gone'}><span class="gm-hit-name" title=${r.name}>${r.name}</span>${r.hp
-      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r))}`
+      ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r, main))}`
       : html`<span class="gm-hit-hp">${t('уже не на сцене')}</span>`}${thrown(r)}</div>`;
     const taken = new Set(rows.map((r) => r.token));
     const more = store.tokens().filter((x) => !taken.has(x.id)).map((x) => ({ id: x.id, name: store.nameOf(x.id) })).sort((a, b) => a.name.localeCompare(b.name));
+    const hurt = html`<button class="sh-btn" type="button" data-act="dmg" ?disabled=${off('dmg')} @click=${() => deal(id, 'dmg', n)}>${t('Нанести урон')}</button>`;
+    const cure = html`<button class="sh-btn" type="button" data-act="heal" ?disabled=${off('heal')} @click=${() => deal(id, 'heal', n)}>${t('Вылечить')}</button>`;
     return html`<div class="hpop gm-hits">
       <div class="hpop-row">
         <input class="inp num hpop-in" type="number" min="0" inputmode="numeric" aria-label=${t('Сколько хитов')} placeholder=${t('Число')} .value=${live(typed)}
@@ -246,16 +252,16 @@ export function mountCastDamage(table: Table): void {
             d.typed = (e.currentTarget as HTMLInputElement).value;
             pop.refresh();
           }}>
-        <button class="sh-btn" type="button" data-act="dmg" ?disabled=${off('dmg')} @click=${() => deal(id, 'dmg', n)}>${t('Нанести урон')}</button>
-        <button class="sh-btn" type="button" data-act="heal" ?disabled=${off('heal')} @click=${() => deal(id, 'heal', n)}>${t('Вылечить')}</button>
+        ${heals ? [cure, hurt] : [hurt, cure]}
       </div>
       <div class="hpop-note">${roll && d.typed === null ? t`Из броска «${rollName(roll) || roll.formula}».` : nothing}
         ${n === undefined ? t('Впишите число: стол сам ничего не считает.') : t`Половина — ${shareOf(n, 'half')}.`}
-        ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${c.gm?.saves ? html`<div>${t('Доли по спасброскам — для урона. Лечение получат все целиком, кроме тех, кому долю выбрали вы.')}</div>` : nothing}${c.gm?.dealt ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
+        ${save ? html`<div class="gm-hits-save">${save}</div>` : nothing}${c.gm?.save && c.gm.save.dc === undefined ? html`<div>${t`В листе не выбрана «${magicWords(store).stat}», поэтому кто спасся, решаете вы. Выберите её, и стол скажет сам.`}</div>` : nothing}${c.gm?.saves ? html`<div>${t('Доли по спасброскам — для урона. Лечение получат все целиком, кроме тех, кому долю выбрали вы.')}</div>` : nothing}${c.gm?.dealt ? html`<b>${t('По этой строке хиты уже менялись.')}</b>` : nothing}</div>
       ${ask.length > 0 ? html`<div class="hpop-row"><button class="sh-btn" type="button" data-act="saves" ?disabled=${!still} title=${t('Игроков на связи стол попросит бросить, за остальных бросит сам и скрыто. Хиты не изменятся, пока вы не нажмёте «Нанести урон»')}
         @click=${() => void askSaves(id, ask)}>${t('Попросить спасброски')}</button></div>` : nothing}
       ${all.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${all.length}`}</span>${seg(all, t('Всем сразу'), null)}</div>` : nothing}
       ${c.gm?.also ? html`<div class="hpop-note">${t`Игрок не видел, но в области: ${c.gm.also.map((f) => f.name).join(', ')}. Решите, задело ли их.`}</div>` : nothing}
+      ${c.gm?.self ? html`<div class="hpop-note">${t`${c.caster.name} тоже в области своего приёма. Решите, задело ли.`}</div>` : nothing}
       ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(standing, (r) => r.token, row)}</div>
         ${lying.length > 0 ? html`<div class="hpop-note">${t('Уже лежат. Урон и просьба о спасброске их обходят, пока вы не выберете долю; лечение получат.')}</div>
           <div class="gm-hit-list fell">${repeat(lying, (r) => r.token, row)}</div>` : nothing}`

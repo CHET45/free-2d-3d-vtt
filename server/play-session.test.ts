@@ -259,6 +259,7 @@ test('a scene switch while recording hands the session over and the next scene r
   const next=openPlaySessions({...s.options,title:'Погоня'});
   assert.equal(await next.resume(carry!),true);
   assert.equal(next.status().active,true);
+  assert.deepEqual(next.status().others,['example']);
   const file=next.file()!;
   next.close();
   const lines=fs.readFileSync(file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
@@ -307,7 +308,7 @@ test('a server that fell while recording: the next one goes on with the same ses
 async function overHarbour(s: ReturnType<typeof setup>, play: ReturnType<typeof openPlaySessions>, during: (there: ReturnType<typeof openPlaySessions>) => Promise<void> | void = ()=>{}) {
   play.leave('harbour','Погоня');play.close();
   const w=Object.defineProperty(memoryWorld({chars:[s.char],env:emptyObjects('harbour')}),'scene',{value:'harbour'});
-  const there=openPlaySessions({...s.options,scene:'harbour',world:w});
+  const there=openPlaySessions({...s.options,scene:'harbour',title:'Погоня',world:w});
   assert.equal(await there.resume(play.carried()!),true);
   await during(there);
   assert.equal(there.leave('example','Зал'),true);
@@ -318,16 +319,20 @@ async function overHarbour(s: ReturnType<typeof setup>, play: ReturnType<typeof 
 test('a session that comes back to the scene it began on returns to its start, not to the moment it came back', async () => {
   const s=setup();
   const back: Array<[number,number]>=[];
-  const options={...s.options,journal:{began:()=>{},takeBack:(from: number,to: number)=>void back.push([from,to])}};
+  const options={...s.options,title:'Зал',journal:{began:()=>{},takeBack:(from: number,to: number)=>void back.push([from,to])}};
   const first=openPlaySessions(options);
   await first.control({role:'gm'},{action:'start',rev:first.status().rev});
   const was=first.status();
   s.w.putToken({...s.w.token('t-rin')!,p:[8,0,8]});
   s.clock.advance(60_000);
-  const carry=await overHarbour(s,first,(there)=>{assert.equal(there.status().startedAt,s.clock.now(),'a scene the session did not begin on: its start is the coming there');s.clock.advance(60_000);});
+  const carry=await overHarbour(s,first,(there)=>{
+    assert.equal(there.status().startedAt,s.clock.now(),'a scene the session did not begin on: its start is the coming there');
+    assert.deepEqual([there.status().others,there.status().came],[['Зал'],true]);
+    s.clock.advance(60_000);});
   const again=openPlaySessions(options);
   assert.equal(await again.resume(carry),true);
   assert.equal(again.status().startedAt,was.startedAt);
+  assert.deepEqual([again.status().others,again.status().came],[['Погоня'],undefined]);
   const [,snap]=linesOf(again.file()!);
   assert.deepEqual([snap.kind,snap.tokens[0].p],['snapshot',[8,0,8]],'the replay of this part begins with the table as it is');
   // the file keeps it over a restart too

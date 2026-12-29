@@ -75,6 +75,7 @@ export function createLevels({ built: { levels, origin }, state, set, changed }:
     },
     covered: (p: { x: number; y: number; z: number }): boolean => lead?.covered(p) === true,
     veiled: (p: { x: number; y: number; z: number }): boolean => lead?.veiled?.(p) === true,
+    walkedAt: (x: number, z: number, near: number): number | null => lead?.walkedAt?.(x, z, near) ?? null,
     floorEnd: (p: Vec3, dx: number, dz: number, far: number): number => lead?.floorEnd(p, dx, dz, far) ?? Infinity,
   };
 }

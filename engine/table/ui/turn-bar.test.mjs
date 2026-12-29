@@ -65,6 +65,24 @@ test('without an order there is the round alone; with it a player sees who goes,
   assert.equal(b.table.store.selection(), 'm1');
 });
 
+test('the toast of a new round names what has run out, as far as this page sees it', () => {
+  const b = tableBench({ role: 'gm' });
+  attachRound(b.table);
+  const burns = (left) => ({ id: 'Горит', n: null, rounds: { left, of: 2 } });
+  const vitals = { hp: 7, hpMax: 7, hpTemp: 0, counters: [] };
+  const goblin = (id, n, conditions) => token(id, 'gob', { label: `Гоблин ${n}`, vitals, conditions });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('gob', 'Гоблин', { unique: false })], tokens: [goblin('g1', 1, [burns(2)]), goblin('g2', 2, [burns(1)])] }));
+  b.socket.fire('delta', { turn: { round: 2 }, tokens: [goblin('g1', 1, [burns(1)]), goblin('g2', 2)] });
+  assert.equal(b.toasts.at(-1), 'Раунд 2 · Кончилось: Горит — Гоблин 2');
+  // taken off by hand: the next round has nothing to say about it
+  b.socket.fire('delta', { tokens: [goblin('g1', 1)] });
+  b.socket.fire('delta', { turn: { round: 3 } });
+  assert.equal(b.toasts.at(-1), 'Раунд 3');
+  b.socket.fire('delta', { tokens: [goblin('g1', 1, [burns(1)])] });
+  b.socket.fire('delta', { turn: { round: 2 } });
+  assert.equal(b.toasts.at(-1), 'Назад: раунд 2', 'a step back ends nothing');
+});
+
 test('with the end of the fight the round goes too, the page loaded anew as well; the GM keeps his buttons', () => {
   const b = tableBench();
   attachRound(b.table);

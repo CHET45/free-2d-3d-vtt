@@ -160,6 +160,26 @@ test('on a scene of code a player’s page puts his own figurines alone; the oth
   }
 });
 
+test('a return to the start of a scene the session came to keeps the party that came along', async () => {
+  const dir = campaign([]);
+  const carry = { session: '2026-12-26-1', file: path.join(dir, 'chronicle', '2026-12-26-1.jsonl'), part: 1, n: 9, scene: 'inn', been: ['Зал'] };
+  const t = await startTable({ campaignDir: dir, scene: 'yard', sceneKind: '3d', party: all('scout', 'smith'), carry });
+  try {
+    const [anna, boris, gm] = [await playerOf(t, 'Anna'), await playerOf(t, 'Boris'), await gmOf(t)];
+    assert.deepEqual([gm.snapshot.playSession?.active, gm.snapshot.playSession?.others, gm.snapshot.playSession?.came], [true, ['Зал'], true]);
+    await anna.request('party:land', { to: [spot('scout')] });
+    await boris.request('token:add', { char: 'smith', at: [[1, 0, 1]] });
+    // whoever comes later is no part of the start, nor is what the party did since
+    await gm.request('token:add', { char: 'free', at: [[4, 0, 4]] });
+    const scout = (await gmOf(t)).snapshot.table.tokens.find((x) => x.char === 'scout')!;
+    await anna.request('token:move', { id: scout.id, p: [3, 0, 3], ry: 0, final: true });
+    await gm.request('session:control', { action: 'reset', rev: (await gmOf(t)).snapshot.playSession!.rev });
+    assert.deepEqual(await standing(t), { scout: [0, 0, 5], smith: [1, 0, 1] });
+  } finally {
+    await t.close();
+  }
+});
+
 test('who was put on the scene and taken off again does not come back by himself', async () => {
   const t = await startTable({ campaignDir: campaign([]), scene: 'yard', sceneKind: '3d', party: all('scout', 'smith') });
   try {

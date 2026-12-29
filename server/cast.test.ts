@@ -310,6 +310,27 @@ describe('the save an ability asks for', () => {
   });
 });
 
+test('a player casts the ability of an item while he holds it or wears it, and only of one he is shown', () => {
+  const w = table();
+  const c = w.char('rin')!;
+  const wand = { id: 'wand', name: 'Жезл', qty: 1, where: 'bag' as const, worn: false, note: '', bonuses: [], attack: null, ability: 'secret-move', counter: null, by: '' };
+  w.putAbility(makeAbility('secret-move', { target: { kind: 'self' } }));
+  const cast = (over: object) => {
+    w.putChar({ ...c, records: { ...c.records, inventory: { vis: {}, items: [{ ...wand, ...over }] } } });
+    return code(castResolve(w, MIO, { ability: 'secret-move', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0));
+  };
+  assert.equal(cast({}), 'not-found', 'in the bag');
+  assert.equal(cast({ where: 'hands' }), 'ok');
+  assert.equal(cast({ where: 'body', worn: true }), 'ok');
+  assert.equal(cast({ where: 'hands', by: 'катя' }), 'not-found', 'an item somebody else kept to herself');
+});
+
+test('a cast knows that its dice heal, for the window of the GM', () => {
+  const w = table();
+  w.putAbility(makeAbility('strike', { target: { kind: 'self' }, roll: { damage: '2d8+3', heals: true } }));
+  assert.equal(ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0)).cast.deals, 'heal');
+});
+
 describe('who stands in the area of a player\'s cast out of his sight', () => {
   /** A ball of 20 ft (6.1 m): it covers the curse, Kei and the hidden shade. */
   function ball(): World {
@@ -336,6 +357,25 @@ describe('who stands in the area of a player\'s cast out of his sight', () => {
     w.putToken({ ...w.token('t-shade')!, p: [30, 0, 0] });
     assert.equal(ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aim([]) }, opEnv(HOOKS), 0)).cast.also, undefined);
     assert.equal(ok(castResolve(ball(), GM, { ability: 'strike', caster: 't-rin', aim: aim([]) }, opEnv(HOOKS), 0)).cast.also, undefined);
+  });
+
+  test('the caster in the area of his own ball: the GM reads it, whoever cast; not in an area around himself, not when it carries him', async () => {
+    const { HOOKS } = await import('../shared/schema.ts');
+    const area = { shape: 'circle', radius: 20 } as const;
+    const self = (by: Actor, target: Ability['target'], point: Vec3 | null) => {
+      const w = ball();
+      w.putAbility(makeAbility('strike', { range: 100, target }));
+      const { cast } = ok(castResolve(w, by, { ability: 'strike', caster: 't-rin', aim: aimAt(null, { point, targets: [], ...(target.relocate ? { dest: point } : {}) }) }, opEnv(HOOKS), 0));
+      const lines = castEntries(cast, nameOf);
+      assert.equal(lines.players?.gm, undefined);
+      return lines.gm.gm?.self;
+    };
+    for (const by of [MIO, GM]) {
+      assert.equal(self(by, { kind: 'point', area }, [0, 0, 1]), true);
+      assert.equal(self(by, { kind: 'point', area }, [20, 0, 0]), undefined);
+      assert.equal(self(by, { kind: 'self', area }, null), undefined);
+      assert.equal(self(by, { kind: 'point', area, relocate: 'caster' }, [0, 0, 1]), undefined);
+    }
   });
 });
 

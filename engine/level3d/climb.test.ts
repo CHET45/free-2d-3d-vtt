@@ -30,14 +30,14 @@ const kept = (blocks: readonly Block[], tops = false): ((x: number, y: number, z
   return (x, y, z) => keeps(climb, { x, y, z });
 };
 
-test('a flight of stairs is kept with its sides down to the floor, whatever it is made of', () => {
+test('a flight of stairs is kept, with its sides down to the floor as far up as nobody hides behind them, whatever it is made of', () => {
   for (const [name, is] of Object.entries({
     solid: kept(flight(() => 0)), stacked: kept(STACK), sheets: kept(flight(() => 0), true),
   })) {
     for (const [i, x] of [2.12, 3.12, 4.12, 4.87].entries()) {
       const top = 0.2 * ([0, 4, 8, 11][i] + 1);
       assert.ok(is(x, top, 4.5), `${name}: the step at ${x}`);
-      for (const z of [4, 5]) assert.ok(is(x, top - 0.1, z) && is(x, 0.05, z), `${name}: its side at ${x}, ${z}`);
+      for (const z of [4, 5]) assert.ok(is(x, top - 0.1, z) && is(x, 0.1, z) === (top < 1.9), `${name}: its side at ${x}, ${z}`);
       assert.ok(!is(x, top + 0.4, 4.5), `${name}: nothing over it`);
     }
     assert.ok(is(5, 2.3, 4.5), `${name}: its back`);
@@ -88,4 +88,39 @@ test('no wall is kept: thin or thick, whole or ruined, nor a cupboard nobody get
 test('a low dais is walked on though no steps lead to it', () => {
   const is = kept([[[6, 0, 2], [10, 0.9, 6]]]);
   assert.ok(is(8, 0.9, 4) && is(8, 0.5, 2));
+});
+
+test('a wall under the edge of a terrace the stairs lead to is a wall: who stands in the room behind it is seen', () => {
+  const room: Block[] = [[[5, 0, 2], [9, 2.2, 2.2]], [[5, 0, 5.8], [9, 2.2, 6]], [[8.8, 0, 2], [9, 2.2, 6]], [[5, 2.2, 2], [9, 2.4, 6]]];
+  const is = kept([...flight(() => 0), ...room]);
+  assert.ok(is(7, 2.3, 4) && is(7, 2.3, 5.9), 'the terrace');
+  assert.ok(!is(7, 1.2, 5.9) && !is(8.9, 1.2, 4), 'its walls');
+});
+
+test('what slants more than a ramp is a roof, a tent or a rock', () => {
+  const lean = (degrees: number): boolean => {
+    const x = 5 + 2.5 / Math.tan(degrees * Math.PI / 180);
+    const climb = drain(climbSteps((each) => {
+      boxes([FLOOR])(each);
+      each(5, 0, 1, 5, 0, 7, x, 2.5, 7);
+      each(5, 0, 1, x, 2.5, 7, x, 2.5, 1);
+    }, { x: 0, z: 0, w: 12, d: 8 }, CUT));
+    return keeps(climb!, { x: (5 + x) / 2, y: 1.2, z: 4 });
+  };
+  assert.deepEqual([20, 35, 40, 50, 60].map(lean), [true, true, true, false, false]);
+});
+
+test('steps with gaps between them are one flight, and so is each of two flights one under the other', () => {
+  const open: Block[] = Array.from({ length: 12 }, (_, i) => [[2 + i * 0.3, 0.2 * (i + 1) - 0.05, 4], [2.24 + i * 0.3, 0.2 * (i + 1), 5]]);
+  const gaps = kept(open);
+  for (let i = 0; i < 12; i++) assert.ok(gaps(2.12 + i * 0.3, 0.2 * (i + 1) - 0.02, 4.5), `step ${i}`);
+  // up to a landing and back over itself
+  const back: Block[] = Array.from({ length: 12 }, (_, i) => [[4.75 - i * 0.25, 2.4 + 0.2 * (i + 1) - 0.05, 4], [5 - i * 0.25, 2.4 + 0.2 * (i + 1), 5]]);
+  const climb = drain(climbSteps(boxes([FLOOR, ...flight((top) => top - 0.05), [[5, 2.2, 3], [7, 2.4, 6]], ...back]), { x: 0, z: 0, w: 12, d: 8 }, 6));
+  assert.ok(climb);
+  for (let i = 0; i < 11; i++) {
+    const x = 2.12 + i * 0.25;
+    assert.ok(keeps(climb, { x, y: 0.2 * (i + 1) - 0.02, z: 4.5 }), `the lower at ${x}`);
+    assert.ok(keeps(climb, { x, y: 2.4 + 0.2 * (12 - i) - 0.02, z: 4.5 }), `the upper at ${x}`);
+  }
 });

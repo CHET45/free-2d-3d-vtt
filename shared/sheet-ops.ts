@@ -8,7 +8,7 @@ import { nameKey } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import type { BioBlock, Character, DiaryEntry, Id, Item, Page, Person, Vis, Visible } from './model.ts';
 import { applyRest } from './rest.ts';
-import { fitAuthors, GM_AUTHOR, gmVisAllowed, invVis } from './sheet.ts';
+import { fitAuthors, GM_AUTHOR, gmVisAllowed, itemVis } from './sheet.ts';
 import type { ErrCode, SheetElements, SheetList, SheetOp, SheetSet } from './protocol.ts';
 import { t } from './i18n.ts';
 
@@ -139,7 +139,7 @@ const mine = (e: Visible, who: SheetWho): boolean => e.vis !== 'me' || e.by === 
 function seen(c: SheetData, l: SheetList, e: AnyElement, who: SheetWho): boolean {
   if (l === 'items') {
     const item = e as Item;
-    return invVis(c.records.inventory, item.by) !== 'me' || (who !== null && item.by === who);
+    return itemVis(c.records.inventory, item) !== 'me' || (who !== null && item.by === who);
   }
   return !HAS_VIS.has(l) || mine(e as Visible, who);
 }

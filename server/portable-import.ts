@@ -3,10 +3,12 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { freeId, nameKey, newId } from '../shared/ids.ts';
-import type { Ability, Character, Id, LibraryItem } from '../shared/model.ts';
+import { knownAbilities, usesAbility } from '../shared/item-abilities.ts';
+import type { Ability, BarCell, Character, Id, LibraryItem } from '../shared/model.ts';
 import { abilityForPortable, portableAssetIds, type PortableAsset, type PortableCharacter } from '../shared/portable.ts';
 import { scaledParts, thingItem, thingOf, type PortableThing } from '../shared/portable-things.ts';
 import { readsItem, readsVis } from '../shared/sheet.ts';
+import { barWithGmOnly } from '../shared/view.ts';
 import { CONSTRUCT_ABILITY } from '../shared/objects/traits/jjk/construct.ts';
 
 export interface ImportInput {
@@ -55,6 +57,8 @@ export interface ImportPlan {
   things: ThingStep[];
   /** One Russian line per changed member of the sheet. */
   changes: string[];
+  /** Russian lines about the abilities the file gives to items, and those it asks for and does not get: for a new character too. */
+  notes: string[];
 }
 
 /** What only the GM writes in an ability file; the workshop file carries none of it. */
@@ -95,14 +99,16 @@ export function planImport(input: ImportInput): ImportPlan {
   };
 
   const byId = new Map(input.abilities.map((a) => [a.id, a]));
-  const elsewhere = (id: Id) => input.chars.some((c) => c.id !== current.id && c.abilities.includes(id));
+  const elsewhere = (id: Id) => input.chars.some((c) => c.id !== current.id && usesAbility(c, id));
   const taken = new Set(byId.keys());
   const steps: AbilityStep[] = [];
   const renamed = new Map<Id, Id>();
+  const notes: string[] = [];
+  const held = knownAbilities(current);
   for (const sent of bundle.abilities) {
     const mine = byId.get(sent.id);
     // a file sent again after its import: the character already has its own copy of this content
-    const copy = mine && !same(mine, sent) ? current.abilities.map((id) => byId.get(id))
+    const copy = mine && !same(mine, sent) ? held.map((id) => byId.get(id))
       .find((a) => a !== undefined && a.id !== sent.id && same(a, { ...sent, id: a.id })) : undefined;
     if (copy) {
       renamed.set(sent.id, copy.id);
@@ -116,9 +122,13 @@ export function planImport(input: ImportInput): ImportPlan {
     if (mine && !elsewhere(sent.id)) {
       const value: Ability = { ...structuredClone(sent) };
       for (const key of GM_ABILITY) {
-        if (mine[key] === undefined) delete value[key];
-        else (value as unknown as Record<string, unknown>)[key] = structuredClone(mine[key]);
+        // a file may tie the player's hands, never free them: «only the GM casts it» stays when either side has it
+        if (mine[key] === undefined && key !== 'castBy') delete value[key];
+        else if (mine[key] !== undefined) (value as unknown as Record<string, unknown>)[key] = structuredClone(mine[key]);
       }
+      if (value.castBy !== undefined && mine.castBy === undefined) notes.push(`Способность «${value.name}» теперь будет применять только ведущий`);
+      // nobody has it: the name of what goes is all the GM has to know it by
+      if (!held.includes(sent.id)) notes.push(`Описание «${value.name}» из файла заменит способность «${mine.name}», которой сейчас ни у кого нет`);
       steps.push({ action: 'update', id: sent.id, value });
       continue;
     }
@@ -128,14 +138,43 @@ export function planImport(input: ImportInput): ImportPlan {
     const value: Ability = { ...structuredClone(sent), id, status: 'draft', remarks: [] };
     delete value.approvedTag;
     if (mine?.leaves !== undefined) value.leaves = structuredClone(mine.leaves);
-    delete value.castBy;
     if (mine?.castBy !== undefined) value.castBy = mine.castBy;
     steps.push(mine ? { action: 'fork', id, from: sent.id, value } : { action: 'new', id, value });
   }
   const remap = (id: Id) => renamed.get(id) ?? id;
-  character.abilities = character.abilities.map(remap);
+  const brought = new Set(steps.map((s) => s.id));
+  const nameOf = (id: Id): string => steps.find((s) => s.id === id)?.value.name ?? byId.get(id)?.name ?? id;
+  // an id alone gives nothing: the character had the ability, or its definition came in the file (an old bare sheet carries none)
+  character.abilities = character.abilities.map(remap).filter((id) => {
+    const has = brought.has(id) || current.abilities.includes(id);
+    if (!has) notes.push(`Лист просит способность «${nameOf(id)}», описания в файле нет, и она не назначена. Назначить её можно в листе персонажа`);
+    return has;
+  });
+  // the player's archive leaves out what only the GM casts: it stays on the sheet and at its item
+  const gmOnly = (id: Id): boolean => byId.get(id)?.castBy === 'gm';
+  current.abilities.forEach((id, at) => {
+    if (gmOnly(id) && !character.abilities.includes(id)) character.abilities.splice(at, 0, id);
+  });
   character.bar = { ...character.bar, cells: character.bar.cells.map((c) => c && c.kind === 'technique' ? { ...c, id: remap(c.id) } : c) };
-  for (const item of character.records.inventory.items) if (item.ability) item.ability = remap(item.ability);
+  for (const item of character.records.inventory.items) {
+    // techniques are the GM's to give (sheetOpClass): an item keeps the one it has, and one without any takes only what the file defines
+    const was = r.inventory.items.find((i) => i.id === item.id && readsItem(r.inventory, i, 'sheet', owner))?.ability ?? null;
+    const asked = item.ability && remap(item.ability);
+    const kept = asked !== null && (asked === was || item.ability === was);
+    const given = asked !== null && was === null && brought.has(asked);
+    item.ability = kept || given ? asked : was;
+    if (given) notes.push(`Предмет «${item.name}» даст способность «${nameOf(asked)}»`);
+    else if (asked !== null && !kept) {
+      notes.push(was === null ? `Предмет «${item.name}» просит способность «${nameOf(asked)}» и не получит её. Дать её можно в инвентаре персонажа`
+        : `Предмет «${item.name}» просит способность «${nameOf(asked)}», но останется с «${nameOf(was)}». Поменять её можно в инвентаре персонажа`);
+    } else if (asked === null && was !== null && !gmOnly(was)) {
+      notes.push(`Предмет «${item.name}» в архиве без способности «${nameOf(was)}», она остаётся. Убрать её можно в инвентаре персонажа`);
+    }
+  }
+  // a cell of an ability the character does not have stays only where it stood, the rule of the table for a player (strangeCell of ops.ts)
+  const cellOf = (c: BarCell | null): Id | null => (c?.kind === 'technique' ? c.id : null);
+  const cells = new Set([...character.abilities, ...character.records.inventory.items.map((i) => i.ability), ...current.bar.cells.map((c) => (gmOnly(cellOf(c) ?? '') ? null : cellOf(c)))]);
+  character.bar = barWithGmOnly(current.bar, { ...character.bar, cells: character.bar.cells.map((c) => (cellOf(c) !== null && !cells.has(cellOf(c)) ? null : c)) }, gmOnly);
   for (const step of steps) {
     const does = step.value.does;
     if (step.action !== 'same' && does && (does.kind === 'end' || does.kind === 'extend')) does.of = remap(does.of);
@@ -144,7 +183,7 @@ export function planImport(input: ImportInput): ImportPlan {
   const things = planThings(current.id, bundle.things, input.library ?? [], input.drafts ?? []);
   const models = things.flatMap((t) => (t.action === 'same' || t.value.body.kind !== 'shape' || t.value.body.shape.kind !== 'model' ? [] : [t.value.body.shape.asset]));
   const needed = new Set<string>([...portableAssetIds(character), ...models]);
-  return { character, abilities: steps, assets: bundle.assets.filter((a) => needed.has(a.id)), things, changes: changes(current, character) };
+  return { character, abilities: steps, assets: bundle.assets.filter((a) => needed.has(a.id)), things, changes: changes(current, character), notes };
 }
 
 /**

@@ -11,7 +11,8 @@ import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import { cellKey } from '../../../shared/bar.ts';
 import { describeRoll } from '../../../shared/fx/describe.ts';
-import type { BarCell, Id } from '../../../shared/model.ts';
+import type { BarCell, Counter, Id } from '../../../shared/model.ts';
+import { spentCounter } from '../../../shared/spend.ts';
 import { formatFeet } from '../../../shared/units.ts';
 import type { AbilityView, CharGm, CharSheet, CharView } from '../../../shared/view.ts';
 import { icon } from '../../shell/icons.ts';
@@ -63,6 +64,15 @@ export function abilityTarget(table: Table, a: AbilityView, inline = false): str
 /** The dice and the saving throw of an ability card, with the save DC of its caster `char`; '' for a card that names none. */
 export const abilityRolls = (table: Table, a: AbilityView, char: CharView | undefined): string =>
   describeRoll(a.roll, statLabelsOf(table.store), magicWords(table.store).attackIn, saveDc(char));
+
+/** What a cast takes off a counter the ability names, with what is left of it among `counters`; '' for one that names none (its price is in the words of its card). */
+export function abilitySpend(a: AbilityView, counters: readonly Counter[]): string {
+  const { choice } = a;
+  if (!choice?.name) return '';
+  const n = choice.min === choice.max ? String(choice.min) : choice.max === 'ce' ? `${choice.min}+` : `${choice.min}–${choice.max}`;
+  const has = spentCounter(choice.counter, counters);
+  return has ? t`«${has.name}»: тратит ${n}, есть ${has.cur}` : t`«${choice.name}»: тратит ${n}`;
+}
 
 /** After the confirm and until the server answers, the controller still reports the aim, busy and not ready. */
 const sending = (st: AimState): boolean => st.busy && !st.ready;
@@ -152,7 +162,10 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   /** A press on a cell, its digit, a row of «+N» or «Применить»: what the kind of the cell does. */
   function use(token: Id, item: Shown, mods: RollMods): boolean {
     const { info } = item;
-    if (info.missing) return false;
+    if (info.missing) {
+      table.toast(info.missing, 'hotbar-missing');
+      return true;
+    }
     if (info.cast) return aimAt(token, info.cast);
     if (info.feature) {
       // the owner's rule: a feature changes nothing; the player changes its counter himself
@@ -184,13 +197,13 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
   /** The popover draws a template; an empty one stands for a card whose subject went (followPops closes it). */
   const EMPTY = html``;
 
-  function chipsOf(info: CellInfo, char: CharView | undefined): string[] {
+  function chipsOf(info: CellInfo, char: CharView | undefined, token: Id): string[] {
     const a = info.view;
     if (!a) return info.chips;
     const target = abilityTarget(table, a);
     const range = a.range !== null ? formatFeet(a.range) : '';
     // the target line names the range when the abilities describe it («до …») and is the range line without them
-    return [...info.chips, a.cost, abilityRolls(table, a, char), target, range && !target.includes(range) ? t`Дальность: ${range}` : ''].filter((c) => c !== '');
+    return [...info.chips, a.cost, abilityRolls(table, a, char), abilitySpend(a, char ? store.countersOf({ char: char.id, token }) : []), target, range && !target.includes(range) ? t`Дальность: ${range}` : ''].filter((c) => c !== '');
   }
 
   function detail(): TemplateResult {
@@ -201,7 +214,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const { info } = item;
     const off = offOf(state.token, info);
     const mark = info.view ? abilityMark(info.view) : null;
-    const chips = chipsOf(info, store.char(state.char));
+    const chips = chipsOf(info, store.char(state.char), state.token);
     const at = card.at;
     return html`<div class="detail">
       <div class="detail-head">
@@ -257,7 +270,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
         return html`<button class="sh-row more-row" type="button" aria-disabled=${off !== null ? 'true' : 'false'}
           title=${lookTitle(off ?? item.info.name)}
           @click=${(e: Event) => {
-            if (off !== null && !item.info.cast) return;
+            if (off !== null && !item.info.cast && !item.info.missing) return;
             pop.close();
             use(state.token, item, modsOf(e));
           }}
@@ -267,7 +280,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
             if (list) openCard(at, list);
           }}>
           <b class="more-glyph">${drawnIcon(item.info.icon, 26) ?? item.info.glyph}</b><span class="more-name">${item.info.name}</span>
-          ${item.info.view?.cost ? html`<span class="more-cost">${item.info.view.cost}</span>` : nothing}
+          ${item.info.view?.cost ? html`<span class="more-cost">${item.info.view.cost}</span>` : nothing}${item.digit ? html`<small class="more-key">${item.digit}</small>` : nothing}
         </button>`;
       })}
     </div>`;
@@ -400,8 +413,8 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       title=${lookTitle(off ?? info.name)} aria-label=${name}
       @click=${(e: Event) => {
         if (swallow) return;
-        // a greyed cell that aims answers with the reason (the hint); one that rolls or names nothing does nothing
-        if (off !== null && !info.cast) return;
+        // a greyed cell that aims or names nothing usable answers with the reason; one that rolls waits for the link
+        if (off !== null && !info.cast && !info.missing) return;
         use(token, item, modsOf(e));
         // Enter on the cell
         if ((e as MouseEvent).detail === 0) focusChoice();
@@ -456,7 +469,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const put = (at: number, cell: BarCell, digit: string | null) => items.set(at, { at, cell, digit, info: cellInfo(sheet, cell, deps) });
     for (const c of grid) {
       if (c.kind === 'cell') put(c.at, c.cell, c.digit);
-      else if (c.kind === 'more') for (const it of c.items) put(it.at, it.cell, null);
+      else if (c.kind === 'more') for (const it of c.items) put(it.at, it.cell, KEYS[it.at] ?? null);
     }
     return { sheet, grid, items };
   }
@@ -551,13 +564,11 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     aimHost.querySelector<HTMLElement>('.aim-pick')?.focus();
   }
 
-  /** The filled cell a digit stands on. */
+  /** The filled cell a digit stands on; a cell behind «+N» keeps its digit. */
   function cellOfKey(key: string): { state: SlotsState; item: Shown } | null {
     const state = hotbarState(store);
     if (state.kind !== 'slots') return null;
-    const laid = layout(state);
-    const c = laid?.grid.find((x) => x.kind === 'cell' && x.digit === key);
-    const item = c && c.kind === 'cell' ? laid!.items.get(c.at) : undefined;
+    const item = [...(layout(state)?.items.values() ?? [])].find((x) => x.digit === key);
     return item ? { state, item } : null;
   }
 
@@ -567,7 +578,6 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       if (!at) return false;
       // a held key repeats: one press is one start, cancel or roll, and a self-target ability would cast again on each repeat
       if (k.repeat) return true;
-      if (at.item.info.missing) return false;
       const used = use(at.state.token, at.item, { ...NO_MODS, shift: k.shift });
       if (aim?.state()) toStage();
       focusChoice();
@@ -580,7 +590,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
       if (k.repeat) return true;
       // the grid on the page may be a frame behind the store: drawn now, the cell is there to anchor the card
       render(draw(), host);
-      const anchor = host.querySelector(`.sl[data-i="${at.item.at}"]`);
+      const anchor = host.querySelector(`.sl[data-i="${at.item.at}"]`) ?? host.querySelector('.sl.more');
       return anchor ? openCard(at.item.at, anchor) : false;
     }, 0),
   ]);

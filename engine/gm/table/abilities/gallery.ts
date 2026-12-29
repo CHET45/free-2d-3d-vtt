@@ -2,6 +2,7 @@
 // validated is a card with its file name and its first problem.
 
 import { html, nothing } from 'lit-html';
+import { ref } from 'lit-html/directives/ref.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { describeTarget } from '../../../../shared/fx/describe.ts';
 import { LIMITS } from '../../../../shared/limits.ts';
@@ -11,6 +12,7 @@ import type { AbilityIcon } from '../../../../shared/icon.ts';
 import { drawnIcon } from '../../../table/ui/ability-icon.ts';
 import { safeColor } from '../../../table/ui/parts.ts';
 import type { Tpl } from '../../../table/ui/view.ts';
+import { fileButton } from '../../picture-file.ts';
 import { problemRow } from '../problems.ts';
 import { fmtNum } from './inspector.ts';
 import { FILTER_LABELS, FILTERS, filterCounts, filterEntries } from './store.ts';
@@ -46,9 +48,14 @@ export interface GalleryDeps {
   setMaking(f: NewForm | null): void;
   /** `from`: the ability the new one starts as a copy of. */
   create(name: string, from: Id | null): void;
+  /** The ability of a file downloaded from another campaign. */
+  createFromFile(file: File): void;
 }
 
 export interface NewForm { name: string; from: Id | null; sending: boolean }
+
+/** The first field takes the hand as it comes up; one function for every draw, so it does so once. */
+const takeFocus = (el?: Element): void => queueMicrotask(() => (el as HTMLElement | undefined)?.focus());
 
 function newForm(d: GalleryDeps, f: NewForm): Tpl {
   const off = f.sending || d.offline;
@@ -58,15 +65,16 @@ function newForm(d: GalleryDeps, f: NewForm): Tpl {
     const name = f.name.trim();
     if (name !== '' && !off) d.create(name, f.from);
   }}>
-    <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" required maxlength=${LIMITS.abilityName} .value=${f.name} ?disabled=${off}
+    <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" required ${ref(takeFocus)} maxlength=${LIMITS.abilityName} .value=${f.name} ?disabled=${off}
       @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
     <label class="gm-field"><span>${t('За образец')}</span><select class="inp" ?disabled=${off} @change=${(e: Event) => { f.from = (e.target as HTMLSelectElement).value || null; }}>
       <option value="" ?selected=${f.from === null}>${t('Пустая: свечение вокруг себя')}</option>
       ${samples.map((a) => html`<option value=${a.id} ?selected=${f.from === a.id}>${a.name}</option>`)}
     </select></label>
-    <p class="gm-note">${t('Возьмите похожую: скопируются карточка, цель и анимация. Дальше поменяйте название, цвет и числа.')}</p>
+    <p class="gm-note">${t('Возьмите похожую: скопируются карточка, цель и анимация. Дальше поменяйте название, цвет и числа. «Из файла…» берёт способность другой кампании: файл отдаёт «Скачать файл» в её карточке.')}</p>
     <div class="ab-actions">
       <button class="btn accent" type="submit" ?disabled=${off}>${f.sending ? t('Создаю…') : t('Создать')}</button>
+      ${fileButton(t('Из файла…'), off, '.json,application/json', d.createFromFile)}
       <button class="btn" type="button" ?disabled=${f.sending} @click=${() => d.setMaking(null)}>${t('Отмена')}</button>
     </div>
   </form>`;

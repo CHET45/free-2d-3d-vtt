@@ -74,7 +74,7 @@ registerHooks({
   },
 });
 
-const { snapshot, tableBench, settle, card: charCard, token } = await import('../ui/bench.mjs');
+const { snapshot, tableBench, settle, card: charCard, sheet, token } = await import('../ui/bench.mjs');
 const { createBuilder } = await import('../../scene.ts');
 const { room } = await import('../../room.ts');
 const { createScenePieces, faceOf } = await import('../../scene-pieces.ts');
@@ -1276,4 +1276,31 @@ test('the lamps of the scene shine from the first frame, go with their thing, an
   b.show([piece('table', { rev: 2, wreck: { at: Date.now() - 1000, colors: [], pieces: [] } })]);
   for (let i = 0; i < 40; i++) b.frame();
   assert.equal(glows().length, 1, 'broken with it');
+});
+
+test('the card of a door closes when the figurine that stood by it goes away; one opened from afar stays, as does the GM\'s', () => {
+  const door = (role) => {
+    const chars = [sheet('rin', 'Рин')];
+    const b = setup({ role, chars, tokens: [token('t-rin', 'rin', { p: [0, 0, 0] })] });
+    const v = shape('d', { p: [0, 0, -1.5], mech: SWING, state: { v: 'closed', from: 'closed', since: 0 }, traits: { control: { who: 'party', may: ['operate'] } } });
+    b.show([role === 'gm' ? gm(v) : v]);
+    const walk = (x) => {
+      b.socket.fire('token:move', { id: 't-rin', p: [x, 0, 0], ry: 0, final: true });
+      b.frame();
+    };
+    return { layer: b.layer, walk };
+  };
+  const near = door('player');
+  near.layer.select('d');
+  near.walk(2);
+  assert.equal(near.layer.selected(), 'd', 'still by it');
+  near.walk(8);
+  assert.equal(near.layer.selected(), null);
+  near.layer.select('d');
+  near.walk(9);
+  assert.equal(near.layer.selected(), 'd', 'opened from afar');
+  const master = door('gm');
+  master.layer.select('d');
+  master.walk(8);
+  assert.equal(master.layer.selected(), 'd');
 });

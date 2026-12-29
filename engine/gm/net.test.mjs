@@ -243,8 +243,10 @@ test('a level has its storeys and its opened wall on the live table and in a rep
     floors(table) { page.order.push(`storeys ${table.role}`); return null; },
     editor() { page.order.push('settings'); return { open() {} }; },
   };
-  await openPage({ level });
+  const { sceneTab } = await openPage({ level, data: { reveals: [] } });
   assert.deepEqual(page.order.slice(0, 4), ['socket', 'storeys gm', 'settings', 'tokens']);
+  assert.match(text(sceneTab), /Фигурку или объект прячет «Скрыть от игроков»/);
+  assert.doesNotMatch(text(sceneTab), /gm\.ts/, 'a level has no code to write in');
   page.table.clock.dispose();
   Object.assign(page, { starts: [], order: [], replay: '2026-11-20-1' });
   await openPage({ level });

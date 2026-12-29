@@ -92,7 +92,7 @@ export function createFollow(o: {
    * `now`: what is seen changed already (a door, another map).
    */
   const followWalls = (now = false) => {
-    const moved = walls.follow(new Set(dragFrom.keys()), went);
+    const moved = walls.follow(new Set(dragFrom.ids()), went);
     went.clear();
     if (moved || now) {
       tellWalls();

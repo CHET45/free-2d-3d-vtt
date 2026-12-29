@@ -55,7 +55,11 @@ export interface Desk {
   /** Why a file of the campaign was left out of the last reading. */
   skipped(): string[];
   characters(): Promise<Character[]>;
-  pack(id: Id): Promise<{ name: string; bytes: Uint8Array; char: Character; abilities: number; assets: number; things: number }>;
+  /**
+   * The archive for the player: without the abilities only the GM casts, neither their definitions nor their ids. `whole`: with them, for the
+   * GM himself. `byItem`: an item's ability is in it, which a workshop older than this version does not open.
+   */
+  pack(id: Id, o?: { whole?: boolean }): Promise<{ name: string; bytes: Uint8Array; char: Character; abilities: number; assets: number; things: number; byItem: boolean }>;
   read(bytes: Uint8Array, o?: { vitals?: boolean }): Promise<Incoming>;
   write(inc: Incoming): Promise<void>;
   waiting(): Promise<Waiting[]>;
@@ -127,7 +131,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
       return characters();
     },
 
-    async pack(id) {
+    async pack(id, { whole = false } = {}) {
       left = [];
       const [chars, every, lib, wait, settings, index] = await Promise.all([characters(), abilities(), library(), drafts(), bytesOf(dir('settings.json')), bytesOf(dir('assets', 'index.json'))]);
       const char = chars.find((c) => c.id === id) ?? fail(`Нет персонажа «${id}»`);
@@ -143,13 +147,14 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
         return [{ id: a, name: named[a]?.name ?? a, mime: PORTABLE_MIME[a.slice(a.lastIndexOf('.') + 1) as keyof typeof PORTABLE_MIME], data: data.toString('base64') }];
       }))).flat();
       const own = new Set(portableAbilityIds(char));
-      const bundle = makePortable(char, every.filter((a) => own.has(a.id)), assets, labels?.ok ? labels.value.statLabels : undefined, things);
+      const secret = whole ? undefined : (x: Id): boolean => every.some((a) => a.id === x && a.castBy === 'gm');
+      const bundle = makePortable(char, every.filter((a) => own.has(a.id)), assets, labels?.ok ? labels.value.statLabels : undefined, things, secret);
       // the guide for the player's AI goes inside every archive, in the language of the table
       const guide = guideFile((labels?.ok && labels.value.lang) || 'ru');
       const bytes = packPortable(bundle, [{ name: guide.name, bytes: new TextEncoder().encode(guide.text) }]);
       const check = await unpackPortable(bytes);
       if (!check.ok) return fail(`${id}: архив не читается обратно\n${list(check.issues)}`);
-      return { name: `${id}.character.zip`, bytes, char, abilities: check.value.abilities.length, assets: assets.length, things: things.length };
+      return { name: whole ? `${id}.gm.character.zip` : `${id}.character.zip`, bytes, char, abilities: check.value.abilities.length, assets: assets.length, things: things.length, byItem: portableAbilityIds(bundle.character).length > bundle.character.abilities.length };
     },
 
     async read(bytes, opt = {}) {

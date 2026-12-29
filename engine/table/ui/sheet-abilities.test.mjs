@@ -65,6 +65,26 @@ test('the rows follow the order of the panel: glyph and name, the cost as chips;
   assert.equal(rows(b)[1].querySelector('.more'), null);
 });
 
+test('an ability that names its counter says what a cast takes and what is left', () => {
+  const choice = { kind: 'energy', counter: 'zaryady', min: 1, max: 1 };
+  const vitals = { ...sheet('yuli', 'Юлий').vitals, counters: [{ id: 'c1', name: 'Заряды', cur: 2, max: 3, color: '#88aaff', reset: 'long' }] };
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  const b = tableBench();
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities: ['blue', 'fist', 'far'], vitals })], abilities: [
+    { ...BLUE, choice: { ...choice, name: 'Заряды' } }, { ...FIST, choice: { ...choice, counter: 'yachejki', name: 'Ячейки', max: 3 } }, ability('far', 'Далеко', { choice }),
+  ] }));
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  const chips = (i) => {
+    click(rows(b)[i].querySelector('.t'));
+    dom.flush();
+    return rows(b)[i].querySelectorAll('.more .ln .sh-chip').map(text);
+  };
+  assert.ok(chips(0).includes('«Заряды»: тратит 1, есть 2'));
+  assert.ok(chips(1).includes('«Ячейки»: тратит 1–3'));
+  assert.ok(!chips(2).some((x) => x.includes('тратит')), 'the price of such a one is in the words of its card');
+});
+
 test('«на панель» of a technique goes through F1 table.bar; a viewer who may not change the panel gets none', () => {
   const b = owner();
   const put = [];

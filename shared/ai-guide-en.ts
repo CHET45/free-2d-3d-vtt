@@ -88,7 +88,7 @@ up to ${mib(PORTABLE_LIMITS.image)}, one GLB model up to ${mib(PORTABLE_LIMITS.m
 - \`bio\`: the blocks of “About”: \`id\`, \`title\`, \`text\`, \`vis\` (\`"me"\` the owner alone, \`"gm"\` the owner and the game master, \`"party"\` everybody).
 - \`sections\`: sections of the sheet of one's own.
 - \`records\`: records: inventory, pages. Each has its own visibility; do not make it wider unless the player asks.
-- \`abilities\`: the order of the ids of abilities on the bar. Each id has to be in the array \`abilities\` of the file.
+- \`abilities\`: the order of the ids of abilities on the bar. Each id has to be in the array \`abilities\` of the file. The abilities that items give (\`ability\` of an item) are there too.
 - \`defense\`: the Defense as it comes out (10 + the Dexterity modifier + bonuses); the table works it out again, there is no need to change it.
 
 ## An ability: an element of \`abilities\`
@@ -113,11 +113,13 @@ The area: \`{ "shape": "circle", "radius": 10 }\`, \`{ "shape": "cone", "length"
 \`"relocate": "caster"\` in \`target\` takes the character to the target; the animation then needs exactly one block \`dash\`.
 
 Fields that may be left out:
-- \`roll\`: the rolls of a cast: \`hit\` (a formula or \`"ce"\`, the cursed energy attack of the sheet), \`damage\` (a formula),
+- \`roll\`: the rolls of a cast: \`hit\` (a formula or \`"ce"\`, the cursed energy attack of the sheet), \`damage\` (a formula;
+  \`"heals": true\` beside it when these dice heal),
   \`attack\` (a list of ids of the sheet's attacks), \`doubles\`, \`near\` (the normal distance in feet; farther is at a disadvantage),
   \`save\`: \`{ "stat": 1, "half": true }\`, the saving throw the targets make (the index of the ability score) and whether a
   success leaves half of the damage. The DC comes from the sheet, it is not written here.
-- \`choice\`: how much to spend before aiming: \`{ "kind": "energy", "counter": "<id of a counter>", "min": 1, "max": "ce" }\`,
+- \`choice\`: how much to spend before aiming: \`{ "kind": "energy", "counter": "<id of a counter>", "name": "Charges", "min": 1, "max": "ce" }\`
+  (\`counter\` is the name the sheet gives the counter, in small Latin letters with dashes; \`name\` is that name itself),
   with \`area\`, \`height\`, \`hp\` if needed: what each point adds.
 - \`does\`: what changes on the table: \`{ "kind": "swap", "at": 0.2 }\`, \`{ "kind": "charge" }\`,
   \`{ "kind": "extend", "of": "<id>", "turns": 2 }\`, \`{ "kind": "end", "of": "<id>" }\`,

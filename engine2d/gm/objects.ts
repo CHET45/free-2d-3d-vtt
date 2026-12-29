@@ -7,7 +7,7 @@ import type { Gesture, InputMode } from '../../engine/input-core.ts';
 import type { GmShell } from '../../engine/gm/console.ts';
 import { mountLibrarySection } from '../../engine/gm/objects/library.ts';
 import {
-  HINT_EVERY_MS, mountPlaceBar, placeHint, refusalText, storedAngle, TURN, TURN_FINE,
+  HINT_EVERY_MS, mountPlaceBar, namesOf, placeHint, refusalText, storedAngle, TURN, TURN_FINE,
 } from '../../engine/gm/objects/place-core.ts';
 import { pictureRow } from '../../engine/gm/objects/picture-row.ts';
 import type { QuickInit } from '../../engine/gm/objects/quick.ts';
@@ -16,7 +16,7 @@ import { PLACE_OBJECT_MODE } from '../../engine/gm/table/place.ts';
 import type { Table } from '../../engine/table/table.ts';
 import { html, nothing } from 'lit-html';
 import { assetUrl } from '../../shared/ids.ts';
-import type { Id, ObjectControl, Vec3, ZoneArea } from '../../shared/model.ts';
+import type { Id, ObjectControl, ObjectRight, Vec3, ZoneArea } from '../../shared/model.ts';
 import type { ObjectInit, ObjectOp } from '../../shared/protocol.ts';
 import type { Tpl } from '../../engine/table/ui/view.ts';
 import type { App2d } from '../app.ts';
@@ -198,10 +198,24 @@ export function placeObject2d(table: Table<App2d>, init: QuickInit): Promise<Id 
 /** The angle a turn goes to, within (−π, π], three decimals. */
 const turned = (ry: number, by: number): number => storedAngle(ry + by);
 
-/** «Управление игроков» with the right to take the thing in hand, or without it; what else it allows stays. Pure. */
-export function letCarry(c: ObjectControl | null | undefined, on: boolean): ObjectControl | null {
-  const may = [...(c?.may ?? []).filter((r) => r !== 'carry'), ...(on ? ['carry' as const] : [])];
-  return may.length > 0 ? { who: c?.who ?? 'party', may } : null;
+/** «Управление игроков» with one right more, or without it; what else it allows stays. `who`: whom a first right goes to. Pure. */
+export function allow(c: ObjectControl | null | undefined, right: ObjectRight, on: boolean, who: ObjectControl['who'] = 'party'): ObjectControl | null {
+  const may = [...(c?.may ?? []).filter((r) => r !== right), ...(on ? [right] : [])];
+  return may.length > 0 ? { who: c?.who ?? who, may } : null;
+}
+
+/** Whom each thing answered to last on this page: with its last right off the thing itself no longer tells, and the box put back gives it to the same. */
+const lastWho = new WeakMap<object, Map<Id, ObjectControl['who']>>();
+
+/** Whom the rights of a thing go to: those it names, else those it named before that are still there, else the party. */
+function whoOf(store: Table<App2d>['store'], id: Id, c: ObjectControl | null | undefined): ObjectControl['who'] {
+  const known = lastWho.get(store) ?? new Map<Id, ObjectControl['who']>();
+  lastWho.set(store, known);
+  if (c) known.set(id, c.who);
+  const who = known.get(id) ?? 'party';
+  if (c || who === 'party') return who;
+  const there = who.filter((x) => store.char(x) !== undefined);
+  return there.length > 0 ? there : 'party';
 }
 
 /**
@@ -219,6 +233,11 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
       else if (done) table.toast(done);
     });
   };
+  const who = whoOf(store, id, v.traits?.control);
+  const names = who === 'party' ? null : namesOf(store, who);
+  const letBox = (right: ObjectRight, label: string, title: string): Tpl => html`<label class="gm-check" title=${title}><input type="checkbox" data-right=${right}
+    .checked=${v.traits?.control?.may.includes(right) === true} ?disabled=${off}
+    @change=${(e: Event) => send({ kind: 'patch', id, set: { traits: { control: allow(v.traits?.control, right, (e.target as HTMLInputElement).checked, who) } } })}>${label}</label>`;
   const turnable = v.body.kind === 'shape' || v.body.kind === 'zone';
   return html`<div class="gm-block obj2d-gm">
     <div class="gm-row">
@@ -227,8 +246,8 @@ export function gmObjectBlock(table: Table<App2d>, id: Id): Tpl {
         <button class="btn" type="button" title=${t('Повернуть на 45°')} ?disabled=${off} @click=${() => send({ kind: 'patch', id, set: { ry: turned(v.ry, -TURN) } })}>↻</button>` : nothing}
       <button class="btn gm-danger" type="button" ?disabled=${off} @click=${() => send({ kind: 'remove', ids: [id] }, t`Удалено: ${v.name}`)}>${t('Убрать')}</button>
     </div>
-    ${v.traits?.portable != null ? html`<label class="gm-check"><input type="checkbox" .checked=${v.traits.control?.may.includes('carry') === true} ?disabled=${off}
-      @change=${(e: Event) => send({ kind: 'patch', id, set: { traits: { control: letCarry(v.traits?.control, (e.target as HTMLInputElement).checked) } } })}>${t('Игроки могут взять вещь в руку')}</label>` : nothing}
+    ${v.traits?.portable != null ? html`${letBox('carry', names === null ? t('Игроки могут взять вещь в руку') : t`Могут взять вещь в руку: ${names}`, t('Берут и кладут её рядом со своей фигуркой'))}
+      ${letBox('move', names === null ? t('Игроки могут двигать её издалека') : t`Могут двигать её издалека: ${names}`, t('Тогда её берут и ставят в любое место карты, не подходя'))}` : nothing}
     ${v.body.kind === 'shape' ? pictureRow(table, v.traits?.picture ?? null, off, (picture) => send({ kind: 'patch', id, set: { traits: { picture } } })) : nothing}
   </div>`;
 }

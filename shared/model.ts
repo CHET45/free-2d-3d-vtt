@@ -168,6 +168,8 @@ export interface Item {
   thing?: Id | null;
   /** nameKey of the player who added it; '' for the GM. Its visibility is its author's choice for the inventory (Records). */
   by: string;
+  /** The GM reads it though its author keeps his to himself: he read it before it was handed over (server/gifts.ts). The server alone sets it. */
+  gmReads?: true;
 }
 export interface Page extends Visible { id: Id; title: string; text: string }
 /**
@@ -948,6 +950,8 @@ export interface AbilityRoll {
   hit?: string;
   /** A dice formula. Over the attack's damage. */
   damage?: string;
+  /** The dice of `damage` heal: only the words of the roll and of the GM's window change. */
+  heals?: true;
   /** A rig state of the caster: the damage dice double for each step of it above the first, as it stands after the cast. */
   doubles?: string;
   /**
@@ -971,6 +975,8 @@ export interface AbilityChoice {
   kind: 'energy';
   /** The counter of vitals.counters it spends. */
   counter: Id;
+  /** What to call that counter where the sheet has none; absent: its id. */
+  name?: string;
   /** 0..20. */
   min: number;
   /** 0..20, or 'ce': the modifier of the caster's stat of cursed energy (at least `min`). */
@@ -1117,11 +1123,11 @@ export interface AssetMeta {
   tris?: number;
 }
 
-/** An ability made from nothing: a draft with a glow round the caster, valid as it is. */
+/** An ability made from nothing: a draft with a glow round the caster (shared/fx/starter.ts takes it to another aim), valid as it is. */
 export function blankAbility(id: Id, name: string): Ability {
   return {
     id, name, status: 'draft', remarks: [], icon: { glyph: '✦', color: '#b67cff' }, description: '', source: null, gmNotes: '',
-    cost: '', range: null, target: { kind: 'self' }, fx: { blocks: [{ type: 'aura', id: 'block-1' }] },
+    cost: '', range: null, target: { kind: 'self' }, fx: { blocks: [{ type: 'aura', id: 'block-1', sfx: 'whoosh' }] },
   };
 }
 

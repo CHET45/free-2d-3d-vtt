@@ -4,7 +4,7 @@
 import type { Requests } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 
-export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'list' | 'rename' | 'ticket' | 'time' | 'roll' | 'say';
+export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'list' | 'rename' | 'ticket' | 'time' | 'roll' | 'say' | 'give';
 
 export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }> = {
   any: { perSec: 60, burst: 120 },
@@ -23,6 +23,8 @@ export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }>
   time: { perSec: 5, burst: 10 },
   roll: { perSec: 3, burst: 6 },
   say: { perSec: 1, burst: 5 },
+  /** Things handed over: each is a line for three screens, and an inventory is given away by hand, not by a loop. */
+  give: { perSec: 1.2, burst: 5 },
 };
 
 export type Role = Actor['role'];
@@ -38,6 +40,8 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'player:admit': { roles: GM, rate: 'edit', durable: false },
   'char:create': { roles: TABLE, rate: 'edit', durable: true },
   'char:patch': { roles: TABLE, rate: 'edit', durable: true },
+  'item:give': { roles: TABLE, rate: 'give', durable: true },
+  'item:back': { roles: GM, rate: 'edit', durable: true },
   'char:claim': { roles: TABLE, rate: 'edit', durable: true },
   'char:release': { roles: TABLE, rate: 'edit', durable: true },
   'char:delete': { roles: GM, rate: 'edit', durable: true },
@@ -121,6 +125,8 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'session:control', 'players:set', 'tv:set', 'player:admit',
   // a deleted character is read off its copy first; the handler reads its line itself, as the next ones do
   'char:removed', 'char:restore',
+  // the journal says that a thing goes back before the sheets do
+  'item:back',
   // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'cast:saves', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
   'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next', 'sound:mark',

@@ -19,7 +19,7 @@ import { maskLines, snapshotLine } from './chronicle-diff.ts';
 import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
 import { givenUp, makeFolderSync } from './store/atomic.ts';
-import type { Settings } from '../shared/model.ts';
+import type { Id, Settings } from '../shared/model.ts';
 import { cutSession, filesAhead } from './chronicle-files.ts';
 
 /** The switches of the start, with the pause as it is now: it is about the people at the table, not about the world. */
@@ -39,9 +39,14 @@ export interface PlaySessions {
    * Before the server closes for another scene: writes `scene:switch` while recording, so that `carried` tells after
    * `close` where the session stands; false while not recording.
    */
-  leave(to:string,title:string):boolean;
+  leave(to:string,name:string):boolean;
   /** After `leave` and `close`: what the next scene's server needs to go on with the session (`resume`); else null. */
   carried():ChronicleCarry|null;
+  /**
+   * A figurine of the party that came along stands on the scene now: on a scene of code that is after its page has opened, and
+   * the start of a scene the session came to has it all the same.
+   */
+  joined(char:Id):void;
   /** The map got another size and the table went with it: so does the kept start of the session. */
   fit(fit:Fit):void;
   /** Starts recording at once as the session of `carry`, the GM's start without a request; false when it could not. */
@@ -58,8 +63,9 @@ export interface PlaySessions {
   close(fell?:boolean):void;
 }
 
+const keptIn=(campaignDir:string):string=>path.join(campaignDir,'.runtime','play-sessions');
 /** Where the start of the session being recorded on a scene is kept. */
-export const startOfSession=(campaignDir:string,scene:string):string=>path.join(campaignDir,'.runtime','play-sessions',`${scene}.json`);
+export const startOfSession=(campaignDir:string,scene:string):string=>path.join(keptIn(campaignDir),`${scene}.json`);
 
 /**
  * How long after its last line a session cut by a fall still goes on by itself. A line comes with every move and roll, so
@@ -145,6 +151,17 @@ function pruneResetCopies(dir:string,scene:string,log:(line:string)=>void,made?:
   } catch(e) {log(`Сессия: старые копии перед сбросом не удалены: ${e instanceof Error?e.message:String(e)}`);}
 }
 
+/**
+ * All that is kept of the sessions of `scene`: its start, one that did not read, the copies before a return. What another
+ * scene's name only looks like is not its own.
+ */
+export function filesOfSession(campaignDir:string,scene:string):string[] {
+  const dir=keptIn(campaignDir);
+  const head=`before-reset-${scene}-`;
+  return (fs.existsSync(dir)?fs.readdirSync(dir):[]).filter(name=>name===`${scene}.json`||name===`${scene}.corrupt.json`
+    ||(name.startsWith(head)&&/^\d+\.json$/.test(name.slice(head.length))&&copyOf(path.join(dir,name),scene))).map(name=>path.join(dir,name));
+}
+
 /** `record` of the state file as another server wrote it; null: none, or no such thing. */
 function recordOf(v:unknown):{session:string;ahead:string[]}|null {
   const {session,ahead}=(v??{}) as {session?:unknown;ahead?:unknown};
@@ -161,7 +178,9 @@ export function openPlaySessions(o:{
   /** The doors and what was seen on a map with walls; null on another. */
   walls?():Pick<Walls,'keep'|'restore'>|null;
   /** `goesOn`: the session came from another scene, and the open requests of the table with it. */
-  clearRuntime(goesOn:boolean):void;resync():void;
+  clearRuntime(goesOn:boolean):void;
+  /** `back`: the table was put back to the start. */
+  resync(back:boolean):void;
   /**
    * The journal of the table. `began`: a session begins, not one that goes on from another scene. `takeBack`: the GM returns to
    * its start, and what the record holds of the play goes from the journal (from, to: the server's clock).
@@ -189,6 +208,9 @@ export function openPlaySessions(o:{
     const trouble=state.active?chronicle?.trouble():null;
     return {...state,hasStart:baseline!==null,...(trouble?{trouble}:{})};
   };
+  const title=o.title??o.scene;
+  /** The scenes of the session so far with `more`, each once. */
+  const others=(more:readonly string[]):string[]=>[...new Set([...state.others??[],...more])];
   const capture=():SessionCheckpoint=>{
     const kept=o.walls?.()?.keep();
     return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
@@ -243,6 +265,7 @@ export function openPlaySessions(o:{
   function pause():void {
     // the lines that come between leave and close (the pages that drop) are still this file's: the number is taken last
     if(leaving&&chronicle) carriedOut=chronicle.carry();
+    if(carriedOut) carriedOut={...carriedOut,been:others([title])};
     if(carriedOut&&lossy) carriedOut={...carriedOut,lossy:true};
     if(carriedOut&&fresh!==null&&o.clock()-fresh.at<FRESH_MS) carriedOut={...carriedOut,news:fresh.text};
     chronicle?.close();chronicle=null;
@@ -262,6 +285,8 @@ export function openPlaySessions(o:{
   const openRecord=(carry?:ChronicleCarry)=>openChronicle({onTrouble,dir:recordDir,scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
   let carrying:ChronicleCarry|undefined;
   let leaving=false;
+  /** The session came here for the first time and goes on: its start waits for the party. */
+  let coming=false;
   let carriedOut:ChronicleCarry|null=null;
   /** The word of a recording that went on by itself, until the GM stops it. */
   let fresh:{text:string;at:number}|null=null;
@@ -292,7 +317,9 @@ export function openPlaySessions(o:{
           // the table was here before in the same session: its start stays the one «Вернуть к началу» promises
           const cameBack=before!==null&&carrying!==undefined&&record?.session===carrying.session;
           const start=cameBack?before:snapshot;
-          const starting={rev:state.rev+1,active:false,id:cameBack?state.id:randomUUID(),startedAt:cameBack?state.startedAt:o.clock(),stoppedAt:null,hasStart:true};
+          const been=(cameBack?others(carrying?.been??[]):carrying?.been??[]).filter(x=>x!==title);
+          const starting:PlaySessionStatus={rev:state.rev+1,active:false,id:cameBack?state.id:randomUUID(),startedAt:cameBack?state.startedAt:o.clock(),stoppedAt:null,hasStart:true,
+            ...(been.length?{others:been}:{}),...((cameBack?state.came:goesOn)?{came:true}:{})};
           lossy=carrying?.lossy===true;
           try {write(starting,start);} catch(e) {lossy=wasLossy;throw e;}
           baseline=start;state=starting;
@@ -306,10 +333,10 @@ export function openPlaySessions(o:{
           try { write(recording);state=recording; }
           catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;lossy=wasLossy;try{persist();}catch{}throw e;}
           // the file holds a start that reads now, and what was said of a recording that went on is not about this one
-          unread=null;fresh=null;
+          unread=null;fresh=null;coming=goesOn&&!cameBack;
           clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(goesOn);
           if(!goesOn) o.journal?.began();
-          o.resync();
+          o.resync(false);
         } else if(req.action==='stop') {
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
           write(stopped);
@@ -332,10 +359,18 @@ export function openPlaySessions(o:{
           for(const c of fresh.chars) o.world.putChar(c);
           putLayout(o.world,fresh);o.world.setSettings(withPause(fresh.settings,o.world.settings));o.relay.restore(fresh.relay);
           if(checked.walls) o.walls?.()?.restore(checked.walls);
-          await o.world.durable();o.resync();
+          await o.world.durable();o.resync(true);
         }
         return {ok:true,status:status()};
       } catch(e) {o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
+    },
+    joined(char){
+      if(!coming||!state.active||baseline===null||baseline.tokens.some(t=>t.char===char)) return;
+      const tokens=structuredClone([...o.world.tokensOf(char)]);
+      if(tokens.length===0) return;
+      const was=baseline;
+      baseline={...baseline,tokens:[...baseline.tokens,...tokens]};
+      try {persist();} catch(e) {baseline=was;o.log(`Сессия: отряд не записан в точку начала: ${e instanceof Error?e.message:String(e)}`);}
     },
     fit(fit){
       if(!baseline) return;
@@ -347,9 +382,10 @@ export function openPlaySessions(o:{
     setPlaces(list){places=structuredClone([...list]);chronicle?.setPlaces(places);},
     place:p=>placeText(p,places),
     file:()=>chronicle?.file()??null,
-    leave(to,title){
+    leave(to,name){
       if(!state.active||!chronicle) return false;
-      chronicle.append({kind:'scene:switch',to,title},null);
+      chronicle.append({kind:'scene:switch',to,title:name},null);
+      state={...state,others:others([name])};
       leaving=true;
       return true;
     },

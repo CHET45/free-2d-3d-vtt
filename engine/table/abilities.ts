@@ -113,7 +113,7 @@ export function attachAbilities(table: Table): AbilitiesLayer {
   const walls = () => (hintsNow().cover ? sceneWalls(ctx) : null);
   // a figurine standing high on a flat map (its raised view): the range counts it, and only there, as on the server
   const lift = (id: string): number => (ctx.def.flat ? (table.store.token(id)?.height ?? 0) * FT : 0);
-  const aiming = createAiming(host, fx.prims, { pickThing, walls, lift, keys });
+  const aiming = createAiming(host, fx.prims, { pickThing, walls, lift, keys, caster: (id) => (table.role === 'gm' ? table.store.nameOf(id) : null) });
   const offAim = ctx.addFrame(aiming);
   const casting = attachCasting({ wire: table.store.wire, fx, clock: table.clock, toast: table.toast, name: (id) => table.store.ability(id)?.name ?? id, gm: table.role === 'gm' });
   const lab = createLab(host, fx, { frame: (position, target) => void ctx.rig.flyTo({ position, target }, true, true) });

@@ -316,10 +316,11 @@ describe('place: what it never does', () => {
 });
 
 describe('the layout in campaign.mjs', () => {
-  const run = (...args: string[]) => {
-    const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru' } });
+  const runIn = (lang: string, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: lang } });
     return { code: r.status ?? -1, out: r.stdout, err: r.stderr };
   };
+  const run = (...args: string[]) => runIn('ru', ...args);
 
   test('place from the command line, then check sees the layout and its pictures', async () => {
     const r = room();
@@ -337,6 +338,16 @@ describe('the layout in campaign.mjs', () => {
     const named = run('check', path.join(r.sceneDir, 'tokens.json'));
     // the layout named and the map.json of its scene
     assert.match(named.out, /Проверено файлов: 2\. Ошибок: 1\./);
+  });
+
+  test('says where a figurine stands with the numbers of its language', () => {
+    const layout = { v: 1, characters: [{ id: 'goblin', name: 'Гоблин', hp: 7 }], tokens: [{ char: 'goblin', at: [5.4, 9.8] }] };
+    const dry = (lang: string) => {
+      const r = room({ layout, john: false });
+      return runIn(lang, 'place', SCENE, '--dry', '--scenes', r.scenes, '--campaign', r.dir).out;
+    };
+    assert.match(dry('en'), /“Гоблин” at 5\.4, 9\.8 m\r?\n/);
+    assert.match(dry('ru'), /«Гоблин» — 5,4; 9,8 м\r?\n/);
   });
 
   test('refuses while a living server holds the campaign, and wrong arguments are told', () => {

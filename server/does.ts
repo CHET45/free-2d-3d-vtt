@@ -32,7 +32,7 @@ export function planSpend(w: World, ab: Ability, caster: Token, c: Character, sp
   if (n < choice.min || n > max) return { code: 'counter', msg: t`Эта способность тратит от ${choice.min} до ${max}` };
   const own = c.unique ? c.vitals : caster.vitals;
   const counter = own ? spentCounter(choice.counter, own.counters) : undefined;
-  if (counter === undefined) return { code: 'counter', msg: noCounterText(counterTitle(choice.counter, c.vitals.counters)) };
+  if (counter === undefined) return { code: 'counter', msg: noCounterText(counterTitle(choice.counter, c.vitals.counters, choice.name)) };
   if (counter.cur < n) return { code: 'counter', msg: tooLittleText(counter, n) };
   return {
     n,
