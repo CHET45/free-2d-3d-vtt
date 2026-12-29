@@ -273,6 +273,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   “Settings” at the next start.
 - **On a bad connection nothing happens twice**: an ability, a roll, an item or a message the server did not answer is not
   counted a second time when it is sent again. A link that hangs is told of within ten seconds or so.
+- **A thing handed over has one owner**, also when the computer stops in the middle of it or the disk takes no write for a
+  while: the next start finishes what was begun.
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
   mix up what was typed: what one player began waits in this tab for his name, and a line not sent because of it is told of.

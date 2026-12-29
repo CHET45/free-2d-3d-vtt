@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -76,6 +78,47 @@ const lines = async (c: TestClient) => {
   return c.all('journal').map(([e]) => e as JournalEntry).flatMap((e) => (e.kind === 'say' ? [e] : []));
 };
 const short = (items: Item[]) => items.map((x) => `${x.id === 'rope' ? 'rope' : x.name} ${x.qty}`);
+/** The campaign as a server killed in `run` leaves it: copied as the write of this sheet is about to land, and opened again. */
+async function killedBefore(r: Room, char: Id, name: string, run: () => Promise<unknown>): Promise<{ next: TestTable; dir: string; bags(): Record<string, string[]> }> {
+  const dir = path.join(scratch(name), 'campaign');
+  const { rename } = fsp;
+  let copied = false;
+  fsp.rename = (async (from: string, to: string) => {
+    if (!copied && path.resolve(String(to)) === path.resolve(r.dir, `characters/${char}.json`)) {
+      copied = true;
+      fs.cpSync(r.dir, dir, { recursive: true });
+      fs.rmSync(path.join(dir, '.runtime/server.lock'), { force: true });
+    }
+    return rename(from, to);
+  }) as typeof rename;
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    fsp.rename = rename;
+    syncBuiltinESMExports();
+  }
+  assert.ok(copied, `${char}.json was not written`);
+  const next = await startTable({ campaignDir: dir, stateDir: path.join(path.dirname(dir), 'state'), chronicle: false });
+  open.push(() => next.close());
+  const bagOf = (id: Id): string[] => short(JSON.parse(fs.readFileSync(path.join(dir, `characters/${id}.json`), 'utf8')).records.inventory.items);
+  return { next, dir, bags: () => ({ rin: bagOf('rin').filter((x) => /rope|Верёвка/.test(x)), grom: bagOf('grom') }) };
+}
+/** No file of the campaign takes a write while `run` goes on. */
+async function diskFull(run: () => Promise<unknown>): Promise<void> {
+  const real = fsp.open;
+  fsp.open = (async (...a: Parameters<typeof real>) => {
+    if (a[1] === 'wx') throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    return real(...a);
+  }) as typeof real;
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    fsp.open = real;
+    syncBuiltinESMExports();
+  }
+}
 const edit = (c: TestClient, id: Id, ops: unknown[]) => ok(c, 'char:patch', { id, set: { ops } } as never);
 
 describe('item:give', () => {
@@ -617,4 +660,38 @@ describe('what the GM gave, taken back by his Ctrl+Z', () => {
     assert.equal((await press(gm)).done, true);
     assert.equal(stored('grom').length, 1);
   });
+});
+
+describe('a thing on its way between two files', () => {
+  test('the server stops between them: a gift, and one taken back by Ctrl+Z, is at one of the two', async () => {
+    const r = await room('gift-kill');
+    const given = await killedBefore(r, 'rin', 'gift-kill-give', () => ok(r.anya, 'item:give', give('rope', 2)));
+    assert.deepEqual(given.bags(), { rin: ['rope 1'], grom: ['Своё 1', 'Верёвка 2'] });
+    await sendBack(r.gm);
+
+    await ok(r.gm, 'item:give', give('rope', 2));
+    const step = await killedBefore(r, 'grom', 'gift-kill-undo', () => press(r.gm));
+    assert.deepEqual(step.bags(), { rin: ['rope 3'], grom: ['Своё 1'] });
+    for (const x of [given, step]) assert.deepEqual(fs.readdirSync(path.join(x.dir, '.runtime')).filter((f) => /handover/.test(f)), []);
+  });
+
+  for (const [who, name] of [['a player, sent back by the GM', 'gift-full-back'], ['the GM, taken back by Ctrl+Z', 'gift-full-undo']] as const) {
+    test(`there and back while the disk is full, given by ${who}: once it takes writes again the files are as the table`, async () => {
+      const { t, start, gm, anya, stored } = await room(name);
+      await sleep(300);
+      await diskFull(async () => {
+        await ok(name === 'gift-full-back' ? anya : gm, 'item:give', give('rope', 2));
+        if (name === 'gift-full-back') await sendBack(gm);
+        else await press(gm);
+        await sleep(4_000);
+      });
+      await sleep(4_000);
+      await t.close();
+      assert.deepEqual([stored('rin')[0]!.qty, short(stored('grom'))], [3, ['Своё 1']]);
+      const next = await start();
+      open.push(() => next.close());
+      const rin = (await connectClient(next.url, { role: 'player', name: 'Аня', protocol: PROTOCOL })).snapshot.table.chars.find((c) => c.id === 'rin') as Character;
+      assert.equal(rin.records.inventory.items[0]!.qty, 3);
+    });
+  }
 });
