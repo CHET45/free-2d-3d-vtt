@@ -24,7 +24,7 @@ The sheet of an object:
 | Name | everybody it is shown to | what the players call it |
 | What the players see | everybody it is shown to | one line: what a character sees with their own eyes |
 | Hit points | the game master; players see only the wear | the hit points and their maximum; 0 means none |
-| Durability of the object | the game master | the weakest blow that harms the object, like the damage threshold of objects in D&D |
+| Durability of the object | the game master | the weakest blow that harms the object: a weaker one leaves no mark |
 | Hide from the players (a button; the way back is **Show to the players**) | the game master | the object does not come to the players at all |
 | Obstacle | everybody | a figure does not pass through the object |
 | Can be walked on | everybody | figures stand on its top |
@@ -114,6 +114,7 @@ are written in the language of your table.
 | `note` | what the players see | up to 2000 characters | `""` |
 | `lists` | the lists the template is in: an ability with `does` `make` takes a thing from them | 1–8 different ids; `"construct"` is the catalog of Construction | a template with `cost` is in the catalog of Construction and in no other list |
 | `cost`, `dc`, `defects` | the price in the catalog of Construction (complexity 1–30), the DC of the Intelligence check (1–30), the table of defects (for the game master only) | whole numbers; the table up to 40 characters | none |
+| `by`, `submitter` | the character whose player made the thing in the workshop, and who sent the draft | the id of a character; the table writes them itself | none |
 | `body` | a figure or a zone (below) | a figure (`shape`) of up to 12 000 bytes of JSON | required |
 | `hp` | the hit points of a new object, also its maximum | a whole number 0–99 999; 0 means none | 0 |
 | `tough` | durability | a whole number 0–999 | 0 |
@@ -139,12 +140,10 @@ An object made from the template gets a copy of them:
 "traits": {
   "control": { "who": "party", "may": ["move", "operate"] },
   "portable": {},
-  "container": { "inside": "Письмо контрабандистов и 30 зм." },
-  "trap": { "armed": true, "note": "Игла с ядом: Телосложение Сл 13." }
+  "container": { "inside": "A smugglers' letter and 30 gp." },
+  "trap": { "armed": true, "note": "A poisoned needle: Constitution DC 13." }
 }
 ```
-
-(The stash holds “A smugglers' letter and 30 gp.”, the note of the trap says “A poisoned needle: Constitution DC 13.”)
 
 - `control` is **Players’ control**: `who` is `"party"` or a list of character ids (up to 12), `may` is what is
   allowed: `move`, `turn`, `operate`, `carry`, `dismiss`. With `carry` the holder also puts the thing down and hands it over, within 3 m;
@@ -283,15 +282,14 @@ A thing of the scene file becomes an object when it is wrapped in `b.object`. Th
 `room()` become objects by themselves. Everything else stays as it is: nameless geometry merged into a few meshes.
 
 ```ts
-// scenes/<сцена>/scene.ts
-b.object({ id: 'chest', name: 'Сундук', note: 'Тёмный деревянный сундук, по крышке идёт медная полоса.', level: 'gallery' }, (k) => {
+// scenes/<scene>/scene.ts
+b.object({ id: 'chest', name: 'Chest', note: 'A dark wooden chest with a copper band across the lid.', level: 'gallery' }, (k) => {
   k.block(1.0, 0.55, 0.6, m.darkWood, 4.0, GALLERY_Y, 0.6);
   k.span(3.5, GALLERY_Y + 0.55, 0.28, 4.5, GALLERY_Y + 0.62, 0.92, m.brass);
 });
 ```
 
-(This is the chest of the example scene: “Chest”, “A dark wooden chest with a copper band across the lid.”; `<сцена>`
-stands for the name of your scene.) Every call of the kit `k` inside `b.object` belongs to the thing. The fields:
+This is the chest of the example scene; `<scene>` stands for the name of your scene. Every call of the kit `k` inside `b.object` belongs to the thing. The fields:
 
 | Field | What |
 |---|---|
@@ -307,12 +305,10 @@ The door, the lever, the states and the stops of a thing are described in [the s
 `b.object`.
 
 ```ts
-// тележку двигает и поворачивает вся партия, ящик можно взять в руки
-b.object({ id: 'cart', name: 'Тележка', walk: true, traits: { control: { who: 'party', may: ['move', 'turn'] } } }, (k) => { … });
-b.object({ id: 'crate-7', name: 'Ящик', note: 'Фанерный ящик.', traits: { portable: {}, control: { who: 'party', may: ['move', 'carry'] } } }, (k) => { … });
+// the whole party moves and turns the cart, the crate can be taken in hand
+b.object({ id: 'cart', name: 'Cart', walk: true, traits: { control: { who: 'party', may: ['move', 'turn'] } } }, (k) => { … });
+b.object({ id: 'crate-7', name: 'Crate', note: 'A plywood crate.', traits: { portable: {}, control: { who: 'party', may: ['move', 'carry'] } } }, (k) => { … });
 ```
-
-(The whole party moves and turns the cart; the crate, “A plywood crate.”, can be taken in hand.)
 
 On entering, the game master's page makes records for all things of the scene. The record of a thing with open behaviours
 goes to the players at once, and they see their buttons. While no game master's page is open there are no records and
@@ -321,7 +317,7 @@ the players have no buttons either: the server does not run `scene.ts`.
 **Rooms.** `room()` has two fields for the table:
 
 ```ts
-const hall = room(b, { id: 'hall', name: 'Стена коридора', outline, height: 3.2, outer: m.plaster, floor: m.floor });
+const hall = room(b, { id: 'hall', name: 'Wall of the corridor', outline, height: 3.2, outer: m.plaster, floor: m.floor });
 ```
 
 - `id` is the key of the room: its sides are `<id>-wall-<i>`, its floor `<id>-floor`. The side `i` goes from the point
@@ -330,7 +326,7 @@ const hall = room(b, { id: 'hall', name: 'Стена коридора', outline,
 - The only room of a scene may do without an `id` and is called `room`. As soon as a scene has a second room, every
   room needs an `id`; otherwise the scene is not built. Keys taken from the order of the calls would move to another
   room whenever a call was added before them.
-- `name` is what the players call a side, “Wall” by default (the example says “Wall of the corridor”); the floor is
+- `name` is what the players call a side, “Wall” by default; the floor is
   “Floor”.
 
 Neither a side nor the floor can be moved, and the floor cannot be hidden either. Instead of moving a side, hide it and
@@ -340,11 +336,9 @@ place a wall from the library. The ceiling stays a part of the roof and is never
 players do not load:
 
 ```ts
-// scenes/<сцена>/gm.ts
-g.sheet('chest', { hp: 12, tough: 3, gmNotes: 'Заперт, Воровские инструменты Сл 12. Внутри 30 зм и письмо контрабандистов.' });
+// scenes/<scene>/gm.ts
+g.sheet('chest', { hp: 12, tough: 3, gmNotes: "Locked, thieves' tools DC 12. Inside are 30 gp and a smugglers' letter." });
 ```
-
-(“Locked, thieves' tools DC 12. Inside are 30 gp and a smugglers' letter.”)
 
 The fields are `hp`, `tough`, `shatter` (by default: whether there are hit points), `gmNotes` and `traits`. A key the
 scene file does not build and a second sheet for one key are errors when the game master's layer is built; a field too
@@ -355,7 +349,7 @@ many is found by the type check (`tsc`).
 ```ts
 g.sheet('chest', {
   hp: 12,
-  traits: { container: { inside: '30 зм и письмо контрабандистов.' }, trap: { armed: true, note: 'Игла с ядом: Телосложение Сл 13.' } },
+  traits: { container: { inside: "30 gp and a smugglers' letter." }, trap: { armed: true, note: 'A poisoned needle: Constitution DC 13.' } },
 });
 ```
 
@@ -371,11 +365,9 @@ sections, as an object “heading → text”; the table keeps them as one text 
 ```ts
 g.sheet('door-hub', {
   hp: 15,
-  gmNotes: { 'Что это': 'Дверь узла на север, заперта.', 'Как открыть': 'Рычаг на галерее.', 'Взлом': 'Сила Сл 15 или замок Ловкостью Сл 13.' },
+  gmNotes: { 'What it is': 'The door of the hub to the north, locked.', 'How to open it': 'The lever in the gallery.', 'Breaking in': 'Strength DC 15, or the lock with Dexterity DC 13.' },
 });
 ```
-
-(Three sections: “What it is”, “How to open it”, “Breaking in”.)
 
 The description for the players has up to 2 000 characters. The card of the chosen object is 360 pixels wide; “⤢” in its
 header opens the same object in the dock tab **Object**. The tab follows the choice; **Pin** keeps it on one object.
@@ -515,7 +507,8 @@ everything in an ability file (see [Abilities](abilities.md)).
 How it works:
 
 - **Only the game master sees `leaves`.** The field is not part of the approval fingerprint (that covers `fx`, `target`
-  and `range`), and the inspector does not save it: it is edited in the file, like the other fields of the card.
+  and `range`), and the page does not change it: it is edited only in the file, like `does`,
+  `castBy` and the drawing of the icon.
 - **A player to whose character the ability is assigned leaves its zone.** It lies on the patch they aimed at. For an
   ability without an area it is a circle of `radius` at the aimed point. Every length is cut down to 60 m.
 - **A use only the game master saw leaves a hidden zone.** So it is, for example, when the caster is hidden.

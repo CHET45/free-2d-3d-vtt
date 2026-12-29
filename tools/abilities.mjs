@@ -20,7 +20,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { complain, say, words } from '../server/window.mjs';
 import { ABILITIES_USAGE } from './lang/usage.mjs';
-import { campaignDir, KIT_DIR, ROOT } from './paths.mjs';
+import { campaignDir, dataDir, KIT_DIR, ROOT } from './paths.mjs';
 import { settleCampaign } from './settle.mjs';
 import { speakFor } from './tool-words.mjs';
 
@@ -222,7 +222,7 @@ function readAbility(file) {
   try {
     bytes = readFileSync(file);
   } catch {
-    return { ok: false, issues: [{ path: '', code: 'missing', msg: 'файла нет', level: 'error' }] };
+    return { ok: false, issues: [{ path: '', code: 'missing', msg: `файла нет: ${file}`, level: 'error' }] };
   }
   return parseStored(bytes, LIMITS.fileBytes.abilities, 'abilities', (raw) => parseAbilityFile(raw, id, HOOKS));
 }
@@ -306,8 +306,11 @@ function parseArgs(argv) {
 async function main(argv, lang) {
   const { command, opts, positional } = parseArgs(argv);
   if (opts.dir !== undefined && !existsSync(resolve(opts.dir))) throw new Wrong(`Нет папки кампании ${opts.dir}`);
+  const named = dataDir();
   const own = opts.starter ? campaignDir(opts.dir) : await settleCampaign(opts.dir);
   const dir = opts.starter || (opts.dir === undefined && !existsSync(own)) ? KIT_DIR : own;
+  // a folder named by hand that has no campaign is mostly the campaign's own
+  if (dir !== own && !opts.starter && named !== null) complain(`В папке ${named} нет папки campaign, взяты стартовые способности. VTT_DATA называет папку, в которой лежит campaign, а не её саму.`);
 
   if (command === 'check') {
     const report = await checkAbilities(dir, positional, { defaultDir: opts.dir === undefined });

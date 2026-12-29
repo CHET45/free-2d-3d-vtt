@@ -208,10 +208,10 @@ describe('the roll', () => {
     assert.deepEqual(seen, ['roll1']);
   });
 
-  test('only the rolling socket reports the landing; another screen, even the same player\'s or the GM\'s, is refused', () => {
+  test('only the rolling socket reports the landing; what another screen reports, even the same player\'s or the GM\'s, does nothing', () => {
     const r = room();
     const thrown = roll(r, r.p1, 'all');
-    for (const other of [r.p1b, r.gm, r.p2]) assert.deepEqual(r.rolls.landed(other.socket, thrown.id), { ok: false, code: 'forbidden' });
+    for (const other of [r.p1b, r.gm, r.p2]) assert.deepEqual(r.rolls.landed(other.socket, thrown.id), { ok: true });
     assert.deepEqual(receivers(r, 'roll'), []);
     r.rolls.landed(r.p1.socket, thrown.id);
     assert.equal(receivers(r, 'roll').length, 6);

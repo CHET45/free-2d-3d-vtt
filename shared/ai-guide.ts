@@ -10,9 +10,10 @@ import { LIMITS } from './limits.ts';
 import { PORTABLE_LIMITS, sizeText } from './portable-assets.ts';
 import { THING_TIER_NAMES, THINGS_MAX } from './portable-things.ts';
 import { renderReference } from './fx/reference.ts';
+import { SIZES } from './fx/validate.ts';
 import { SKILLS } from './sheet.ts';
 
-import { rulesEn } from './ai-guide-en.ts';
+import { rulesEn, span } from './ai-guide-en.ts';
 import type { Lang } from './i18n.ts';
 import { AI_GUIDE_NAME, AI_GUIDE_NAME_EN } from './portable.ts';
 import { WORKSHOP_URL } from './workshop-url.ts';
@@ -33,6 +34,8 @@ function rules(): string {
 1. Верни \`character.json\` целиком, строгим JSON в UTF-8. Без комментариев, без висячих запятых, без сокращений вроде «...остальное без изменений».
 2. Меняй только то, о чём просили. Порядок и значения остальных полей не трогай.
 3. Не меняй \`format\`, \`version\`, \`character.id\`, \`character.owner\`, \`character.kind\`, \`character.unique\`.
+   Если персонаж новый и файла ещё нет: \`kind\` — \`"pc"\`, \`unique\` — \`true\`, \`owner\` — \`null\` (владельца назначит ведущий),
+   \`id\` — латиницей; \`look\`, \`dice\`, \`bar\` и записи (\`records\`) можно не писать.
 4. Картинки и модели лежат в архиве отдельными файлами в папке \`media/\`. Их не трогай и не пересоздавай.
    Не меняй список \`media\` и id картинок и моделей (\`portrait\`, \`look.model\`, \`look.image\`, \`things[].model\`
    и другие ссылки на \`media\`). Новую картинку или модель игрок добавит сам в мастерской.
@@ -78,7 +81,7 @@ media/<id>                картинки (png, jpg, webp) и модели (glb
 - \`speed\` — скорость в футах.
 - \`nightSight\` — на сколько футов персонаж сам видит в темноте; нет поля — как все.
 - \`vitals\` — \`hp\`, \`hpMax\`, \`hpTemp\` и \`counters\` (счётчики: \`id\`, \`name\`, \`cur\`, \`max\` или \`null\`,
-  \`reset\`: \`"none"\`, \`"short"\` или \`"long"\`, \`pinned\`: показывать на панели).
+  \`reset\`: \`"none"\`, \`"short"\` или \`"long"\`, \`pinned\`: показывать на панели; \`resource\`, если есть, оставь).
 - \`saves\` — шесть чисел владения спасбросками: 0 нет, 1 владение, 2 компетентность.
 - \`skills\` — владение навыками, \`{ "<id навыка>": 1 }\`. Id навыков: ${SKILLS.map((s) => `\`${s.id}\``).join(', ')}.
 - \`customSkills\` — свои навыки: \`id\`, \`name\`, \`stat\` (индекс), \`prof\` (0–2).
@@ -93,10 +96,25 @@ media/<id>                картинки (png, jpg, webp) и модели (glb
 - \`overrides\` — числа, заданные вручную вместо расчёта. Не добавляй их без просьбы игрока: лист всё считает сам.
 - \`wealth\` — уровень достатка 0–6 или \`null\`.
 - \`bio\` — блоки «О себе»: \`id\`, \`title\`, \`text\`, \`vis\` (\`"me"\` только владелец, \`"gm"\` владелец и ведущий, \`"party"\` все).
-- \`sections\` — свои разделы листа.
-- \`records\` — записи: инвентарь, страницы. У каждой записи своя видимость; не делай её шире без просьбы игрока.
+- \`notes\` — заметки игрока, один текст.
+- \`sections\` — свои разделы листа: \`id\`, \`title\`, \`rows\`. Строка: \`id\`, \`kind\`, \`label\` и по \`kind\` ещё одно поле: \`text\` — \`text\`,
+  \`number\` — \`n\`, \`counter\` — \`counter\` (id счётчика), \`roll\` — \`formula\`, \`list\` — \`items\` (строки).
+- \`records\` — записи: \`people\` (знакомые), \`diary\` (дневник), \`inventory\` и \`pages\` (страницы: \`id\`, \`title\`, \`text\`, \`vis\`).
+  У каждой записи своя видимость; не делай её шире без просьбы игрока.
+- Предмет — элемент \`records.inventory.items\`: \`id\`, \`name\`, \`qty\` (сколько), \`where\` (\`body\` на себе, \`hands\` в руках, \`bag\` в сумке,
+  \`home\` дома, \`own\` своё, \`stash\` в тайнике), \`worn\` (true/false; бонусы действуют у предмета в \`hands\` и у \`worn\` в \`body\` или \`own\`), \`note\`, \`bonuses\`, \`attack\` (атака без \`id\` и
+  \`bonuses\` или \`null\`), \`ability\` (id способности или \`null\`), \`counter\` (id счётчика или \`null\`). Поля \`by\`, \`gmReads\` и \`thing\` не трогай.
+- \`conditions\` — состояния, которые действуют сейчас (\`id\`, \`n\` — счёт или \`null\`, \`rounds\`), \`deathSaves\` — спасброски от смерти
+  (\`ok\` и \`fail\`, 0–${LIMITS.deathSaves[1]}). Это ход игры: меняй, только если игрок просит.
+- \`look\` — вид фигурки, \`dice\` — вид кубиков, \`bar\` — кнопки панели. Их настраивают в мастерской, не трогай.
 - \`abilities\` — порядок id способностей на панели. Каждый id должен быть в массиве \`abilities\` файла. Там же лежат способности, которые дают предметы (\`ability\` у предмета).
 - \`defense\` — итоговая Защита (10 + модификатор Ловкости + бонусы); стол пересчитает её сам, менять не нужно.
+
+Пределы, длиннее или больше которых файл не примут: имя, название навыка, атаки, особенности, предмета и раздела — ${LIMITS.shortText} знаков,
+название счётчика и блока «О себе» — ${LIMITS.label}, формула атаки — ${LIMITS.formula}, дальность атаки — ${LIMITS.rangeText}, пояснение атаки — ${LIMITS.attackNote},
+текст особенности — ${LIMITS.featureText}, предмета — ${LIMITS.itemNote}, блока «О себе» — ${LIMITS.bioText}, страницы и заметок — ${LIMITS.pageText};
+счётчиков ${LIMITS.counters}, атак ${LIMITS.attacks}, особенностей ${LIMITS.features}, своих навыков ${LIMITS.customSkills}, предметов ${LIMITS.items}, бонусов у одного элемента ${LIMITS.bonuses},
+способностей ${LIMITS.abilitiesPerChar}. Характеристика — 0–${LIMITS.stat[1]}, бонус — от ${LIMITS.bonus[0]} до ${LIMITS.bonus[1]}.
 
 ## Способность: элемент \`abilities\`
 
@@ -117,6 +135,9 @@ attack, reaction, domain, curse, state или support — и \`svg\` — рис�
 
 Область: \`{ "shape": "circle", "radius": 10 }\`, \`{ "shape": "cone", "length": 15, "angle": 60 }\`,
 \`{ "shape": "line", "length": 30, "width": 5 }\`, \`{ "shape": "rect", "length": 10, "width": 10 }\`.
+Все размеры области обязательны, в футах: радиус круга ${span(SIZES.circle.radius)}, длина конуса ${span(SIZES.cone.length)} и его раствор ${span(SIZES.cone.angle)} градусов,
+длина линии ${span(SIZES.line.length)} и ширина ${span(SIZES.line.width)}, стороны прямоугольника ${span(SIZES.rect.length)}.
+Название способности — до ${LIMITS.abilityName} знаков, описание — до ${LIMITS.description}, цена — до ${LIMITS.cost}, \`glyph\` — до ${LIMITS.glyph}, \`svg\` — до ${LIMITS.iconSvg}.
 \`"relocate": "caster"\` в \`target\` переносит персонажа к цели; тогда в анимации нужен ровно один блок \`dash\`.
 
 Необязательные поля:
@@ -131,9 +152,12 @@ attack, reaction, domain, curse, state или support — и \`svg\` — рис�
 - \`does\` — что меняется на столе: \`{ "kind": "swap", "at": 0.2 }\`, \`{ "kind": "charge" }\`,
   \`{ "kind": "extend", "of": "<id>", "turns": 2 }\`, \`{ "kind": "end", "of": "<id>" }\`,
   \`{ "kind": "state", "state": "<id>", "n": "up", "max": 3 }\`, \`{ "kind": "summon", "char": "<id>", "at": 0.5 }\`
-  (фигурка спутника того же владельца выходит на сцену), \`{ "kind": "dismiss", "char": "<id>" }\` (уходит со сцены).
+  (фигурка спутника того же владельца выходит на сцену), \`{ "kind": "dismiss", "char": "<id>" }\` (уходит со сцены),
+  \`{ "kind": "take" }\` (достать в руку предмет листа с \`"where": "stash"\`),
+  \`{ "kind": "make", "from": { "list": "<имя списка>" }, "pay": { "counter": "<id счётчика>", "extra": 0 }, "check": true }\`
+  (выбрать вещь из списка ведущего; \`pay\` и \`check\` не обязательны).
 
-Поля, которые ставит ведущий (\`status\`, \`approvedTag\`, \`remarks\`, \`castBy\` и другие), не трогай.
+Поля, которые ставит ведущий (\`status\`, \`approvedTag\`, \`remarks\`, \`castBy\`, \`leaves\`, \`source\`, \`gmNotes\`), не пиши и не трогай.
 
 ## Вещи для Созидания: \`things\`
 
@@ -156,7 +180,7 @@ attack, reaction, domain, curse, state или support — и \`svg\` — рис�
 - \`collide\` — невидимые части, о которые на столе спотыкаются фигурки; модель даёт только вид. Мастерская сама меряет
   по модели одну коробку при каждой смене модели, высоты или поворота, так что не трогай это поле.
   Если всё же правишь: от 1 до ${LIMITS.shapeParts} частей \`box\` (\`size\` [ширина, высота, глубина], \`at\` — середина нижней грани,
-  \`ry\` — поворот вокруг вертикали в радианах), \`cyl\` (\`r\`, \`h\`, \`at\` — середина низа) или \`ball\` (\`r\`, \`at\` — центр),
+  \`ry\` — поворот вокруг вертикали в радианах), \`cyl\` (\`r\`, \`h\`, \`at\` — середина низа, \`top\` — радиус верха, если он другой) или \`ball\` (\`r\`, \`at\` — центр),
   у каждой \`color\` "#rrggbb" (его не видно). Метры, y вверх, начало в середине основания, перед вдоль +z; части
   поворачиваются вместе с вещью, но не с \`yaw\` модели. Без \`collide\` вещь — столбик шириной 0,6 высоты.
 - \`hp\` — хиты вещи (0 — хитов нет, урон её не ломает); \`tough\` — прочность: самый слабый удар, который её повреждает.

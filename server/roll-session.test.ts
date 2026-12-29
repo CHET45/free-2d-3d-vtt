@@ -124,16 +124,21 @@ describe('rolls over real sockets', () => {
     }
   });
 
-  test('a landing from another screen is refused; a bad formula is bad input; a watcher may not roll', async () => {
+  test('a landing from another screen shows nothing; a bad formula is bad input; a watcher may not roll', async () => {
     const r = await room();
     try {
       const ack = await r.p1.request('roll', { formula: 'd6', label: '', vis: 'all' });
       assert.equal(ack.ok, true);
       if (!ack.ok) return;
-      assert.equal((await r.p2.request('roll:landed', { id: ack.id })).ok, false);
-      assert.equal((await r.gm.request('roll:landed', { id: ack.id })).ok, false);
+      // answered as a roll there is none of, so that a secret one is not told of by a refusal
+      assert.deepEqual(await r.p2.request('roll:landed', { id: ack.id }), { ok: true });
+      assert.deepEqual(await r.gm.request('roll:landed', { id: ack.id }), { ok: true });
+      assert.deepEqual(await r.p2.request('roll:landed', { id: 'none' }), { ok: true });
       await syncAll(r);
-      assert.deepEqual(rolls(r.p2, 'roll'), []);
+      for (const c of [r.gm, r.p1, r.p2]) assert.deepEqual(rolls(c, 'roll'), []);
+      assert.deepEqual(await r.p1.request('roll:landed', { id: ack.id }), { ok: true });
+      await syncAll(r);
+      for (const c of [r.gm, r.p1, r.p2]) assert.equal(rolls(c, 'roll').length, 1);
       const bad = await r.p1.request('roll', { formula: '1d7', label: '', vis: 'all' });
       assert.equal(!bad.ok && bad.code, 'bad-input');
       const watcher = await connectClient(r.t.url, { role: 'player', name: '', protocol: PROTOCOL });

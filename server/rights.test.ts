@@ -8,7 +8,7 @@ import { after, before, describe, test } from 'node:test';
 import type { MapWall } from '../shared/map2d.ts';
 import { defaultSettings } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Requests } from '../shared/protocol.ts';
+import type { ObjectOp, PlayersOp, Requests, TurnOp } from '../shared/protocol.ts';
 import { createReaders } from '../shared/validate.ts';
 import { newPlayerKey } from '../shared/validate/players.ts';
 import { crate } from './objects-testkit.ts';
@@ -121,6 +121,50 @@ const asks = (thing: string, line: string): { [E in Event]: [Requests[E]['req'],
   'undo:step': [{ n: 'u-1' }, 'gm'],
 });
 
+/** The kinds of the requests that take one of many, asked by the same Мио; a new kind without a line here fails tsc. */
+type Kinds<Op extends { kind: string }> = { [K in Op['kind']]: [Extract<Op, { kind: K }>, Answer] };
+const objectOps = (thing: string): Kinds<ObjectOp> => ({
+  add: [{ kind: 'add', items: [crate('Моё')] }, 'forbidden'],
+  patch: [{ kind: 'patch', id: thing, set: { name: 'Моё' } }, 'forbidden'],
+  remove: [{ kind: 'remove', ids: [thing] }, 'forbidden'],
+  break: [{ kind: 'break', id: thing, wreck: { colors: [], pieces: [] } }, 'forbidden'],
+  mend: [{ kind: 'mend', id: thing }, 'forbidden'],
+  sweep: [{ kind: 'sweep', ids: null }, 'forbidden'],
+  restore: [{ kind: 'restore', ids: [thing] }, 'forbidden'],
+  reset: [{ kind: 'reset', scope: 'all' }, 'forbidden'],
+  undo: [{ kind: 'undo', seq: 1 }, 'forbidden'],
+  redo: [{ kind: 'redo', seq: 1 }, 'forbidden'],
+  rest: [{ kind: 'rest', items: [{ id: thing, pieces: [{ i: 0, p: P, q: [0, 0, 0, 1] }] }] }, 'forbidden'],
+  block: [{ kind: 'block', on: false }, 'forbidden'],
+  handsOff: [{ kind: 'handsOff', on: false }, 'forbidden'],
+  state: [{ kind: 'state', id: thing, to: 'open' }, 'forbidden'],
+  move: [{ kind: 'move', id: thing, to: { p: P, ry: 0 } }, 'forbidden'],
+  carry: [{ kind: 'carry', id: thing, by: { kind: 'token', id: 't-rin' } }, 'forbidden'],
+  give: [{ kind: 'give', id: thing, to: 't-rin' }, 'forbidden'],
+  place: [{ kind: 'place', id: thing, at: P }, 'forbidden'],
+  recall: [{ kind: 'recall', id: thing, at: P }, 'forbidden'],
+  throw: [{ kind: 'throw', id: thing, at: P }, 'forbidden'],
+});
+const TURN_OPS: Kinds<TurnOp> = {
+  next: [{ kind: 'next' }, 'forbidden'],
+  back: [{ kind: 'back' }, 'forbidden'],
+  queue: [{ kind: 'queue', on: true }, 'forbidden'],
+  pass: [{ kind: 'pass' }, 'forbidden'],
+  done: [{ kind: 'done', round: 1, at: 't-kei' }, 'forbidden'],
+  end: [{ kind: 'end' }, 'forbidden'],
+  at: [{ kind: 'at', token: 't-rin' }, 'forbidden'],
+  join: [{ kind: 'join', tokens: ['t-rin'] }, 'forbidden'],
+  leave: [{ kind: 'leave', token: 't-kei' }, 'forbidden'],
+  init: [{ kind: 'init', token: 't-rin', init: 30 }, 'forbidden'],
+  roll: [{ kind: 'roll' }, 'forbidden'],
+};
+const PLAYERS_OPS: Kinds<PlayersOp> = {
+  add: [{ kind: 'add', name: 'Мио' }, 'gm'],
+  rekey: [{ kind: 'rekey', name: 'Катя' }, 'gm'],
+  remove: [{ kind: 'remove', name: 'Катя' }, 'gm'],
+  helps: [{ kind: 'helps', name: 'Мио', helps: ['turns', 'music'] }, 'gm'],
+};
+
 const ENERGY = { id: 'proklyataya-energiya', name: 'Проклятая энергия', cur: 7, max: 7, reset: 'long' as const, pinned: true };
 const WALLS: MapWall[] = [{ a: [0, 1], b: [1, 1], door: 'cell', gm: true }];
 const LIBRARY = path.join(import.meta.dirname, '..', 'fixtures', 'campaign', 'library');
@@ -130,8 +174,8 @@ const UP = { id: 'up', y: 3, walls: [{ a: [0, 5], b: [9, 5] }] as MapWall[], vie
 
 describe('every request from somebody not entitled to it', () => {
   const clock = fakeClock();
-  let t: TestTable, gm: TestClient, mio: TestClient, katya: TestClient, nobody: TestClient;
-  let list: ReturnType<typeof asks>;
+  let t: TestTable, gm: TestClient, mio: TestClient, katya: TestClient, nobody: TestClient, others: TestClient[];
+  let list: ReturnType<typeof asks>, thing: string;
   /** The whole table and the drawing as the GM would get them now. */
   const world = async () => {
     const g = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
@@ -153,6 +197,7 @@ describe('every request from somebody not entitled to it', () => {
       chars: [
         makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин' }),
         makeChar('kei', { kind: 'pc', unique: true, owner: 'Катя', name: 'Кэй', abilities: ['spark', 'construct'], vitals: { ...makeChar('kei').vitals, counters: [ENERGY] } }),
+        makeChar('ten', { kind: 'pc', unique: true, owner: 'Тень', name: 'Тень' }),
         makeChar('pet', { kind: 'npc', unique: false, owner: 'Катя', name: 'Пёс' }),
       ],
       abilities: [makeAbility('spark', { range: 30, target: { kind: 'point' } }), makeAbility('construct', { range: 30, target: { kind: 'point' } })],
@@ -164,14 +209,17 @@ describe('every request from somebody not entitled to it', () => {
     [gm, mio, katya, nobody] = [
       await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }), await join('Мио'), await join('Катя'), await join(''),
     ];
+    // without a character, and with one that has no figurine
+    others = [await join('Аня'), await join('Тень')];
     const made = await gm.request('object:set', { op: { kind: 'add', items: [crate('Ларец', { traits: { control: { who: ['kei'], may: ['move', 'dismiss'] } } })] } });
     const drawn = await katya.request('sketch:draw', { color: 0, points: [[1, 1], [2, 2]] });
     assert.ok(made.ok && drawn.ok);
     assert.ok((await gm.request('campaign:patch', { policy: { playerDraw: false } })).ok);
-    list = asks(made.ids[0], drawn.id);
+    thing = made.ids[0];
+    list = asks(thing, drawn.id);
   });
   after(async () => {
-    for (const c of [gm, mio, katya, nobody]) c?.close();
+    for (const c of [gm, mio, katya, nobody, ...others]) c?.close();
     await t?.close();
   });
 
@@ -190,13 +238,21 @@ describe('every request from somebody not entitled to it', () => {
     const was = await world();
     const got: Record<string, string> = {};
     const want: Record<string, string> = {};
+    const unlike: Array<Record<string, string>> = [{}, {}];
     for (const event of Object.keys(list) as Event[]) {
       const [req, answer] = list[event];
       want[event] = answer === 'gm' ? 'forbidden' : answer;
       got[event] = await ask(mio, event, req);
+      for (const [i, c] of others.entries()) {
+        const said = await ask(c, event, req);
+        if (said !== want[event]) unlike[i][event] = said;
+      }
       if (event !== 'rename') assert.equal(await ask(nobody, event, req), 'forbidden', `${event} without a name`);
     }
     assert.deepEqual(got, want);
+    // with no figurine to see by, what stands on the table is not there for them; `token:remove` found nothing to remove
+    const unseen = { 'door:set': 'not-found', 'object:set': 'not-found', 'stairs:go': 'not-found', 'token:move': 'not-found', 'token:patch': 'not-found', 'token:remove': 'ok' };
+    assert.deepEqual(unlike, [unseen, unseen]);
     for (const event of Object.keys(LEGACY)) {
       if (LEGACY[event].roles.includes('player')) continue;
       assert.equal(await ask(mio, event as Event, { id: 'x' }), 'forbidden', event);
@@ -211,6 +267,23 @@ describe('every request from somebody not entitled to it', () => {
     assert.deepEqual(await mio.request('sketch:clear', {}), { ok: true, erased: 0 });
   });
 
+  test('every kind of the requests that take one of many is refused the same', async () => {
+    const was = await world();
+    const readers = createReaders(testHooks());
+    const got: Record<string, string> = {};
+    const want: Record<string, string> = {};
+    for (const [event, ops] of [['object:set', objectOps(thing)], ['turn:set', TURN_OPS], ['players:set', PLAYERS_OPS]] as const) {
+      for (const [kind, [op, answer]] of Object.entries(ops)) {
+        assert.equal(readers[event]({ op }).ok, true, `${event} ${kind}`);
+        want[`${event} ${kind}`] = answer === 'gm' ? 'forbidden' : answer;
+        got[`${event} ${kind}`] = await ask(mio, event, { op });
+        assert.equal(await ask(nobody, event, { op }), 'forbidden', `${event} ${kind} without a name`);
+      }
+    }
+    assert.deepEqual(got, want);
+    assert.equal(await world(), was);
+  });
+
   test('on a paused table a player is refused all that moves the game', async () => {
     gm.emit('settings', { paused: true });
     await gm.sync();
@@ -223,5 +296,14 @@ describe('every request from somebody not entitled to it', () => {
     const got: Record<string, string> = {};
     for (const event of OWNERS) got[event] = await ask(katya, event, list[event][0]);
     assert.deepEqual(got, Object.fromEntries(OWNERS.map((event) => [event, 'ok'])));
+  });
+
+  test('a request sent again under one mark is answered to its sender alone', async () => {
+    const req = { ...list['construct'][0], rid: 'one-mark' };
+    clock.advance(60_000);
+    const first = await katya.request('construct', req);
+    assert.ok(first.ok);
+    for (const c of [mio, ...others]) assert.equal(await ask(c, 'construct', req), 'not-found');
+    assert.deepEqual(await katya.request('construct', req), first);
   });
 });

@@ -44,8 +44,11 @@ export interface Outbox<P> {
   push(entity: EntityKey, lane: Lane, patch: P, step?: string): void;
   /** In-flight and unsent edits of every lane of an entity merged into one patch, or null. */
   overlay(entity: EntityKey): P | null;
-  /** Every patch that left and has no answer yet, whose change has not been seen; `seen()` when it is. */
-  awaited(): Array<{ entity: EntityKey; patch: P; seen(): void }>;
+  /**
+   * Every patch that left and has no answer yet, whose change has not been seen: `seen()` when its steps are, `made()` when
+   * all of it is. The answer waits for the server's disk, and the news of others may come first.
+   */
+  awaited(): Array<{ entity: EntityKey; patch: P; seen(): void; made(): void }>;
   /** The unsent or in-flight patch of one lane, or null. */
   peek(entity: EntityKey, lane: Lane): P | null;
   pending(entity?: EntityKey): boolean;
@@ -59,6 +62,8 @@ export interface Outbox<P> {
   /** A fresh snapshot is in: drop entries whose entity is gone, send the rest. Returns how many entities were resent. */
   resync(exists: (entity: EntityKey) => boolean): number;
   clear(): void;
+  /** A draft waits for the answer to the patch before it, or a patch for its next try. */
+  waits(): boolean;
   /**
    * Every draft goes now, without the wait of FLUSH_MS. `last`: the page goes away, so a draft that waits for the
    * answer to the one before it goes too; true when one did, and this outbox is not to be used any more.
@@ -97,6 +102,8 @@ interface Slot<P> {
   again: P | null;
   /** The change of `flying` or `again` came from the server before its answer. */
   seen: boolean;
+  /** The server's news held all of it once: laid over again it would undo what became of it since. */
+  made: boolean;
   /** The send whose answer still counts; an answer to any other is ignored. */
   flight: number;
   /** Cancels the flush that is scheduled, if one is. */
@@ -118,7 +125,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     let lanes = entities.get(entity);
     if (!lanes) entities.set(entity, (lanes = new Map()));
     let slot = lanes.get(lane);
-    if (!slot) lanes.set(lane, (slot = { dirty: null, flying: null, rid: '', again: null, seen: false, flight: 0, cancel: null, tries: 0 }));
+    if (!slot) lanes.set(lane, (slot = { dirty: null, flying: null, rid: '', again: null, seen: false, made: false, flight: 0, cancel: null, tries: 0 }));
     return slot;
   }
 
@@ -160,7 +167,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     if (retry) slot.again = null;
     else {
       slot.dirty = null;
-      slot.seen = false;
+      slot.seen = slot.made = false;
       slot.rid = `${ridBase}-${++rids}`;
       slot.sentStep = slot.step;
     }
@@ -191,7 +198,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     const waiting = slot.dirty !== null || slot.again !== null;
     if (!waiting) forget(entity, lane, slot);
     // given up, though the server's news showed the steps of it made: only what is left of it is in doubt
-    const left = unknown && slot.seen ? deps.rest(patch) : patch;
+    const left = unknown && slot.made ? null : unknown && slot.seen ? deps.rest(patch) : patch;
     if (!res.ok && left !== null) deps.onReject(entity, lane, left, res);
     deps.onChange(entity);
     // a newer draft whose own wait is over goes now; one whose timer still runs goes with it
@@ -214,7 +221,7 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
       for (const lane of LANES) {
         const slot = lanes.get(lane);
         if (!slot) continue;
-        const sent = slot.again ?? slot.flying;
+        const sent = slot.made ? null : slot.again ?? slot.flying;
         for (const patch of [sent !== null && slot.seen ? deps.rest(sent) : sent, slot.dirty]) {
           if (patch !== null) out = out === null ? patch : deps.merge(out, patch);
         }
@@ -223,11 +230,11 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
     },
 
     awaited() {
-      const out: Array<{ entity: EntityKey; patch: P; seen(): void }> = [];
+      const out: Array<{ entity: EntityKey; patch: P; seen(): void; made(): void }> = [];
       for (const [entity, lanes] of entities) {
         for (const slot of lanes.values()) {
           const patch = slot.again ?? slot.flying;
-          if (patch !== null && !slot.seen) out.push({ entity, patch, seen: () => void (slot.seen = true) });
+          if (patch !== null && !slot.made && !slot.seen) out.push({ entity, patch, seen: () => void (slot.seen = true), made: () => void (slot.made = true) });
         }
       }
       return out;
@@ -260,6 +267,8 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
           slot.again = slot.flying;
           slot.flying = null;
           slot.flight = 0;
+          // a server started anew may have lost it: the snapshot says
+          slot.made = false;
         }
       }
     },
@@ -296,6 +305,8 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
       }
       entities.clear();
     },
+
+    waits: () => [...entities.values()].some((lanes) => [...lanes.values()].some((slot) => slot.dirty !== null || slot.again !== null)),
 
     sendNow(last) {
       let ahead = false;

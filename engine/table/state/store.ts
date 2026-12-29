@@ -235,6 +235,9 @@ export interface TableStore {
 }
 
 export const MOVE_MS = 120;
+/** How long a button of the fight or of the objects waits for the edits made before it to leave (`afterEdits`). */
+export const EDITS_FIRST_MS = 3_000;
+const EDITS_LOOK_MS = 30;
 /** A spot of a drag that the server tells back differs from it by its rounding alone, metres. */
 const SAME_SPOT = 0.02;
 
@@ -605,6 +608,8 @@ export function createStore(deps: StoreDeps): TableStore {
     return out;
   }
 
+  const entityOf = (entity: EntityKey): object | undefined => (entity.startsWith('t:') ? mirror.tokens : mirror.chars).get(idOf(entity));
+
   /** The numbers the steps of an edit move, as the server last told them. */
   const vitalsOf = (entity: EntityKey): Vitals | null => {
     if (entity.startsWith('t:')) return mirror.tokens.get(idOf(entity))?.vitals ?? null;
@@ -617,9 +622,16 @@ export function createStore(deps: StoreDeps): TableStore {
    * the step is in the mirror, and laid over it once more it would show twice.
    */
   function taken<T>(take: () => T): T {
-    const awaited = [...charBox.awaited(), ...tokenBox.awaited()].map((x) => ({ ...x, was: vitalsOf(x.entity) }));
+    const awaited = [
+      ...charBox.awaited().map((x) => ({ ...x, holds: () => { const c = mirror.chars.get(idOf(x.entity)); return c !== undefined && charHolds(c, x.patch); } })),
+      ...tokenBox.awaited().map((x) => ({ ...x, holds: () => { const t = mirror.tokens.get(idOf(x.entity)); return t !== undefined && tokenHolds(t, x.patch); } })),
+    ].map((x) => ({ ...x, was: vitalsOf(x.entity), before: entityOf(x.entity) }));
     const out = take();
-    for (const { entity, patch, seen, was } of awaited) {
+    for (const { entity, patch, seen, made, holds, was, before } of awaited) {
+      if (entityOf(entity) !== before && holds()) {
+        made();
+        continue;
+      }
       const now = vitalsOf(entity);
       if (was !== null && now !== null && now !== was && stepsMade(was, now, patch)) seen();
     }
@@ -838,9 +850,31 @@ export function createStore(deps: StoreDeps): TableStore {
 
   // ── a fight by turns ──────────────────────────────────────────────────────
 
-  /** A button of the fight waits for the delta, so a page that is not synced has nothing to send it from. */
-  function askTurn(event: string, req: unknown): Promise<{ ok: true } | Fail> {
-    return live() ? ask(event, req) : Promise.resolve(offline());
+  /**
+   * A button of the fight or of the objects waits for the delta, so a page that is not synced has nothing to send it from.
+   * It leaves after the edits made before it: a condition set and «Следующий раунд» pressed at once would come the other
+   * way round, and the condition would miss the round; Ctrl+Z would undo the step before the edit. A second edit of one
+   * sheet waits for the answer to the first, so on a slow link the button waits too, for EDITS_FIRST_MS at the most.
+   */
+  const pressed: object[] = [];
+  async function afterEdits<T = {}>(event: string, req: unknown): Promise<({ ok: true } & T) | Fail> {
+    if (!live()) return offline();
+    const send = (): boolean => {
+      charBox.sendNow(false);
+      tokenBox.sendNow(false);
+      return !charBox.waits() && !tokenBox.waits();
+    };
+    // the buttons that wait go in the order they were pressed
+    const me = {};
+    pressed.push(me);
+    try {
+      for (let left = EDITS_FIRST_MS; !(send() && pressed[0] === me) && left > 0 && live(); left -= EDITS_LOOK_MS) {
+        await new Promise<void>((done) => void deps.later(done, EDITS_LOOK_MS));
+      }
+    } finally {
+      pressed.splice(pressed.indexOf(me), 1);
+    }
+    return live() ? ask<T>(event, req) : offline();
   }
 
   // ── casts ─────────────────────────────────────────────────────────────────
@@ -1188,13 +1222,13 @@ export function createStore(deps: StoreDeps): TableStore {
     resolveFile: (file, action) => ask('file:resolve', { file, action }),
 
     turn: () => mirror.turn,
-    turnSet: (op) => askTurn('turn:set', { op }),
+    turnSet: (op) => afterEdits('turn:set', { op }),
 
     objects: () => [...mirror.objects.values()],
     object: (id) => mirror.objects.get(id),
     env: () => mirror.env,
     // a control of the objects waits for its delta, so a page that is not synced has nothing to send it from
-    objectSet: (op) => (live() ? ask<{ ids: Id[] }>('object:set', { op }) : Promise.resolve(offline())),
+    objectSet: (op) => afterEdits<{ ids: Id[] }>('object:set', { op }),
     objectLib: (op) => (live() ? ask<LibraryListing>('object:lib', { op }) : Promise.resolve(offline())),
 
     on(topics, fn) {

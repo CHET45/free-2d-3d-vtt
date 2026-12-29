@@ -729,24 +729,25 @@ describe('POST /upload', () => {
   });
 
   test('an upload that stalls, or that takes too long in all, is aborted and leaves nothing', async (t) => {
-    const b = await bench(t, { probe: { idleMs: 500, totalMs: 900 } });
+    const b = await bench(t, { probe: { idleMs: 2000, totalMs: 3000 } });
     const msgOf = (r: Reply) => (r.ok ? '' : r.msg);
     const stalled = rawClient(b.port);
     stalled.socket.write(head(ticketFor(b, GM, 'image', 1000), 1000));
     stalled.socket.write(png(10, 10));
-    assert.ok(await stalled.closedWithin(3000), 'a stalled upload is closed');
+    assert.ok(await stalled.closedWithin(9000), 'a stalled upload is closed');
     assert.equal(stalled.status(), 408);
     assert.match(msgOf(stalled.reply()), /перестали приходить/);
 
     // a byte every 40 ms keeps the idle timer away; the trickle stops before the total runs out, so that no byte
-    // is on its way when the server closes and the answer cannot be lost to a reset
+    // is on its way when the server closes and the answer cannot be lost to a reset. Seconds between the limits: a busy
+    // machine that holds this process for half of one is not taken for a client that stalled
     const trickle = rawClient(b.port);
     trickle.socket.write(head(ticketFor(b, GM, 'image', 1000), 1000));
     trickle.socket.write(png(10, 10));
     const timer = setInterval(() => trickle.socket.write('x'), 40);
-    setTimeout(() => clearInterval(timer), 600).unref();
+    setTimeout(() => clearInterval(timer), 1500).unref();
     try {
-      assert.ok(await trickle.closedWithin(4000), 'a trickling upload is closed');
+      assert.ok(await trickle.closedWithin(9000), 'a trickling upload is closed');
     } finally {
       clearInterval(timer);
     }

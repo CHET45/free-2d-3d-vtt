@@ -48,6 +48,21 @@ test('Shift + T is the next round, with an order of turns and without; T is the 
   assert.equal(b.ops().length, 3, 'nobody in the list');
 });
 
+test('a press for the turn that came since goes out while the first still has no answer; a second one for the same turn does not', async () => {
+  const b = bench({ round: 2 });
+  b.socket.answer('turn:set', null);
+  await b.press({ shift: true });
+  await b.press({ shift: true });
+  assert.deepEqual(b.ops(), [{ kind: 'next', round: 2 }]);
+  b.socket.fire('delta', { turn: { round: 3 } });
+  await b.press({ shift: true });
+  assert.deepEqual(b.ops().slice(1), [{ kind: 'next', round: 3 }], 'the bar shows the third round: this press is for it');
+  for (const r of b.socket.waiting) r.done(null, { ok: true });
+  await settle();
+  await b.press({ shift: true });
+  assert.equal(b.ops().length, 3, 'answered: it may be asked again');
+});
+
 test('the keys rest while held, under a popover or a window, in the clean scene, without the link, and when a control took the press', async () => {
   const b = bench({ round: 2, queue: LIST });
   const { shell } = b.app.ctx.ui;

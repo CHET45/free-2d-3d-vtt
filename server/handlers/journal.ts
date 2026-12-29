@@ -32,15 +32,23 @@ export const journalHandlers = ({ w, assets, journal, shown, record, players }: 
     const shown = { ...(req.asset !== undefined ? { asset: req.asset } : {}), title: req.title, ...(req.text !== undefined ? { text: req.text } : {}) };
     const picture = { id: newId(), ...shown };
     const seers = players().filter((p) => pictureFor(p.data.actor, req.to));
-    for (const p of seers) p.emit('picture', picture);
+    for (const p of seers) {
+      p.data.picture = true;
+      p.emit('picture', picture);
+    }
     journal.picture(picture, req.to);
     record({ kind: 'picture', ...shown, to: req.to }, s.data.actor);
     return { ok: true, screens: seers.length };
   },
   'picture:hide': async (s) => {
     if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+    // to whom nothing was shown is not told that somebody else had something
+    const had = players().filter((p) => p.data.picture === true || journal.hasPicture(p.data.actor));
     journal.pictureOff();
-    for (const p of players()) p.emit('picture', null);
+    for (const p of had) {
+      delete p.data.picture;
+      p.emit('picture', null);
+    }
     return { ok: true };
   },
   'picture:forget': async (s, req) => {

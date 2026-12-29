@@ -227,3 +227,17 @@ describe('remarks', () => {
     assert.equal(run('remarks', 'cursed-strike', '--dir', dir).out.trim(), 'Открытых замечаний нет.');
   });
 });
+
+test('a file that is not there is named by its whole path; a folder with no campaign in it says that the starter abilities are read', () => {
+  const data = tempDir();
+  mkdirSync(join(data, 'campaign', 'abilities'), { recursive: true });
+  const check = (VTT_DATA) => {
+    const r = spawnSync(process.execPath, [TOOL, 'check', 'nosuch'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VTT_LANG: 'ru', VTT_DATA } });
+    assert.equal(r.status, 1);
+    return [r.stdout, r.stderr];
+  };
+  const [out, err] = check(data);
+  assert.ok(out.includes(`файла нет: ${join(data, 'campaign', 'abilities', 'nosuch.json')}`), out);
+  assert.equal(err, '');
+  assert.match(check(join(data, 'campaign'))[1], /нет папки campaign, взяты стартовые способности\. VTT_DATA называет папку, в которой лежит campaign/);
+});

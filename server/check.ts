@@ -124,7 +124,7 @@ type Parsed = { ok: true; value: unknown; text: string; bytes: Buffer; issues: I
 async function read(t: Target, hooks: SchemaHooks, ctx: Context): Promise<Parsed> {
   if ((t.kind === 'characters' || t.kind === 'abilities' || t.kind === 'library' || t.kind === 'encounters') && !isId(t.id)) return { ok: false, issues: [error('', 'name', NAME_RULE)] };
   const r = await readCapped(t.file, CAP[t.kind]);
-  if (r.state === 'missing') return { ok: false, issues: [error('', 'missing', 'файла нет')] };
+  if (r.state === 'missing') return { ok: false, issues: [error('', 'missing', `файла нет: ${t.file}`)] };
   if (r.state === 'busy') return { ok: false, issues: [error('', 'missing', `файл не прочитать: ${r.error}`)] };
   if (r.state === 'too-big') return { ok: false, issues: [error('', 'size', `файл слишком большой: ${r.size} байт, можно не больше ${CAP[t.kind]}`)] };
   const parse = (raw: Record<string, unknown>): Result<unknown> => {

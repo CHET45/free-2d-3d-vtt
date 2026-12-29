@@ -309,6 +309,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   master casts, nor characters of others, and the numbers that come with each change no longer let a player count the changes
   he did not see. While an effect makes a figure invisible, nothing of it stands at its place. An ability that moves a figure
   does not take a player past a wall into a room they have not seen.
+- A picture shown to one player and taken off again is no news on the pages of the others. A personal link taken off takes with
+  it the leave to send a picture, also when the player's page is closed by then: a file on its way stops, and what the page
+  asked and the server had not come to yet is not done.
 - **A name belongs to the browser that took it**, with characters or without: another device waits for the game master's “Let
   in”. When very many names have been taken, a new one waits for the game master too, so made-up names push nobody out.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now.
@@ -333,6 +336,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The guide in English**, all of it, and a new page in both languages, [if something is not
   right](docs/en/troubleshooting.md). The character workshop and the commands speak English too. The samples for Caddy and
   nginx let through every file the table takes; they stopped at 32 MB.
+- The check of files names a file that is not there by its whole path, and says when `VTT_DATA` names a folder without a
+  campaign, so that the starter abilities are checked in place of yours.
+- **The references name every field with its limits** and what you get when you leave it out: of an ability
+  ([docs/en/abilities.md](docs/en/abilities.md)), of a thing of the library, and of the character file in the guide for a
+  player's AI. A test runs their examples through the real check.
 - The archive of a character is called `<id>.character.zip`, no longer `.jjk.zip`; older ones open as they did. Words about
   cursed energy stand only where the addition is on.
 - `node tools/smoke.mjs` plays a short game on the example scenes in a real browser; the check on GitHub runs it too, and the

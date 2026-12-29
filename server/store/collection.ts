@@ -306,6 +306,8 @@ export async function openCollection<T extends object>(
   const handover = await openHandover(env, spec.name, spec.dir);
   /** The writes of files that hang on one another go one by one: each of them knows what the others have by then. */
   let turn: Promise<unknown> = Promise.resolve();
+  /** Counts the flushes at once: a write that waited through one has bytes of before it, also where the file looks the same. */
+  let flushes = 0;
 
   const relOf = (file: string) => path.relative(env.campaignDir, file).split(path.sep).join('/');
   const accept = (name: string) => (spec.single !== null ? name === spec.single : name.toLowerCase().endsWith('.json'));
@@ -646,9 +648,10 @@ export async function openCollection<T extends object>(
     const tag = sha256(bytes);
     if (handover.about(slot.name, tag, follows(slot, tag, puts))) {
       const { diskTag } = entry;
+      const flushed = flushes;
       await handover.keep();
-      if (slot.entry !== entry || entry.diskTag !== diskTag || slot.outsidePending) {
-        // changed outside or removed meanwhile: these bytes are of before
+      if (slot.entry !== entry || entry.diskTag !== diskTag || slot.outsidePending || flushes !== flushed) {
+        // changed outside, removed or written by a flush meanwhile: these bytes are of before
         handover.failed(slot.name, tag);
         return writeNow(slot);
       }
@@ -1289,6 +1292,7 @@ export async function openCollection<T extends object>(
 
   /** Those that keep something for another one after all the others, and once more when that one was written after them. */
   function flushNow(): void {
+    flushes++;
     for (const slot of slots.values()) arrived(slot);
     flushPass((entry) => standing(entry).length === 0);
     flushPass(() => true);

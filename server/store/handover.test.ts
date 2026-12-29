@@ -140,6 +140,39 @@ for (const [name, seeds, faults] of [['a disk that takes every write', [1, 2, 3,
   });
 }
 
+test('a write that waited for its plan through a flush at once does not put its older bytes back, also where the file looks as before', async () => {
+  const campaign = folder();
+  write(campaign);
+  const { store } = await open(campaign);
+  const { rename } = fsp;
+  let flushed = 0;
+  fsp.rename = (async (from: string, to: string) => {
+    if (path.basename(to) === 'handover-abilities.json' && flushed++ === 0) {
+      store.flushSync();
+      assert.deepEqual(coins(campaign), [30, 30, 30]);
+    }
+    await rename(from, to);
+  }) as typeof rename;
+  try {
+    const copies = await stops(campaign, async () => {
+      // there and back: the sheets end as their files are, and the write on its way has the thing in it still
+      move(store, 'rin', 'mio', 1);
+      move(store, 'mio', 'rin', 1);
+      await store.flush();
+    });
+    assert.ok(flushed > 0, 'the flush came while a plan was on its way');
+    for (const at of copies) {
+      const next = await open(at);
+      assert.equal(sum(coins(at)), ALL, `${coins(at)}`);
+      await next.store.close();
+    }
+  } finally {
+    fsp.rename = rename;
+    syncBuiltinESMExports();
+  }
+  await store.close();
+});
+
 test('a plan finishes only files that are as it knows them; one of before, a broken one and one with a path do no harm', async () => {
   const campaign = folder();
   write(campaign);

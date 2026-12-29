@@ -1,6 +1,7 @@
 // The rules of the guide for a player's AI in English (shared/ai-guide.ts has the Russian ones and adds the reference of the
 // animation blocks to either). The kinds of things stand as the file holds them, in Russian: another word is refused (lang: the whole file as is).
 
+import { SIZES } from './fx/validate.ts';
 import { LIMITS } from './limits.ts';
 import { KINDS } from './objects/traits/jjk/construct.ts';
 import { PORTABLE_LIMITS } from './portable-assets.ts';
@@ -8,6 +9,8 @@ import { THINGS_MAX } from './portable-things.ts';
 import { SKILLS } from './sheet.ts';
 import { WORKSHOP_URL } from './workshop-url.ts';
 
+/** The limits of a number: 1–120. */
+export const span = ([least, most]: readonly [number, number]): string => `${least}–${most}`;
 const mib = (bytes: number): string => `${Math.floor(bytes / 1_048_576)} MiB`;
 /** What the Russian kinds of things mean, in their order. */
 const KIND_NAMES = ['weapons', 'protection and cover', 'tools', 'containers', 'ropes, ladders, bridges', 'transport', 'household'];
@@ -25,6 +28,8 @@ the whole archive) and says what to change. Your job is to give back the whole \
 1. Give back the whole \`character.json\`, strict JSON in UTF-8. No comments, no trailing commas, nothing shortened like “...the rest is unchanged”.
 2. Change only what you were asked to. Leave the order and the values of the other fields alone.
 3. Do not change \`format\`, \`version\`, \`character.id\`, \`character.owner\`, \`character.kind\`, \`character.unique\`.
+   For a new character without a file yet: \`kind\` is \`"pc"\`, \`unique\` is \`true\`, \`owner\` is \`null\` (the game master names
+   the owner), \`id\` is in Latin letters; \`look\`, \`dice\`, \`bar\` and the records (\`records\`) may be left out.
 4. Pictures and models are separate files in the folder \`media/\` of the archive. Do not touch or make them anew.
    Do not change the list \`media\` and the ids of pictures and models (\`portrait\`, \`look.model\`, \`look.image\`, \`things[].model\`
    and other references to \`media\`). The player adds a new picture or model in the workshop.
@@ -71,7 +76,7 @@ up to ${mib(PORTABLE_LIMITS.image)}, one GLB model up to ${mib(PORTABLE_LIMITS.m
 - \`speed\`: speed in feet.
 - \`nightSight\`: how many feet the character sees in the dark by themselves; without the field, as far as everybody.
 - \`vitals\`: \`hp\`, \`hpMax\`, \`hpTemp\` and \`counters\` (counters: \`id\`, \`name\`, \`cur\`, \`max\` or \`null\`,
-  \`reset\`: \`"none"\`, \`"short"\` or \`"long"\`, \`pinned\`: shown on the bar).
+  \`reset\`: \`"none"\`, \`"short"\` or \`"long"\`, \`pinned\`: shown on the bar; leave \`resource\` if it is there).
 - \`saves\`: six numbers of proficiency in saving throws: 0 none, 1 proficient, 2 expert.
 - \`skills\`: proficiency in skills, \`{ "<id of a skill>": 1 }\`. The ids: ${SKILLS.map((s) => `\`${s.id}\``).join(', ')}.
 - \`customSkills\`: skills of one's own: \`id\`, \`name\`, \`stat\` (index), \`prof\` (0–2).
@@ -86,10 +91,26 @@ up to ${mib(PORTABLE_LIMITS.image)}, one GLB model up to ${mib(PORTABLE_LIMITS.m
 - \`overrides\`: numbers set by hand instead of worked out. Do not add them unless the player asks: the sheet works everything out.
 - \`wealth\`: the level of wealth 0–6 or \`null\`.
 - \`bio\`: the blocks of “About”: \`id\`, \`title\`, \`text\`, \`vis\` (\`"me"\` the owner alone, \`"gm"\` the owner and the game master, \`"party"\` everybody).
-- \`sections\`: sections of the sheet of one's own.
-- \`records\`: records: inventory, pages. Each has its own visibility; do not make it wider unless the player asks.
+- \`notes\`: the player's notes, one text.
+- \`sections\`: sections of the sheet of one's own: \`id\`, \`title\`, \`rows\`. A row: \`id\`, \`kind\`, \`label\` and one more field by \`kind\`:
+  \`text\` has \`text\`, \`number\` has \`n\`, \`counter\` has \`counter\` (the id of a counter), \`roll\` has \`formula\`, \`list\` has \`items\` (lines).
+- \`records\`: records: \`people\` (acquaintances), \`diary\`, \`inventory\` and \`pages\` (\`id\`, \`title\`, \`text\`, \`vis\`). Each has its own
+  visibility; do not make it wider unless the player asks.
+- An item is an element of \`records.inventory.items\`: \`id\`, \`name\`, \`qty\` (how many), \`where\` (\`body\` on the body, \`hands\` in the hands, \`bag\` in
+  the bag, \`home\` at home, \`own\` owned, \`stash\` in the stash), \`worn\` (true/false; the bonuses count for an item in \`hands\` and for a \`worn\` one in \`body\` or \`own\`), \`note\`, \`bonuses\`, \`attack\` (an attack
+  without \`id\` and \`bonuses\`, or \`null\`), \`ability\` (the id of an ability or \`null\`), \`counter\` (the id of a counter or \`null\`). Leave the
+  fields \`by\`, \`gmReads\` and \`thing\` alone.
+- \`conditions\`: the conditions that hold now (\`id\`, \`n\`: a count or \`null\`, \`rounds\`); \`deathSaves\`: the death saving throws
+  (\`ok\` and \`fail\`, 0–${LIMITS.deathSaves[1]}). This is the course of the game: change it only if the player asks.
+- \`look\`: how the figure looks, \`dice\`: how the dice look, \`bar\`: the buttons of the bar. They are set in the workshop, leave them alone.
 - \`abilities\`: the order of the ids of abilities on the bar. Each id has to be in the array \`abilities\` of the file. The abilities that items give (\`ability\` of an item) are there too.
 - \`defense\`: the Defense as it comes out (10 + the Dexterity modifier + bonuses); the table works it out again, there is no need to change it.
+
+Limits; a file with something longer or more is refused: a name, the name of a skill, an attack, a feature, an item or a section
+${LIMITS.shortText} characters, the name of a counter and of a block of “About” ${LIMITS.label}, the formula of an attack ${LIMITS.formula}, the range of an attack ${LIMITS.rangeText},
+the note of an attack ${LIMITS.attackNote}, the text of a feature ${LIMITS.featureText}, of an item ${LIMITS.itemNote}, of a block of “About” ${LIMITS.bioText}, of a page and of the notes ${LIMITS.pageText};
+${LIMITS.counters} counters, ${LIMITS.attacks} attacks, ${LIMITS.features} features, ${LIMITS.customSkills} skills of one's own, ${LIMITS.items} items, ${LIMITS.bonuses} bonuses of one element, ${LIMITS.abilitiesPerChar} abilities.
+An ability score is 0–${LIMITS.stat[1]}, a bonus from ${LIMITS.bonus[0]} to ${LIMITS.bonus[1]}.
 
 ## An ability: an element of \`abilities\`
 
@@ -110,6 +131,9 @@ or pictures), \`description\` (in your own words, without damage numbers), \`cos
 
 The area: \`{ "shape": "circle", "radius": 10 }\`, \`{ "shape": "cone", "length": 15, "angle": 60 }\`,
 \`{ "shape": "line", "length": 30, "width": 5 }\`, \`{ "shape": "rect", "length": 10, "width": 10 }\`.
+Every size of an area is required, in feet: the radius of a circle ${span(SIZES.circle.radius)}, the length of a cone ${span(SIZES.cone.length)} and its opening ${span(SIZES.cone.angle)} degrees,
+the length of a line ${span(SIZES.line.length)} and its width ${span(SIZES.line.width)}, the sides of a rectangle ${span(SIZES.rect.length)}.
+The name of an ability has up to ${LIMITS.abilityName} characters, the description ${LIMITS.description}, the cost ${LIMITS.cost}, \`glyph\` ${LIMITS.glyph}, \`svg\` ${LIMITS.iconSvg}.
 \`"relocate": "caster"\` in \`target\` takes the character to the target; the animation then needs exactly one block \`dash\`.
 
 Fields that may be left out:
@@ -124,9 +148,12 @@ Fields that may be left out:
 - \`does\`: what changes on the table: \`{ "kind": "swap", "at": 0.2 }\`, \`{ "kind": "charge" }\`,
   \`{ "kind": "extend", "of": "<id>", "turns": 2 }\`, \`{ "kind": "end", "of": "<id>" }\`,
   \`{ "kind": "state", "state": "<id>", "n": "up", "max": 3 }\`, \`{ "kind": "summon", "char": "<id>", "at": 0.5 }\`
-  (the figure of a companion of the same owner comes to the scene), \`{ "kind": "dismiss", "char": "<id>" }\` (it leaves the scene).
+  (the figure of a companion of the same owner comes to the scene), \`{ "kind": "dismiss", "char": "<id>" }\` (it leaves the scene),
+  \`{ "kind": "take" }\` (takes into the hand an item of the sheet with \`"where": "stash"\`),
+  \`{ "kind": "make", "from": { "list": "<name of a list>" }, "pay": { "counter": "<id of a counter>", "extra": 0 }, "check": true }\`
+  (choose a thing from a list of the game master; \`pay\` and \`check\` may be left out).
 
-Do not touch the fields the game master sets (\`status\`, \`approvedTag\`, \`remarks\`, \`castBy\` and others).
+Do not write or touch the fields the game master sets (\`status\`, \`approvedTag\`, \`remarks\`, \`castBy\`, \`leaves\`, \`source\`, \`gmNotes\`).
 
 ## Things for Construction: \`things\`
 
@@ -149,7 +176,7 @@ one joins the catalog. There are ${THINGS_MAX} things at most. Leave a thing you
 - \`collide\`: hidden parts that stop figures on the table; the model gives only the look. The workshop measures one box by the model
   at every change of the model, its height or its turn, so leave this field alone.
   If you do edit it: from 1 to ${LIMITS.shapeParts} parts \`box\` (\`size\` [width, height, depth], \`at\` the middle of the lower face,
-  \`ry\` the turn round the vertical in radians), \`cyl\` (\`r\`, \`h\`, \`at\` the middle of the bottom) or \`ball\` (\`r\`, \`at\` the centre),
+  \`ry\` the turn round the vertical in radians), \`cyl\` (\`r\`, \`h\`, \`at\` the middle of the bottom, \`top\` the radius of the top if it is another) or \`ball\` (\`r\`, \`at\` the centre),
   each with a \`color\` "#rrggbb" (it is not seen). Metres, y up, the origin in the middle of the base, the front along +z; the parts
   turn with the thing but not with the \`yaw\` of the model. Without \`collide\` a thing is a post 0.6 of its height wide.
 - \`hp\`: hit points of the thing (0: it has none, damage does not break it); \`tough\`: its durability, the weakest blow that harms it.

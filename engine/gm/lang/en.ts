@@ -470,6 +470,7 @@ export const EN_GM: Readonly<Record<string, string>> = {
   '«{0}»': '“{0}”',
   'Начало этой сцены — когда стол впервые пришёл на неё в этой сессии.': 'The start of this scene is when the table first came to it in this session.',
   'Разведанное в тумане войны останется как есть: с этим началом оно не сохранено. Бледные фигурки, которые персонажи видели за сессию, пропадут.': 'What was explored in the fog of war stays as it is: it was not kept with this start. The pale figures the characters saw during the session go.',
+  'Разведанное в тумане войны вернётся к началу: что персонажи открыли за сессию, снова потемнеет.': 'What was explored in the fog of war goes back to the start: what the characters opened during the session is dark again.',
   'Вернётся только эта сцена. На других сценах сессии ({0}) фигурки, объекты и двери останутся как есть. Хиты персонажей и журнал у всех сцен общие: они вернутся к этому началу целиком.': 'Only this scene goes back. On the other scenes of the session ({0}) figures, objects and doors stay as they are. The hit points of characters and the log are shared by all scenes: they go back to this start as a whole.',
   'Запись будет остановлена. ': 'The recording will stop. ',
   'Игровая сессия': 'Game session',

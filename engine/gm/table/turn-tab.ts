@@ -4,6 +4,7 @@
 // effects, zones — counts one round with it. «Закончить бой» (fight-end.ts) asks and starts the counter over. The keys T and Shift + T (keys.ts) press the same buttons. Nothing is optimistic: the bar shows the round the server sends back.
 
 import { html } from 'lit-html';
+import { turnPresses } from '../../table/state/turn.ts';
 import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { endButton } from './fight-end.ts';
@@ -19,15 +20,7 @@ const UNPASS_TITLE = t('Назад на ход: с первого в списк�
 /** The GM's buttons for the bar, and their keys. */
 export function turnActions(table: Table): () => Tpl {
   const { store } = table;
-  let busy = false;
-  const send = (kind: 'next' | 'back' | 'pass'): void => {
-    if (busy) return;
-    busy = true;
-    // the turn the press was for: a player's «Закончил ход» or the other GM page may be there first
-    const turn = store.turn();
-    const round = turn?.round ?? 1;
-    void sendTurn(table, kind === 'back' ? { kind } : kind === 'next' ? { kind, round } : { kind, round, at: turn?.queue?.at ?? null }).finally(() => (busy = false));
-  };
+  const send = turnPresses(store, (op) => sendTurn(table, op));
   bindTurnKeys(table, send);
   const end = endButton(table);
   return () => {

@@ -10,6 +10,9 @@ export const EN_TOOLS: Readonly<Record<string, string>> = {
   'У команды {0} нет ключа {1}': 'The command {0} has no option {1}',
   'После {0} нужно значение': '{0} needs a value after it',
   'Нет папки кампании {0}': 'No campaign folder {0}',
+  'файла нет: {0}': 'there is no such file: {0}',
+  'В папке {0} нет папки campaign, взяты стартовые способности. VTT_DATA называет папку, в которой лежит campaign, а не её саму.':
+    'The folder {0} holds no folder campaign, the starter abilities are taken. VTT_DATA names the folder that holds campaign, not campaign itself.',
   'Нет папки {0}': 'No folder {0}',
   'Папка кампании указывается один раз: --dir или --campaign': 'The campaign folder is named once: --dir or --campaign',
   '--data уже называет папку кампании и сцен: без --dir, --campaign и --scenes': '--data already names the campaign folder and the scenes: leave out --dir, --campaign and --scenes',

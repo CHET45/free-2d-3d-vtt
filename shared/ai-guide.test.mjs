@@ -9,8 +9,12 @@ import { AI_GUIDE_NAME, WORKSHOP_URL, aiGuide, guideFile } from './ai-guide.ts';
 import { BLOCKS } from './fx/catalog.ts';
 import { CODE_FX } from './fx/code-catalog.ts';
 import { KINDS } from './objects/traits/jjk/construct.ts';
-import { THINGS_MAX } from './portable-things.ts';
+import { readPortableThings, THINGS_MAX } from './portable-things.ts';
 import { PORTABLE_LIMITS, sizeText } from './portable-assets.ts';
+import { HOOKS } from './schema.ts';
+import { abilityPaths, parseAbilityFile } from './validate/ability.ts';
+import { SHEET_FILE } from './validate/character.ts';
+import { ABILITY_FIELDS, CHAR_FIELDS } from './view.ts';
 
 const text = aiGuide();
 
@@ -75,3 +79,49 @@ test('the English guide names the same members, limits, kinds, blocks and effect
   const own = KINDS.reduce((s, kind) => s.replaceAll(kind, ''), en);
   assert.deepEqual(own.split('\n').filter((l) => /[А-Яа-яЁё]/.test(l)), []);
 });
+
+for (const lang of ['ru', 'en']) {
+  // the reference of the blocks has examples and a check of its own (tools/abilities.mjs docs)
+  const rules = aiGuide(lang).split(/^# Fx reference/m)[0];
+
+  test(`the ${lang} guide names every field a player's file has: of the sheet, of its lists, of an ability`, () => {
+    const code = [...rules.replace(/```[\s\S]*?```/g, '').matchAll(/`([^`]+)`/g)].map((m) => m[1]).join(' ');
+    const named = (word) => new RegExp(`(?<![\\w-])${word}(?![\\w-])`).test(code);
+    const sheet = Object.keys(CHAR_FIELDS).filter((k) => CHAR_FIELDS[k] !== 'gm');
+    assert.deepEqual(sheet.filter((k) => !named(k) && !rules.includes(`character.${k}`)), []);
+    for (const [list, shape] of Object.entries(SHEET_FILE.shapes)) {
+      // the acquaintances and the diary are left as they are: the guide only says what they are
+      if (list === 'people' || list === 'diary') continue;
+      assert.deepEqual(Object.keys(shape).filter((k) => !named(k)), [], list);
+    }
+    assert.deepEqual(Object.keys(ABILITY_FIELDS).filter((k) => !named(k)), []);
+    // a rule of an ability by its fields; what the game master alone sets is named whole
+    const parts = abilityPaths().filter((p) => /^(roll|choice)\./.test(p)).map((p) => p.split('.').at(-1));
+    assert.deepEqual(parts.filter((k) => !named(k)), []);
+    for (const kind of new Set(abilityPaths().filter((p) => p.startsWith('does.')).map((p) => p.split('.')[1]))) assert.ok(rules.includes(`"kind": "${kind}"`), `does ${kind}`);
+  });
+
+  test(`the examples of the ${lang} guide pass the check`, () => {
+    const thing = /```json\n(\{ "id"[\s\S]*?)```/.exec(rules)[1];
+    const out = [];
+    readPortableThings([JSON.parse(thing)], out);
+    assert.deepEqual(out, []);
+    let checked = 0;
+    for (const [, s] of rules.replace(/```[\s\S]*?```/g, '').matchAll(/`(\{ "[^`]*\})`/g)) {
+      if (s.includes('…')) continue;
+      const p = JSON.parse(s.replace(/"<[^">]*>"/g, '"barrier"'));
+      const a = { name: 'Проба', description: 'Проба.', range: 30, target: { kind: 'token' }, fx: { blocks: [{ type: 'burst', on: 'caster', sfx: 'pop' }] } };
+      if ('shape' in p) {
+        a.target = { kind: ['cone', 'line'].includes(p.shape) ? 'direction' : 'point', area: p };
+        if (a.target.kind === 'direction') a.range = null;
+      } else if ('half' in p) a.roll = { damage: '1d6', save: p };
+      else if (p.kind === 'energy') a.choice = p;
+      else if ('kind' in p) a.does = p;
+      else continue;
+      const r = parseAbilityFile(a, 'proba', HOOKS);
+      assert.deepEqual(r.ok ? r.warnings : r.issues, [], s);
+      checked++;
+    }
+    assert.ok(checked >= 14, `${checked} examples`);
+  });
+}

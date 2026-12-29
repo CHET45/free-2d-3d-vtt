@@ -7,7 +7,8 @@ import './helper.css';
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { t } from '../../../shared/i18n.ts';
 import type { AssetId } from '../../../shared/model.ts';
-import type { HelpView, Snapshot, TurnOp } from '../../../shared/protocol.ts';
+import type { HelpView, Snapshot } from '../../../shared/protocol.ts';
+import { turnPresses } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import type { Tpl } from './view.ts';
@@ -21,7 +22,6 @@ export function helperActions(table: Table, refresh: () => void): () => Tpl {
   const { store, sound } = table;
   const pop = table.ctx.ui.shell.pop;
   let help: HelpView | null = null;
-  let busy = false;
   /** What the slider was let go at, till the server says it. */
   let volume: number | null = null;
 
@@ -48,19 +48,14 @@ export function helperActions(table: Table, refresh: () => void): () => Tpl {
     if (help?.music) changed();
   });
 
-  async function ask(name: 'turn:set' | 'sound:play' | 'sound:set' | 'sound:stop', req: object): Promise<void> {
+  async function ask(name: 'sound:play' | 'sound:set' | 'sound:stop', req: object): Promise<void> {
     const r = await store.wire.request(name, req);
     if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
   }
-  function step(kind: 'next' | 'pass' | 'back'): void {
-    if (busy) return;
-    busy = true;
-    // the turn the press was for: the GM, or a player's «Закончил ход», may be there first
-    const turn = store.turn();
-    const round = turn?.round ?? 1;
-    const op: TurnOp = kind === 'back' ? { kind } : kind === 'next' ? { kind, round } : { kind, round, at: turn?.queue?.at ?? null, ...(turn?.queue?.unseen ? { unseen: true as const } : {}) };
-    void ask('turn:set', { op }).finally(() => (busy = false));
-  }
+  const step = turnPresses(store, async (op) => {
+    const r = await store.turnSet(op);
+    if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
+  });
 
   const play = (asset: AssetId): void => void ask('sound:play', { channel: 'music', asset });
   function music(): TemplateResult {

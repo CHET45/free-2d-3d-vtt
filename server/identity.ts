@@ -62,6 +62,8 @@ export interface Identity {
   /** Tells the GM's pages who is on the line, the televisions among them. */
   announceRoster(): void;
   enforceKeys(): void;
+  /** By the roster as it is now the page may still be at the table; what its player may do for the GM is read anew with it. */
+  stands(s: TableSocket): boolean;
   /** The GM has put these names on the roster: a page that may have its key (`RosterEntry.hand`) gets it and stays. */
   handKeys(names: readonly string[]): void;
   /** A page let in though the key sent to it was lost gets it again. */
@@ -97,6 +99,8 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   letGo(s: TableSocket): void;
   /** The screen starts anew under its name: the snapshot and what follows it. */
   begin(s: TableSocket): void;
+  /** The links of the players `out` names (by their keys) are no longer theirs: they send nothing more by what their pages were given. */
+  shownOut(out: (key: string) => boolean): void;
   /** No screen of this viewer is left. */
   gone(was: Actor): void;
   problemsChanged(): void;
@@ -167,29 +171,58 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     return { role: 'player', name, key: nameKey(name), ...(helps.length > 0 ? { helps } : {}) };
   }
 
+  function stands(s: TableSocket): boolean {
+    const { actor, pass } = s.data;
+    if (actor.role === 'gm') return true;
+    if (isTv(actor)) return pass !== undefined && keys.holdsTv(pass);
+    if (pass === undefined) return !keys.keyed();
+    // asked before every request: a page found to stand does so for as long as the roster is this very list
+    const list = keys.list();
+    if (s.data.stood === list) return true;
+    if (actor.role !== 'player' || !keys.holds(pass, actor.name)) return false;
+    const now = linked(actor.name);
+    if (now.role === 'player' && String(now.helps) !== String(actor.helps)) s.data.actor = now;
+    s.data.stood = list;
+    return true;
+  }
+
+  /** The roster as `endLinks` last saw it, and whether the table admitted by links alone then. */
+  let seen = { list: keys.list(), keyed: keys.keyed() };
+  /**
+   * What the players were let send ends with their links, whether a page of theirs is on the line or not: of those whose
+   * link went or is another now, and, once the table admits by links only, of everybody who has no page that `stayed`.
+   */
+  function endLinks(stayed: ReadonlySet<string>): void {
+    const was = seen;
+    seen = { list: keys.list(), keyed: keys.keyed() };
+    const links = new Map(seen.list.map((p) => [nameKey(p.name), p.key]));
+    const ended = new Set(was.list.filter((p) => links.get(nameKey(p.name)) !== p.key).map((p) => nameKey(p.name)));
+    const shut = seen.keyed && !was.keyed;
+    if (shut || ended.size > 0) o.shownOut((key) => ended.has(key) || (shut && !stayed.has(key)));
+  }
+
   /**
    * After every change of the roster: a page that joined by a key the roster no longer holds for its name, and, while the
    * table admits by links only, every page that joined without one, is told why and cut off. It comes back by its link.
    * A television goes with its own link alone. A page that stays has the rights of its link as they are now.
    */
   function enforceKeys(): void {
-    const keyed = keys.keyed();
+    const stayed = new Set<string>();
     for (const s of players()) {
-      const { actor, pass } = s.data;
-      if (isTv(actor)) {
-        if (pass !== undefined && keys.holdsTv(pass)) continue;
-        s.emit('bye', 'tv');
-        s.disconnect(true);
+      const { actor } = s.data;
+      if (stands(s)) {
+        if (actor.role === 'player') stayed.add(actor.key);
         continue;
       }
-      const fine = pass !== undefined ? actor.role === 'player' && keys.holds(pass, actor.name) : !keyed;
-      if (fine) {
-        if (pass !== undefined && actor.role === 'player') s.data.actor = linked(actor.name);
+      if (isTv(actor)) {
+        s.emit('bye', 'tv');
+        s.disconnect(true);
         continue;
       }
       s.emit('bye', 'key');
       s.disconnect(true);
     }
+    endLinks(stayed);
     o.helpChanged();
   }
   function handKeys(names: readonly string[]): void {
@@ -405,5 +438,5 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     next();
   }
 
-  return { door, players, roster, tv, announceRoster, enforceKeys, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
+  return { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
 }

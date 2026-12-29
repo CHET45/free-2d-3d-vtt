@@ -471,7 +471,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   });
   opened.onProblems(emitProblems);
 
-  const { door, players, roster, tv, announceRoster, enforceKeys, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
+  const { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
     isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, proxies: o.proxies, log: o.log,
     io, sockets, clock, keys, binds, privateNames, world: w, record, notice,
     tunnel: () => link.url,
@@ -485,6 +485,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       showAgain(s);
       followWalls();
     },
+    shownOut: (out) => assets.withdraw(out),
     gone: (was) => sketch.leave(was),
     problemsChanged: emitProblems,
     helpChanged: () => helper.tell(),
@@ -572,7 +573,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const showAgain = (s: TableSocket) => {
     if (!players().includes(s)) return;
     const now = journal.onScreens(s.data.actor);
-    if (now !== 'as it was') s.emit('picture', now);
+    if (now === 'as it was') return;
+    if (now !== null) s.data.picture = true;
+    s.emit('picture', now);
   };
   /** `back`: the table is as it stood `at`, not only told anew; `explored`: what its fog kept then, if that is to be so too. */
   const resync = (back: { at: number; explored?: FogFile | null } | null) => {
@@ -645,7 +648,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const requests = createRequests({
     world: w, handlers: createHandlers(deps), undo, readers: createReaders(o.hooks), queued, clock, log: o.log, probe: o.probe, notice,
     record, safely, placeOf, settle, made: { first: () => kept.made(), keep: (list) => kept.keepMade(list) },
-    worldEpoch: () => worldEpoch, closing: () => closing !== null,
+    worldEpoch: () => worldEpoch, closing: () => closing !== null, stands,
   });
 
   const snapshotFor = createSnapshots({

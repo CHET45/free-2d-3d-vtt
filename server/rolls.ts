@@ -172,8 +172,8 @@ export function createRolls(o: {
 
     landed(s, id) {
       const r = open.get(id);
-      if (!r) return { ok: true };
-      if (r.socket !== s) return { ok: false, code: 'forbidden' };
+      // another's is answered as none: a roll nobody was shown is not told of by a refusal
+      if (r?.socket !== s) return { ok: true };
       show(r);
       return { ok: true };
     },

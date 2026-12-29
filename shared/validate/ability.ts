@@ -198,6 +198,15 @@ export const abilityRoll: Read<AbilityRoll> = (v, path, out) => readObject(v, pa
 /** The rule `leaves` of an ability file; a file keeps a key it does not know, with a warning. */
 export const zoneLeave: Read<ZoneLeave> = (v, path, out) => readObject(v, path, out, ZONE_LEAVE, 'file');
 
+const inside = (root: string, ...shapes: object[]): string[] => shapes.flatMap((s) => Object.keys(s)).map((key) => `${root}.${key}`);
+/** Every field of an ability file but those of `target` and `fx`, by dotted paths; a rule of `does` has its kind in the path. The table of docs/abilities.md is held to it (tools/reference.test.mjs). */
+export const abilityPaths = (): string[] => [
+  ...FILE_KEYS, ...Object.keys(abilityShape('', {} as SchemaHooks)),
+  ...inside('remarks', REMARK_FILE), ...inside('icon', ICON_FILE), ...inside('leaves', ZONE_LEAVE),
+  ...inside('roll', ABILITY_ROLL), ...inside('roll.save', ABILITY_SAVE), ...inside('choice', ABILITY_CHOICE),
+  ...DOES_KINDS.flatMap((kind) => inside(`does.${kind}`, DOES[kind])), ...inside('does.make.pay', MAKE_PAY),
+];
+
 /** The parts of an ability the inspector may edit: a leaf on its own, or something inside one of its objects. */
 const SAVE_ROOTS: Record<string, 'leaf' | 'inside'> = {
   name: 'leaf', description: 'leaf', source: 'leaf', gmNotes: 'leaf', cost: 'leaf', range: 'leaf', icon: 'inside', target: 'inside', fx: 'inside', roll: 'inside', choice: 'inside',

@@ -5,8 +5,8 @@ A guide for whoever writes ability files. The reference of blocks, parameters an
 do not edit it by hand. It is in English, but the names it gives to blocks and parameters after the dash or in brackets
 are the labels of the Russian screen. Ready examples are the files in `campaign/abilities/`. Here and below the folder
 `campaign/` is the campaign of your table, wherever it lies ([The campaign](campaign.md)). The commands find it
-themselves; if the table is started with `--data`, set the environment variable `VTT_DATA` for them. The files that come
-with the table lie in `starter/abilities/`. This page in Russian: [docs/abilities.md](../abilities.md).
+themselves; if the table is started with `--data`, set the environment variable `VTT_DATA` for them: the same data folder,
+the one that holds `campaign/`, not `campaign/` itself. The files that come with the table lie in `starter/abilities/`. This page in Russian: [docs/abilities.md](../abilities.md).
 
 Run every command with `node` from the root of the repository: if the path of the folder contains `&`, `npm run` breaks
 on Windows.
@@ -112,7 +112,7 @@ is not in it.
 ## 3. The language in ten minutes
 
 A file is strict JSON in UTF-8. Every block of `fx.blocks` and every remark is written on one line: one edit is one line
-in a diff. A key written twice is an error.
+in a diff. The rest (`roll`, `choice`, `does`) `fmt` spreads over lines by itself. A key written twice is an error.
 
 **Card and aim.** `range` is in feet, up to 10,000; `null` means no ring of range. What goes with what:
 
@@ -132,7 +132,7 @@ place that is not seen, just like a walk through a wall. Such an ability needs e
 **Units.** Lengths are in feet, times in seconds, angles in degrees. Inside, the table works in metres; 1 foot = 0.3048
 m.
 
-**Time and events.** `at` is seconds from the start, or a link `"<id>.<event>"` with an offset. The events are `start`;
+**Time and events.** `at` is seconds from the start (0 by default), or a link `"<id>.<event>"` with an offset. The events are `start`;
 `hit` on the blocks that have one (the projectile has arrived, the blow has touched, the rush is over, the beam has
 reached, the shape has appeared); and `end`, the end of the last instance.
 
@@ -179,7 +179,13 @@ palette, or else the colour of the icon. The other names come from `fx.palette`,
 ```
 
 **Styles.** `energy`, `cursed`, `fire`, `lightning`, `smoke`, `ink`, `light`, `solid`: how the glow, the core and the
-edge look. If you do not write `color2`, the style chooses it.
+edge look. If you do not write `color2`, the style chooses it. Not every block has a style (`particles` and `text` have
+none): the reference says which block has which parameters, and a parameter a block does not have is an error.
+
+**Sounds.** `sfx` is one of the words `whoosh`, `slash`, `thud`, `pop`, `boom`, `zap`, `crackle`, `charge`, `hum`,
+`rumble`, `shatter`, `chime`, `gong`; a hit is `thud` or `slash`, an explosion is `boom`. The block
+`sound` plays one without a picture: `{ "type": "sound", "name": "chime" }`. When no block has an `sfx` and there is no
+block `sound`, `check` warns that the ability is silent.
 
 **Defaults.** Do not write a parameter when its default suits you: `check` warns about a value equal to the default.
 Give an id only to a block something links to: `check` warns about an id nobody uses (except `block-1`, `block-2`…: the
@@ -194,8 +200,9 @@ longer (a reaction for a round, a charm until it is taken off), add `lasts` to a
 { "type": "code", "effect": "contour", "lasts": { "defense": "ce" }, "params": { "width": 0.8 } }
 ```
 
-After a real use (not a preview of the game master) the server leaves the effect on the figure that `on` names (the
-caster or the chosen target), and every screen shows its loop, including a screen opened later. The fields of `lasts`:
+After a real use (not a preview of the game master) the server leaves the effect on the figure that the parameter `on`
+inside `params` names (`"caster"` by default, or `"target"`, the chosen one), and every screen shows its loop, including
+a screen opened later. The fields of `lasts`:
 
 - `"until": "turn"` (the default, do not write it): for `"turns"` rounds of the table (1–10, 1 by default), the round of
   the use included. The game master counts them with the button **Next round**. `"until": "gm"`: until somebody takes it
@@ -286,6 +293,10 @@ an ability can ask for what the table can do itself. All these fields are option
   The catalogue of Construction is the list `"construct"`. The ability `construct` without `does` works as a `make` from
   `construct` with a price in CE and a check.
 
+An ability does not set the conditions of a sheet (poisoned, stunned, prone): the game master or the player does, on the
+sheet. `state` is a state of the look of a figure with a rig, and `lasts` is an effect on the figure; when a technique
+stuns, say so in `description`.
+
 `"castBy": "gm"` means that only the game master uses the ability: states and features they switch on, such as a mood or
 a seizure. It stays in the character's sheet and in the export, but the player sees it neither on the sheet nor on the
 panel and cannot use it. The game master uses it with **Use** at the technique in the character's sheet, from the figure
@@ -311,6 +322,85 @@ from crossing the shell of the zone, and the inside stays free.
 
 **Text.** In `banner` and `text` you may write `{name}` (the name of the ability) and `{caster}` (the name of whoever
 used it). Do not write numbers that are worked out at the table (damage, the DC of a saving throw).
+
+### All fields of the file and their limits
+
+A path is written with dots: `roll.save.stat` is `stat` inside `save` inside `roll`. The path of an area has its shape in
+it (`target.area.circle.radius` is `radius` with `"shape": "circle"`), the path of `does` has its `kind`
+(`does.swap.at` is `at` with `"kind": "swap"`; `kind` is required, and `charge` and `take` have no other fields).
+“Required” of a field inside an object means: if that object is written. `leaves`, `roll`, `choice`, `does` and `castBy`
+may also be `null`, which is the same as leaving them out. A number outside its limits is an error, the table does not
+mend it. A field that is not here stays in the card with a warning, while `target` and `fx` refuse it.
+
+| Field | What it is | Limits | If you leave it out |
+|---|---|---|---|
+| `v` | the version of the format | 1 | 1 |
+| `id` | the id of the ability | the same as the name of the file | the name of the file |
+| `name` | the name | 1–60 characters | required |
+| `status` | the note for the game master | `draft` or `approved` | `draft` |
+| `approvedTag` | the mark of the approved version | the server sets it, never write it yourself | none |
+| `remarks` | remarks of the game master (section 6) | up to 200 | `[]` |
+| `remarks.at` | a time stamp, the way to find the remark | a whole number above zero, no two alike | required |
+| `remarks.text` | the remark itself | 1–2000 characters | required |
+| `remarks.done` | it is fixed | `true` / `false` | `false` |
+| `remarks.t` | the moment of the animation | 0–60 s | none |
+| `remarks.block` | the block it is about | the id of a block, up to 24 characters, or its number 0–31 | none |
+| `remarks.reply` | the answer of the developer | up to 2000 characters | none |
+| `icon.glyph` | the sign in place of a drawing | 1–8 characters | `✦` |
+| `icon.color` | the colour of the icon | `#rrggbb` | `#c8644a` |
+| `icon.frame` | the frame (section 2, “The icon”) | one of the seven words | `technique` |
+| `icon.svg` | the drawing | up to 8000 characters | none |
+| `description` | the description for the players | up to 2000 characters | empty, with a warning |
+| `source` | a link to the rules, for the game master | up to 500 characters or `null` | `null` |
+| `gmNotes` | notes of the game master | up to 16,000 characters | empty |
+| `cost` | the cost in words | up to 120 characters | empty |
+| `range` | the range | 0–10,000 feet, two decimals, or `null` | `null` |
+| `target.kind` | what is aimed at | `self`, `token`, `point`, `direction` | required |
+| `target.relocate` | whether the caster moves | `none` or `caster`; no `caster` with `self` | `none` |
+| `target.objects` | whether a thing can be chosen | `cursed` or `any`; only with `token` and without `"relocate": "caster"` | figures only |
+| `target.area.shape` | the shape of the area (the table at the start of the section) | `circle`, `cone`, `line`, `rect` | none |
+| `target.area.circle.radius` | the radius of the circle | 1–120 feet | required |
+| `target.area.cone.length` | the length of the cone | 1–120 feet | required |
+| `target.area.cone.angle` | the opening of the cone | 10–180 degrees | required |
+| `target.area.line.length` | the length of the line | 1–300 feet | required |
+| `target.area.line.width` | the width of the line | 1–60 feet | required |
+| `target.area.rect.length` | the length of the rectangle | 1–120 feet | required |
+| `target.area.rect.width` | the width of the rectangle | 1–120 feet | required |
+| `leaves` | the zone the use leaves behind | [Scene objects](objects-format.md), section 7 | none |
+| `roll.attack` | attacks of the sheet, the first one there is | 1–8 different ids | none |
+| `roll.hit` | the roll to hit | a formula up to 80 characters or `"ce"` | none |
+| `roll.damage` | the dice of damage or healing | a formula up to 80 characters | none |
+| `roll.heals` | these dice heal | only `true` | damage |
+| `roll.doubles` | the state of the figure that doubles the damage | the name of a state: up to 32 characters, lower-case Latin letters, digits, `-` and `_`, a letter first | none |
+| `roll.near` | the distance without disadvantage | 0–10,000 feet | none |
+| `roll.save.stat` | the ability score of the saving throw | 0–5 | required |
+| `roll.save.half` | half of the damage on a success | only `true` | no damage on a success |
+| `choice.kind` | what is asked | only `energy` | required |
+| `choice.counter` | the id of a counter of the sheet | lower-case Latin letters, digits and hyphens, up to 40 characters | required |
+| `choice.name` | what the sheet calls the counter | 1–40 characters | the name of the counter on the sheet, or `counter` without one |
+| `choice.min` | the least one can spend | a whole number 0–20 | required |
+| `choice.max` | the most one can spend | a whole number 0–20, not less than `min`, or `"ce"` | required |
+| `choice.area` | how much the area grows for a point | 0–120 feet | none |
+| `choice.height` | how much the height of the zone grows for a point | 0–65 feet | none |
+| `choice.hp` | hit points of the zone for a point | a whole number 0–1000 | none |
+| `does.swap.at` | when they swap | 0–30 s | 0 |
+| `does.extend.of` | whose effect to prolong | the id of an ability | required |
+| `does.extend.turns` | for how many rounds | a whole number 1–10 | 2 |
+| `does.end.of` | whose effect to take off | the id of an ability | required |
+| `does.state.state` | the state of the figure | the name of a state, as for `roll.doubles` | required |
+| `does.state.n` | the number of the state | from −99,999 to 999,999 or `"up"` (a step higher) | 1 |
+| `does.state.max` | `"up"` goes no higher | from −99,999 to 999,999 | none |
+| `does.state.clear` | take the state off | `true` / `false` | `false` |
+| `does.summon.char` | whom to summon | the id of a character | required |
+| `does.summon.at` | when it appears | 0–30 s | 0 |
+| `does.dismiss.char` | whom to send away | the id of a character | required |
+| `does.make.from` | where the thing comes from | `{ "list": "<the name of a list>" }` or `{ "stash": true }` | required |
+| `does.make.pay.counter` | the counter that pays | the id of a counter of the sheet | required |
+| `does.make.pay.extra` | added to the price of the thing | a whole number 0–10 | 0 |
+| `does.make.check` | ask for an Intelligence check | `true` / `false` | `false` |
+| `does.make.owner` | the thing belongs to the character | `true` / `false` | `true` |
+| `castBy` | only the game master uses it | `"gm"` | the player uses it too |
+| `fx` | the animation | up to 16,384 bytes; blocks and parameters are in [fx-reference.md](../fx-reference.md) | required |
 
 ## 4. Recipes
 

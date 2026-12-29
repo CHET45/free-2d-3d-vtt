@@ -319,11 +319,14 @@ export interface Journal {
   rename(fromKey: string, to: string): void;
   /** A picture or a text the GM showed: to these names, or to everyone. */
   picture(p: ShownPicture, to: string[] | null): void;
+  /** Whether what the GM has on the screens now, an older one under the last among it, is for `a`: nobody else hears that it is taken off. */
+  hasPicture(a: Actor): boolean;
   /** The GM took it off the screens. */
   pictureOff(): void;
   /**
    * For a page of `a` that connects now and missed the events: what the GM showed a moment ago; null: nothing the GM
-   * showed `a` is on the screens; 'as it was': an older one still is, and the page has it or its line.
+   * showed `a` is on the screens; 'as it was': an older one still is, and the page has it or its line, or `a` was shown
+   * nothing at all, and is not told that somebody else was.
    */
   onScreens(a: Actor): ShownPicture | 'as it was' | null;
   /** Something the GM showed this evening has not been taken off: a television shows it still. */
@@ -376,8 +379,8 @@ export function createJournal(o: {
   const picturesTo: Picture[] = [];
   /** The lines of what the GM showed and has not taken off since, the last one shown last; one for everybody covers those before it. */
   let up = o.shown?.lines().filter((l) => l.up === true).map((l) => l.id) ?? [];
-  /** One was taken off or forgotten: a page that was away may show it still. */
-  let taken = false;
+  /** Whom those of this run were for that are forgotten since: a page of theirs that was away may show one still. */
+  const forgotten: Array<string[] | null> = [];
   const somethingUp = (): boolean => [...pictures, ...picturesTo].some((p) => p.entry.shelf !== true && up.includes(p.entry.id));
   const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
     .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(up.includes(id) ? { up: true } : {}) })));
@@ -473,6 +476,9 @@ export function createJournal(o: {
       if (line) send(() => s.emit('journal', line));
     }
   }
+
+  /** What the GM has on the screens of `a`, the last one shown last. */
+  const upFor = (a: Actor) => up.flatMap((id) => [...pictures, ...picturesTo].find((p) => p.entry.id === id)?.entry ?? []).filter((e) => pictureFor(a, e.to));
 
   const next = () => ++n;
   const castLineAt = (line: string) => main.find((r): r is Extract<JournalRecord, { kind: 'cast' }> => r.kind === 'cast' && r.gm.id === line);
@@ -639,6 +645,7 @@ export function createJournal(o: {
       const his = picturesTo.filter((p) => p.entry.to?.some((name) => nameKey(name) === fromKey));
       for (const p of his) p.entry = { ...p.entry, to: swap(p.entry.to!) };
       if (his.length > 0) keepPictures();
+      for (const [i, names] of forgotten.entries()) if (names?.some((name) => nameKey(name) === fromKey)) forgotten[i] = swap(names);
       if (moved.length > 0 || his.length > 0 || learnt) keep();
       if (moved.length === 0 && his.length === 0) return;
       // the GM's screens, and the other player of a line between two, whose open page would answer the old name; not the
@@ -651,19 +658,18 @@ export function createJournal(o: {
       }
     },
 
+    hasPicture: (a) => upFor(a).length > 0,
     pictureOff() {
       if (up.length === 0) return;
       up = [];
-      taken = true;
       keepPictures();
       o.upNow?.(false);
     },
     somethingUp,
     onScreens(a) {
-      const lines = up.flatMap((id) => [...pictures, ...picturesTo].find((p) => p.entry.id === id)?.entry ?? []);
       // the newest of his own: one shown to another since took nothing off his screen
-      const e = lines.filter((x) => pictureFor(a, x.to ?? null)).at(-1);
-      if (e === undefined) return taken || pictures.length + picturesTo.length > 0 ? null : 'as it was';
+      const e = upFor(a).at(-1);
+      if (e === undefined) return [...[...pictures, ...picturesTo].map((p) => p.entry.to), ...forgotten].some((to) => pictureFor(a, to)) ? null : 'as it was';
       if (o.clock() - e.at >= SHOWN_MS) return 'as it was';
       return { id: idShown(e.id), ...(e.asset !== undefined ? { asset: e.asset } : {}), title: e.title, ...(e.text !== undefined ? { text: e.text } : {}) };
     },
@@ -679,8 +685,8 @@ export function createJournal(o: {
       const ring = [pictures, picturesTo].find((r) => r.some((p) => p.entry.id === id));
       if (ring === undefined) return false;
       up = up.filter((x) => x !== id);
-      taken = true;
       const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
+      forgotten.push(gone.entry.to);
       keepPictures();
       o.upNow?.(somethingUp());
       keep();

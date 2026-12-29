@@ -65,7 +65,7 @@ test('without an order there is the round alone; with it a player sees who goes,
   assert.equal(b.table.store.selection(), 'm1');
 });
 
-test('the toast of a new round names what has run out, as far as this page sees it', () => {
+test('the toast of a new round names what has run out, as far as this page sees it', async () => {
   const b = tableBench({ role: 'gm' });
   attachRound(b.table);
   const burns = (left) => ({ id: 'Горит', n: null, rounds: { left, of: 2 } });
@@ -78,6 +78,20 @@ test('the toast of a new round names what has run out, as far as this page sees 
   b.socket.fire('delta', { tokens: [goblin('g1', 1)] });
   b.socket.fire('delta', { turn: { round: 3 } });
   assert.equal(b.toasts.at(-1), 'Раунд 3');
+  // his own edit is still unanswered when the round counts it: the next round names it all the same
+  b.store.patchToken('g1', { conditions: [{ id: 'Горит', set: { rounds: 2 } }] });
+  b.store.sendNow(false);
+  b.socket.fire('delta', { turn: { round: 4 }, tokens: [goblin('g1', 1, [burns(1)])] });
+  b.socket.waiting.find((r) => r.event === 'token:patch').done(null, { ok: true });
+  await settle();
+  b.socket.fire('delta', { turn: { round: 5 }, tokens: [goblin('g1', 1)] });
+  assert.equal(b.toasts.at(-1), 'Раунд 5 · Кончилось: Горит — Гоблин 1');
+  // the answer waits for the server's disk: the news of the edit and of the next round come first
+  b.store.patchToken('g1', { conditions: [{ id: 'Горит', set: { rounds: 1 } }] });
+  b.store.sendNow(false);
+  b.socket.fire('delta', { tokens: [goblin('g1', 1, [{ ...burns(1), rounds: { left: 1, of: 1 } }])] });
+  b.socket.fire('delta', { turn: { round: 6 }, tokens: [goblin('g1', 1)] });
+  assert.equal(b.toasts.at(-1), 'Раунд 6 · Кончилось: Горит — Гоблин 1');
   b.socket.fire('delta', { tokens: [goblin('g1', 1, [burns(1)])] });
   b.socket.fire('delta', { turn: { round: 2 } });
   assert.equal(b.toasts.at(-1), 'Назад: раунд 2', 'a step back ends nothing');

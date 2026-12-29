@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, describe, test } from 'node:test';
@@ -11,7 +12,7 @@ import type { PlayerKey } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { RosterEntry } from '../shared/protocol.ts';
 import { printPlayers } from '../shared/stable-json.ts';
-import { connectClient, GM_COOKIE, makeChar, refusal, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, GM_COOKIE, makeChar, pngBytes, refusal, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { ClientAuth, TestClient, TestTable } from './testkit.ts';
 
 after(removeScratch);
@@ -79,6 +80,27 @@ async function until(check: () => boolean, what: string, ms = 15_000): Promise<v
 }
 
 const rosterFile = (r: Room) => JSON.parse(fs.readFileSync(path.join(r.campaignDir, 'players.json'), 'utf8')) as { v: number; players: PlayerKey[] };
+
+/** Waits for what the server does by itself, long past the time it takes. */
+async function soon(what: string, ready: () => boolean): Promise<void> {
+  for (const end = Date.now() + 10_000; !ready();) {
+    assert.ok(Date.now() < end, what);
+    await sleep(10);
+  }
+}
+/** The names on the line, as this GM was told last. */
+const onLine = (gm: TestClient) => ((gm.all('roster').at(-1)?.[0] ?? []) as RosterEntry[]).map((x) => x.name);
+/** A picture this page was let send; the answer sends it and gives the status. */
+async function pictureOf(r: Room, c: TestClient): Promise<() => Promise<number>> {
+  const picture = pngBytes(8, 8);
+  const a = await c.request('asset:ticket', { kind: 'image', bytes: picture.length });
+  assert.ok(a.ok);
+  return async () => {
+    const got = await fetch(`${r.t.url}/upload`, { method: 'POST', headers: { 'X-Ticket': a.ticket }, body: new Uint8Array(picture) });
+    await got.text();
+    return got.status;
+  };
+}
 
 describe('without a roster', () => {
   test('the table admits by a typed name as before; a page that sends a key is still the name it typed', async () => {
@@ -218,6 +240,117 @@ describe('with a roster', () => {
       assert.equal(await gone, 'io server disconnect');
       const again = await r.typed('Мио', 'мио');
       assert.deepEqual(again.snapshot.you, { role: 'player', name: 'Мио' });
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a picture a player was let send comes no more once his link is taken off', async () => {
+    const r = await room({ players: ROSTER });
+    try {
+      const gm = await r.gm();
+      const [mio, yuli] = [await r.keyed(MIO), await r.keyed(YUJI)];
+      const [his, others] = [await pictureOf(r, mio), await pictureOf(r, yuli)];
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'remove', name: 'Мио' } }), { ok: true });
+      assert.deepEqual([await his(), await others()], [401, 200]);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a picture let go before the link went comes no more, though no page of its player is on the line', async () => {
+    const r = await room({ players: ROSTER, pollMs: 50 });
+    try {
+      const gm = await r.gm();
+      const yuli = await r.keyed(YUJI);
+      const remove = () => gm.request('players:set', { op: { kind: 'remove', name: 'Мио' } });
+      const rekey = () => gm.request('players:set', { op: { kind: 'rekey', name: 'Мио' } });
+      /** The GM wrote another key for him into the file by hand. */
+      const byHand = async () => {
+        const at = rosterFile(r).players.map((p) => (p.name === 'Мио' ? { ...p, key: MIO } : p));
+        fs.writeFileSync(path.join(r.campaignDir, 'players.json'), printPlayers({ players: at }));
+        await soon('the file read', () => ((gm.all('players').at(-1)?.[0] ?? []) as PlayerKey[]).some((p) => p.key === MIO));
+      };
+      for (const [what, change] of [['a new link', rekey], ['a key put into the file by hand', byHand], ['taken off', remove]] as const) {
+        const mio = await r.keyed(rosterFile(r).players.find((p) => p.name === 'Мио')!.key);
+        const [his, other] = [await pictureOf(r, mio), await pictureOf(r, yuli)];
+        mio.close();
+        await soon('his page gone', () => !onLine(gm).includes('Мио'));
+        await change();
+        assert.deepEqual([await his(), await other()], [401, 200], what);
+      }
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('typed names: once the table admits by links, a picture let go by a page that has left comes no more', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const [mio, yuli] = [await r.typed('Мио'), await r.typed('Юлий')];
+      const [his, other] = [await pictureOf(r, mio), await pictureOf(r, yuli)];
+      yuli.close();
+      await soon('his page gone', () => !onLine(gm).includes('Юлий'));
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'add', name: 'Мио', hand: ['Мио'] } }), { ok: true });
+      assert.deepEqual([await his(), await other()], [200, 401], 'Мио got his link and plays on');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a picture half-way when the link is taken off is stopped and leaves nothing', async () => {
+    const r = await room({ players: ROSTER });
+    try {
+      const gm = await r.gm();
+      const mio = await r.keyed(MIO);
+      const picture = pngBytes(8, 8, 'x'.repeat(20_000));
+      const a = await mio.request('asset:ticket', { kind: 'image', bytes: picture.length });
+      assert.ok(a.ok);
+      const up = http.request(`${r.t.url}/upload`, { method: 'POST', headers: { 'X-Ticket': a.ticket, 'Content-Length': picture.length } });
+      const answer = new Promise<number | undefined>((done) => {
+        up.on('response', (g) => { g.resume(); done(g.statusCode); });
+        up.on('error', () => done(undefined));
+      });
+      await new Promise((sent) => up.write(picture.subarray(0, 10_000), sent));
+      // the server holds the half: its part file is there
+      const parts = () => fs.readdirSync(path.join(r.campaignDir, '.runtime', 'uploads')).length;
+      await soon('the first half', () => parts() === 1);
+      assert.deepEqual(await gm.request('players:set', { op: { kind: 'remove', name: 'Мио' } }), { ok: true });
+      up.end(picture.subarray(10_000));
+      const said = await answer;
+      assert.ok(said === 401 || said === undefined, String(said));
+      const left = await gm.request('asset:list', {});
+      assert.deepEqual(left.ok && left.items, []);
+      await soon('the half taken away', () => parts() === 0);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('what a player asked while his link was being taken off is not done, whether his page waits or has gone', async () => {
+    const r = await room({ players: ROSTER });
+    try {
+      const gm = await r.gm();
+      for (const leaves of [false, true]) {
+        const mio = leaves ? await r.keyed(YUJI) : await r.keyed(MIO);
+        const name = leaves ? 'Юлий' : 'Мио';
+        // the lane is busy with the writes before it: what comes meanwhile waits
+        const busy = Array.from({ length: 6 }, (_, i) => gm.request('players:set', { op: { kind: 'add', name: `Гром ${name} ${i}` } }));
+        const off = gm.request('players:set', { op: { kind: 'remove', name } });
+        await busy[0];
+        let answer: unknown = null;
+        mio.socket.emit('say', { text: `слова ${name}`, to: 'gm', rid: `r-${name}` }, (x: unknown) => (answer = x));
+        if (leaves) {
+          // the words are out of the page before it goes
+          await new Promise<void>((sent) => mio.socket.io.engine.once('drain', () => sent()));
+          mio.close();
+        }
+        assert.deepEqual([(await Promise.all(busy)).every((x) => x.ok), await off], [true, { ok: true }]);
+        await gm.sync();
+        assert.equal((answer as { ok?: boolean } | null)?.ok ?? false, false);
+        assert.deepEqual(gm.all('journal'), [], name);
+      }
     } finally {
       await r.done();
     }

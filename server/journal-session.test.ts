@@ -451,6 +451,38 @@ describe('the journal per viewer over real sockets', () => {
       await r.t.close();
     }
   });
+
+  test('a picture for one player and its going tell the others nothing, a page that comes after it among them', async () => {
+    const r = await room();
+    try {
+      const gm = await join(r, 'gm');
+      const [mio, katya, watcher] = [await join(r, 'Мио'), await join(r, 'Катя'), await join(r, 'watcher')];
+      const heard = async (c: TestClient) => {
+        await c.sync();
+        return c.events.filter((e) => /^(picture|journal)/.test(e.event)).map((e) => (e.args[0] === null ? 'off' : e.event));
+      };
+      const show = () => ok(r, gm, 'picture:show', { title: 'Письмо', text: 'тайна', to: ['Мио'] });
+      await show();
+      await ok(r, gm, 'picture:hide', {});
+      assert.deepEqual(await heard(mio), ['picture', 'journal', 'off']);
+      await show();
+      await gm.sync();
+      const line = (gm.all('journal').at(-1)![0] as JournalEntry).id;
+      for (const c of [katya, watcher, await join(r, 'Катя')]) assert.deepEqual(await heard(c), []);
+      await ok(r, gm, 'picture:forget', { id: line });
+      await ok(r, gm, 'picture:hide', {});
+      for (const c of [katya, watcher, await join(r, 'Катя'), await join(r, 'watcher')]) assert.deepEqual(await heard(c), []);
+      assert.deepEqual(await heard(await join(r, 'Мио')), ['off'], 'his page that was away is told');
+      // up on a page that took another name since
+      await show();
+      await ok(r, mio, 'rename', { to: 'Боря', carry: false });
+      await ok(r, gm, 'picture:hide', {});
+      assert.equal((await heard(mio)).at(-1), 'off');
+    } finally {
+      for (const c of r.clients) c.close();
+      await r.t.close();
+    }
+  });
 });
 
 test('two players writing to each other push no private line of the GM out of the history', async () => {

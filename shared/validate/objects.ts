@@ -273,6 +273,9 @@ export const libraryItem: Read<LibraryItem> = (v, path, out) => {
   return item;
 };
 
+/** The fields of a library file: the table of docs/objects.md is held to them (tools/reference.test.mjs). */
+export const libraryFields = (): string[] => [...FILE_KEYS, ...Object.keys(LIBRARY_ITEM)];
+
 /**
  * A library item as its file holds it: the rules of the request reader, a default for each missing member that has one,
  * an unknown key kept with a warning. `id` must equal the file name.

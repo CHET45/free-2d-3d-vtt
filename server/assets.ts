@@ -61,6 +61,8 @@ export interface Assets {
   get(id: AssetId): AssetMeta | undefined;
   list(): AssetMeta[];
   ticket(a: Actor, kind: AssetKind, bytes: number, s: Switches): Ack<{ ticket: string; max: number }>;
+  /** The players `out` names (by their keys) were shown out: what they were let send is sent no more, and what is coming stops. */
+  withdraw(out: (owner: string) => boolean): void;
   /** Handles POST /upload and GET|HEAD /media/<id>; false when the path is not its own. `path` is decoded. */
   http(req: IncomingMessage, res: ServerResponse, path: string): boolean;
   /** Validate, hash and adopt a local file (inbox: moved; seed tool: copied). */
@@ -137,6 +139,7 @@ const MEDIA_HEADERS: OutgoingHttpHeaders = {
 };
 /** Files the system puts into any folder it shows; they are nobody's upload. */
 const SYSTEM_FILES = new Set(['desktop.ini', 'thumbs.db']);
+const NO_TICKET = 'разрешения на загрузку нет или оно истекло';
 const FILES_FULL = 'в кампании слишком много файлов: уберите ненужные в консоли, «Картинки»';
 const NOT_TAKEN = 'это не картинка PNG, JPEG или WebP, не модель GLB и не звук MP3, Ogg или M4A';
 /** What an upload was meant to be, and what came instead. */
@@ -573,7 +576,7 @@ export async function openAssets(
   // ── POST /upload ───────────────────────────────────────────────────────────
 
   /** An upload in flight. `owner`: a player name key or 'gm'. */
-  interface Receiving { owner: string; since: number; got: number; stop(status: number, code: UploadCode, msg: string): void }
+  interface Receiving { owner: string; role: Ticket['role']; since: number; got: number; stop(status: number, code: UploadCode, msg: string): void }
   const receiving = new Map<IncomingMessage, Receiving>();
 
   /** Ends the slowest upload of a player that crawls, so that two names sending by the byte cannot keep both places. */
@@ -589,7 +592,7 @@ export async function openAssets(
 
   async function upload(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const t = takeTicket(req.headers['x-ticket']);
-    if (!t) return refuse(res, 401, 'auth', 'разрешения на загрузку нет или оно истекло', req);
+    if (!t) return refuse(res, 401, 'auth', NO_TICKET, req);
     const declared = req.headers['content-length'];
     const length = declared === undefined || req.headers['transfer-encoding'] !== undefined ? NaN : Number(declared);
     if (!Number.isSafeInteger(length) || length < 0) return refuse(res, 411, 'length', 'не указан размер файла', req);
@@ -603,7 +606,7 @@ export async function openAssets(
     const own = t.owner !== 'gm' && [...receiving.values()].some((r) => r.owner === t.owner);
     if (own || (full() && !(freePlace() && !full()))) return refuse(res, 429, 'busy', 'сервер принимает другие файлы, попробуйте ещё раз');
     if (dirBytes + length > (t.role === 'gm' ? dirCap : playersCap)) return refuse(res, 507, 'full', 'на сервере кончилось место для файлов');
-    const mine: Receiving = { owner: t.owner, since: performance.now(), got: 0, stop() {} };
+    const mine: Receiving = { owner: t.owner, role: t.role, since: performance.now(), got: 0, stop() {} };
     receiving.set(req, mine);
     try {
       await receive(req, res, t, length, mine);
@@ -701,7 +704,11 @@ export async function openAssets(
       if (read.state !== 'ok' || read.tag !== digest) return () => refuse(res, 500, 'io', 'файл не удалось сохранить');
       const facts = inspect(read.bytes, t.kind, UPLOAD_CAPS[t.role], hooks);
       if (!facts.ok) return () => refuse(res, facts.status, facts.code, facts.msg);
+      // shown out while the file was read and checked: answered already
+      if (stopped) return () => {};
       const id = `${digest.slice(0, 20)}.${facts.ext}`;
+      // it goes in place now: nothing stops it half-way
+      state.stop = () => {};
       if (await place(part, id)) dirBytes += length;
       placed = true;
       const by = fit(t.owner, LIMITS.assetName) || t.role;
@@ -902,6 +909,10 @@ export async function openAssets(
     get,
     list: () => Array.from(known.values(), publicMeta),
     ticket,
+    withdraw(out) {
+      for (const [id, t] of tickets) if (t.role === 'player' && out(t.owner)) tickets.delete(id);
+      for (const r of receiving.values()) if (r.role === 'player' && out(r.owner)) r.stop(401, 'auth', NO_TICKET);
+    },
     http,
     ingest,
     async drop(ids, to) {

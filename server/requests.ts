@@ -90,6 +90,8 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
   made?: { first(): Made; keep(list: Made): void };
   /** The table is closing: a request is neither run nor answered (the page sends it to the next one). */
   closing(): boolean;
+  /** The page may still be at the table (identity.ts). */
+  stands(s: TableSocket): boolean;
 }): TableRequests {
   const { world: w, handlers, undo, readers, queued, clock, notice, settle, record, safely, placeOf } = o;
   const answered = createAnswers(undefined, o.made);
@@ -114,6 +116,8 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     };
     try {
       o.probe?.op?.(event);
+      // the link taken off while this one waited in the lane, its page gone before it could be thrown out or not
+      if (!o.stands(socket)) return reply({ ok: false, code: 'forbidden' });
       const receivedEpoch=isPlainObject(raw)?raw.worldEpoch:undefined;
       const payload = isPlainObject(raw) && ENVELOPE.some((key) => Object.hasOwn(raw, key))
         ? Object.fromEntries(Object.entries(raw).filter(([key]) => !ENVELOPE.includes(key))) : raw;

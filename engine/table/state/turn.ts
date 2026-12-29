@@ -7,6 +7,7 @@ import { conditionName } from '../../../shared/conditions.ts';
 import { roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
 import type { Rounds } from '../../../shared/lasting.ts';
 import type { Condition, Id } from '../../../shared/model.ts';
+import type { TurnOp } from '../../../shared/protocol.ts';
 import type { CharView, TokenView, TurnQueueView } from '../../../shared/view.ts';
 import { isMine } from './can.ts';
 import type { Me } from './mirror.ts';
@@ -34,6 +35,24 @@ export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boo
   if (mine(queue.list[i].token)) return { now: queue.list[i].token, next: null };
   const next = queue.list[(i + 1) % queue.list.length].token;
   return { now: null, next: mine(next) ? next : null };
+}
+
+/**
+ * The buttons that move the fight: `press` hands `send` the op with the turn it was for, for another person may be there
+ * first. A second press for the same turn is not sent; one for the turn that came since is, though the answer to the
+ * first, which waits for the server's disk, is still on the way.
+ */
+export function turnPresses(store: Pick<TableStore, 'turn'>, send: (op: TurnOp) => Promise<void>): (kind: 'next' | 'back' | 'pass') => void {
+  const sent = new Set<string>();
+  return (kind) => {
+    const turn = store.turn();
+    const round = turn?.round ?? 1;
+    const at = turn?.queue?.at ?? null;
+    const key = `${kind} ${round} ${at}`;
+    if (sent.has(key)) return;
+    sent.add(key);
+    void send(kind === 'back' ? { kind } : kind === 'next' ? { kind, round } : { kind, round, at, ...(turn?.queue?.unseen ? { unseen: true as const } : {}) }).finally(() => sent.delete(key));
+  };
 }
 
 /** What of the store tells whether a figurine lies: its hit points where the page has them, else the server's word. */

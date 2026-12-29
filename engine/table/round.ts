@@ -105,6 +105,10 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     if (round > before) o.sound?.();
     return round > before ? `${roundLabel(round)}${endedCue()}` : t`Назад: ${roundLabel(round).toLowerCase()}`;
   };
+  // the round this page shows still goes: what stands in it, with the edits of this page and without them once they are answered
+  const offLast = store.on(['chars', 'tokens'], () => {
+    if ((store.turn()?.round ?? 1) === shown) last = lastRounds(store);
+  });
   store.wire.on('snapshot', () => {
     if (dead) return;
     cue(false);
@@ -127,6 +131,7 @@ export function attachRound(table: Table, o: RoundOptions = {}): RoundLayer {
     refresh: () => bar.refresh(),
     dispose() {
       dead = true;
+      offLast();
       offKeys?.();
       camera.dispose();
       shell.setTurn(null);

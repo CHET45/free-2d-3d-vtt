@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Server, Socket } from 'socket.io';
 import type { SchemaHooks } from '../shared/hooks.ts';
 import type { Lang } from '../shared/i18n.ts';
+import type { PlayerKey } from '../shared/model.ts';
 import type { ClientEvents, FileProblem, PlayersLink, Requests, ServerEvents, Traveller } from '../shared/protocol.ts';
 import type { Actor } from '../shared/view.ts';
 import type { Assets } from './assets.ts';
@@ -27,6 +28,8 @@ export interface SocketData {
   actor: Actor;
   /** The digest of the personal key this page joined with (server/player-keys.ts); never the key itself. */
   pass?: Pass;
+  /** The roster by which this page was last found to stand (server/identity.ts `stands`). */
+  stood?: readonly PlayerKey[];
   /** The digest of the browser's secret, by which a typed name knows it (server/name-binds.ts). */
   print?: Print;
   /** The page came from the home network or this computer (rate.ts `atHome`), not from the internet. */
@@ -39,6 +42,8 @@ export interface SocketData {
   want?: Want;
   /** A page older than PROTOCOL_REFUSAL: it gets its snapshot, which turns it stale, and every packet it sends is refused. */
   outdated?: boolean;
+  /** The GM showed this page something and has not taken it off: it may be up there though the page took another name since. */
+  picture?: true;
   since: number;
   /** Server clock when the last packet of any kind (a pong included) came in. */
   heard: number;

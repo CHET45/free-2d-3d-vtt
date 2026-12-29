@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -102,6 +102,29 @@ test('the recorded sessions are read through /gm/api/chronicle with the GM key o
   assert.equal(one.lines[0].kind, 'session');
   assert.equal((await get('/gm/api/chronicle/2026-11-21-1', gm)).status, 404);
   assert.equal((await get('/gm/api/chronicle/..%2F..%2Fsettings', gm)).status, 404);
+});
+
+test('every address of the GM named in the sources is none without his key, and nobody changes a thing by his cookie from another site', async () => {
+  const ask = async (path, method, headers) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers, ...(method === 'POST' ? { body: '{}' } : {}) });
+    return `${r.status} ${r.headers.get('set-cookie')} ${await r.text()}`;
+  };
+  const found = new Set();
+  for (const dir of ['server', 'engine']) for (const file of readdirSync(join(ROOT, dir), { recursive: true })) {
+    if (!/\.(ts|mjs)$/.test(file) || /\.test\./.test(file)) continue;
+    for (const [at] of readFileSync(join(ROOT, dir, file), 'utf8').matchAll(/\/gm\/api\/[\w./-]+/g)) found.add(at.endsWith('/') ? `${at}x` : at.replace(/\.$/, ''));
+  }
+  assert.ok(found.size > 30 && found.has('/gm/api/campaign') && found.has('/gm/api/scenes/map'), [...found].join(' '));
+  const gm = `gmkey=${encodeURIComponent(readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim())}`;
+  const none = await ask('/gm/api/nothing', 'GET', {});
+  assert.match(none, /^404 /);
+  for (const path of [...found].flatMap((at) => [at, `${at}?check=1`, `${at}?where=1`, `${at}?whole=1`])) {
+    for (const headers of [{}, { cookie: 'gmkey=wrong' }, { 'x-player-key': 'wrong', origin: `http://127.0.0.1:${port}` }]) {
+      for (const method of ['GET', 'POST']) assert.equal(await ask(path, method, headers), none, `${method} ${path} with ${JSON.stringify(headers)}`);
+    }
+    for (const more of [{}, { origin: 'https://other.example' }, { origin: 'null' }]) assert.equal(await ask(path, 'POST', { cookie: gm, ...more }), none, `POST ${path} by the GM's cookie from ${more.origin}`);
+  }
+  assert.match(await ask('/gm/api/scenes', 'GET', { cookie: gm }), /^200 /);
 });
 
 test('a WebSocket asked of any other address is cut off: left unanswered it would stay open for good', async () => {

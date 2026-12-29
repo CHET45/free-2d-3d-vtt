@@ -186,6 +186,19 @@ test('a return to the start after an evening on several scenes names those it le
   }
 });
 
+test('with the fog of war on the question says that what was explored goes back too', () => {
+  for (const [fog, more, says] of [[true, {}, /Разведанное в тумане войны вернётся к началу/], [true, { fogStays: true }, /Разведанное в тумане войны останется как есть/], [false, {}, null]]) {
+    const b = setup({ ...active, ...more }, false);
+    const snap = snapshot({ you: { role: 'gm', name: '' } });
+    b.connect({ ...snap, table: { ...snap.table, campaign: { ...snap.table.campaign, fog } }, playSession: { ...active, ...more } });
+    click(b.button('Вернуть к началу'));
+    const said = text(b.modal()).match(/Разведанное[^.:]*/g) ?? [];
+    assert.equal(said.length, says === null ? 0 : 1);
+    if (says !== null) assert.match(said[0], says);
+    b.view.dispose();
+  }
+});
+
 test('stop and reset have distinct confirmations; active reset says recording stops and preserves inventory and records', async () => {
   const b = setup(active);
   click(b.button('Остановить сессию'));

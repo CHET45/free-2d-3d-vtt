@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { textTag } from '../../../shared/ids.ts';
 import { PROTOCOL } from '../../../shared/protocol.ts';
 import { FLUSH_MS, RETRY_MS } from './outbox.ts';
-import { MOVE_MS, createStore } from './store.ts';
+import { EDITS_FIRST_MS, MOVE_MS, createStore } from './store.ts';
 
 const TOPICS = ['me', 'phase', 'settings', 'campaign', 'chars', 'tokens', 'moves', 'abilities', 'roster', 'selection', 'pending', 'problems'];
 const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
@@ -179,6 +179,62 @@ function bench() {
   const has = (list, topic, id) => list.some((c) => c.topic === topic && (id === undefined ? !c.ids : c.ids?.includes(id)));
   return { store, server, clock, skew, advance, calls, requests, volatiles, changes, rejected, lost, left, resent, begun, notices, prefs, tab, join, mark, has };
 }
+
+test('a button of the fight or of the objects goes after the edits made before it, also behind an unanswered one', async () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  const burns = (id) => b.store.patchToken('t-gob1', { conditions: [{ id, set: { rounds: 2 } }] });
+  const events = () => b.requests().map((c) => c.event);
+  burns('Горит');
+  void b.store.turnSet({ kind: 'next', round: 1 });
+  await settled();
+  assert.deepEqual(events(), ['token:patch', 'turn:set'], 'the draft does not wait out its own time');
+  burns('Мокрый');
+  const turn = b.store.turnSet({ kind: 'next', round: 2 });
+  void b.store.objectSet({ kind: 'undo' });
+  b.advance(300);
+  await settled();
+  assert.equal(events().length, 2, 'the first edit has no answer yet, the second waits behind it');
+  b.requests()[0].answer({ ok: true });
+  await settled();
+  b.advance(100);
+  await settled();
+  assert.deepEqual(events().slice(2), ['token:patch', 'turn:set', 'object:set']);
+  b.requests('turn:set')[1].answer({ ok: true });
+  assert.deepEqual(await turn, { ok: true });
+  // an edit that gets no answer does not hold the fight for ever
+  burns('Спит');
+  burns('Горит');
+  b.advance(200);
+  burns('Мокрый');
+  void b.store.turnSet({ kind: 'next', round: 3 });
+  for (let ms = 0; ms <= EDITS_FIRST_MS; ms += 30) {
+    b.advance(30);
+    await settled();
+  }
+  assert.equal(events().at(-1), 'turn:set');
+});
+
+test('an edit the server has shown as made is not laid over what came of it since, its answer still on the way', async () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  const char = (rev, over) => b.server.send('delta', { chars: [yuliGm({ rev, ...over })] });
+  const defense = () => b.store.char('yuli').defense;
+  b.store.patchChar('yuli', { defense: 20 });
+  b.advance(FLUSH_MS);
+  assert.equal(defense(), 20);
+  char(2, { subtitle: 'Второй курс' });
+  assert.equal(defense(), 20, 'news of something else leave the edit where it is');
+  char(3, { defense: 20 });
+  char(4, { defense: 12 });
+  assert.equal(defense(), 12, 'another hand changed it after that');
+  b.server.disconnect();
+  b.join(gmSnapshot());
+  assert.equal(defense(), 20, 'a server started anew has lost it: the edit goes again');
+  b.requests('char:patch').at(-1).answer({ ok: true });
+  await settled();
+  assert.deepEqual([b.requests('char:patch').length, b.rejected.length], [2, 0]);
+});
 
 // ── phase and identity ──────────────────────────────────────────────────────
 
