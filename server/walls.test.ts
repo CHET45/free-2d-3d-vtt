@@ -859,8 +859,10 @@ describe('walls on the table', () => {
           const cast = gm.next('cast');
           const { cast: _, id: _i, at: _a, ...said } = await mio.request('cast', { ability: 'blast', caster: 't-rin', aim: { token: null, point: [6, y, 5], targets: [], dest: null } }) as Record<string, unknown>;
           out.push(said, ((await cast)[0] as CastEvent).point);
+          // a mark waits in the lane of the requests, which the answer of `sync` goes round
+          const marked = mio.next('mark');
           mio.emit('mark', { p: [4, y, 4] });
-          await mio.sync();
+          await marked;
           clock.advance(400);
         }
         out.push(mio.all('mark').map(([m]) => (m as { p: number[] }).p), gm.all('token:move').map(([m]) => (m as TokenMove).p));
