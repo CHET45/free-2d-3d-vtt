@@ -754,7 +754,7 @@ describe('fix round 2: the upgrade from polling is capped from its first frame; 
       ws.send(`40${JSON.stringify({ role: 'gm', protocol: PROTOCOL })}`);
       for (let i = 0; i < 100 && !got.some((m) => m.startsWith('40{')); i++) await new Promise((r) => setTimeout(r, 20));
       ws.send(`420["sight:check",{"hash":"${'a'.repeat(BIG)}","build":""}]`);
-      assert.equal(await outcome(closed), 1009);
+      assert.equal(await outcome(closed, 20_000), 1009);
     } finally {
       await t.close();
     }

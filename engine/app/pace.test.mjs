@@ -6,7 +6,7 @@ import { test } from 'node:test';
 let now = 1000;
 let timers = [];
 performance.now = () => now;
-const node = { classList: { add() {}, remove() {} }, setAttribute() {}, querySelector: () => null, remove() {} };
+const node = { classList: { add() {}, remove() {}, contains: () => false }, style: {}, setAttribute() {}, querySelector: () => null, remove() {} };
 globalThis.document = { visibilityState: 'visible', activeElement: null, getElementById: () => node, addEventListener() {}, removeEventListener() {} };
 globalThis.window = {
   setTimeout: (fn, ms) => timers.push({ fn, at: now + ms }),

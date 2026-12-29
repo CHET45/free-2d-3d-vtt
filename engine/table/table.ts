@@ -17,7 +17,6 @@ import type { AbilityView, CharView } from '../../shared/view.ts';
 import { ownFigurine } from '../floors/follow.ts';
 import type { ServerClock } from '../net/clock.ts';
 import type { SessionSocket } from '../net/protocol.ts';
-import { isPhone } from '../shell/phone.ts';
 import type { TableHost, TableStage } from './host.ts';
 import { guardDrops, kinds } from '../shell/drops.ts';
 import { keepTabInModals } from '../shell/focus.ts';
@@ -484,9 +483,9 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   const rulerStrip = (): TemplateResult => html`<button type="button" class="sh-btn" @click=${() => ctx.input.press('Backspace')}>${t('Убрать точку')}</button>`;
   buttons.addTool({
     id: 'ruler', label: t('Линейка'), key: 'R', icon: 'ruler', active: () => rulerOn, toggle: () => ctx.setToggle(RULER, !rulerOn),
-    // under a finger there is no Backspace and no Escape: a strip, unless the GM's tablet has its own (gm/touch.ts)
+    // under a finger there is no Backspace and no Escape: a strip; the GM's page has its own (gm/touch.ts), a replay has not
     get options() {
-      return typeof matchMedia === 'function' && matchMedia(FINGER).matches && (o.role === 'player' || isPhone()) ? rulerStrip : undefined;
+      return typeof matchMedia === 'function' && matchMedia(FINGER).matches && (o.role === 'player' || o.lobby === false) ? rulerStrip : undefined;
     },
   });
   // «КТО ВИДИТ» at the foot of the tools menu: one choice for the ruler and the tools that register later (the mark)

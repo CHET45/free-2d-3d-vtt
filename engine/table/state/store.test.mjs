@@ -1167,6 +1167,7 @@ test('rename takes the new name, and the main character follows when the charact
   assert.deepEqual(await pending, { ok: true, name: 'Анна', carried: 1 });
   assert.deepEqual(b.store.me(), { role: 'player', name: 'Анна' });
   assert.equal(b.prefs.get('dnd3d-player-name'), 'Анна');
+  assert.equal(b.tab.get('dnd3d-player-name'), 'Анна');
   assert.equal(b.prefs.get('dnd3d-char:анна'), 'yuli');
   assert.equal(b.store.mainChar(), 'yuli');
 });

@@ -1,7 +1,7 @@
 // engine/shell/layout.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clampDock, dockMax, DOCK_MARGIN, FIT, GAP, maxCols, panelForm, placeTurn, push, type TurnIn, type TurnOut } from './layout.ts';
+import { clampDock, dockMax, DOCK_MARGIN, FIT, GAP, maxCols, panelForm, placeTurn, push, sidewaysDock, type TurnIn, type TurnOut } from './layout.ts';
 
 test('with no dock the bottom panel stands in the centre', () => {
   assert.deepEqual(push({ stage: 1920, hud: 856, dock: 0 }), { hudX: 960, lift: false });
@@ -32,6 +32,12 @@ test('the dock may grow while the bottom panel still fits, and never below its b
   assert.equal(clampDock(1400, 1600, 856, 440), 710);
   assert.equal(clampDock(100, 1600, 856, 440), 320);
   assert.equal(clampDock(500.4, 1920, 856, 440), 500);
+});
+
+test('on a phone held sideways every tab has one width: beside the scene on a long phone, over all of a short one', () => {
+  assert.equal(sidewaysDock(844), 460);
+  assert.equal(sidewaysDock(760), 460);
+  assert.equal(sidewaysDock(667), 647);
 });
 
 test('with a bottom panel of fractional width the widest dock still leaves the panel beside it', () => {

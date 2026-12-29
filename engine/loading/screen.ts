@@ -31,10 +31,11 @@ const POLL_MS = 120;
 const FUN_MS = 3500;
 const FADE_MS = 750;
 
-/** The page's screen: the one from the HTML, else made here. */
+/** The page's screen: the one from the HTML, else made here. One that is fading out goes at once: it takes itself away in a moment. */
 function element(): HTMLElement {
   const found = document.getElementById(BOOT_ID);
-  if (found) return found;
+  if (found && !found.classList.contains('bl-out')) return found;
+  found?.remove();
   if (!document.getElementById(`${BOOT_ID}-css`)) {
     const style = document.createElement('style');
     style.id = `${BOOT_ID}-css`;
@@ -49,7 +50,7 @@ function element(): HTMLElement {
 }
 
 /** `veil`: over a page that waits for the next one (engine/net/scene-curtain.ts): its own title, and how far the table is. */
-export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; now(): VeilStep }): LoadingScreen {
+export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; now(): VeilStep; atOnce?: boolean }): LoadingScreen {
   const root = element();
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel);
   const bar = q<HTMLElement>('.bl-bar i');
@@ -64,6 +65,8 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
 
   if (veil) {
     root.classList.add('bl-veil');
+    // set either way: the screen may be one that is up already
+    root.style.animation = veil.atOnce ? 'none' : '';
     // the keys of the scene are off under it, as under any dialog
     root.setAttribute('data-modal', '');
     const title = q<HTMLElement>('.bl-title');

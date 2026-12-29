@@ -111,18 +111,19 @@ button.net-status:hover { color: var(--text); }
   /* the only way to another character or name: as big for a finger as the button beside it */
   .net-status::after { content: ''; position: absolute; inset: -11px -8px; }
   .net-status .net-text { display: none; }
-  .sh-notices > .net-notices {
+  .sh-top > .sh-notices {
     position: absolute;
-    top: max(54px + env(safe-area-inset-top, 0px), var(--sh-nt, 0px) - 10px - env(safe-area-inset-top, 0px));
+    top: calc(var(--sh-nt, 64px) - 10px - env(safe-area-inset-top, 0px));
     left: 0;
-    width: calc(100vw / var(--ui, 1) - 2 * var(--gutter));
-    flex-direction: row;
-    flex-wrap: wrap;
+    width: max(200px, calc(100vw / var(--ui, 1) - 2 * var(--gutter) - var(--sh-dock, 0px)));
+    flex-flow: row wrap;
     justify-content: center;
   }
+  .sh-notices > * { max-width: 100%; }
+  .sh-notices > .net-notices { flex-direction: row; flex-wrap: wrap; justify-content: center; }
   /* an open panel covers the top of a phone: it goes down a line for the word of a lost link, which stands there alone */
   body.link-lost .hud:has(> .sh-dock:not([hidden])) > .sh-dock { top: calc(62px + env(safe-area-inset-top, 0px)); }
   body.link-lost .hud:has(> .sh-dock:not([hidden])) > .sh-top { z-index: 21; }
   body.link-lost .hud:has(> .sh-dock:not([hidden])) > .sh-top > .sh-top-row { visibility: hidden; }
-  body.link-lost .hud:has(> .sh-dock:not([hidden])) > .sh-top > .sh-notices > .net-notices { top: 0; }
+  body.link-lost .hud:has(> .sh-dock:not([hidden])) > .sh-top > .sh-notices { top: 0; width: calc(100vw / var(--ui, 1) - 2 * var(--gutter)); }
 }

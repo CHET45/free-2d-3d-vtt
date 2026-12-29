@@ -4,7 +4,7 @@
 import { BOOT_ID } from '../loading/markup.ts';
 import { deviceSecret } from './device.ts';
 import { askKeyAgain } from './lost-key.ts';
-import { PAGE_STORE, pageKey } from './player-key.ts';
+import { keepKey, laterKey, PAGE_STORE, pageKey } from './player-key.ts';
 import { loadName } from './player-link.ts';
 import { connect, PROTOCOL } from './protocol.ts';
 import { followScene, type SceneTag } from './scene-follow.ts';
@@ -58,8 +58,13 @@ export async function askScene<Page = ScenePage>(ask: () => Promise<Response>, a
   }
 }
 
-/** The key of this browser from the link, under the name kept here; nobody to ask for without one. */
+/** The new key of this player from another tab, else from the link, under the name kept here; nobody to ask for without one. */
 async function lostKey(): Promise<boolean> {
+  const later = laterKey();
+  if (later !== null) {
+    keepKey(later);
+    return true;
+  }
   const name = loadName();
   if (name === '') return false;
   const socket = connect('player', name, { autoConnect: false });

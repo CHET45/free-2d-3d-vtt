@@ -116,19 +116,18 @@ test('the sheet of keys goes into the help card and names every key the pages bi
   }
 });
 
-test('on a tablet the sheet names touches instead of keys, on a phone it stays as it was', () => {
+test('on a tablet and on a phone the sheet names touches instead of keys', () => {
   const before = globalThis.matchMedia;
   try {
     const page = (phone) => { globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' || phone, addEventListener() {}, removeEventListener() {} }); };
-    page(false);
-    const b = bench();
-    mountKeySheet(b.table);
-    const { title, lines } = b.app.helpLists.at(-1);
-    assert.equal(title, 'Касания ведущего');
-    assert.doesNotMatch(lines.flat().join(' '), /Shift|Alt|Ctrl|колес|щелч|клавиш/i);
-    page(true);
-    mountKeySheet(b.table);
-    assert.equal(b.app.helpLists.at(-1).title, 'Клавиши ведущего');
+    for (const phone of [false, true]) {
+      page(phone);
+      const b = bench();
+      mountKeySheet(b.table);
+      const { title, lines } = b.app.helpLists.at(-1);
+      assert.equal(title, 'Касания ведущего');
+      assert.doesNotMatch(lines.flat().join(' '), /Shift|Alt|Ctrl|колес|щелч|клавиш/i);
+    }
   } finally {
     globalThis.matchMedia = before;
   }

@@ -37,6 +37,7 @@ import {
 } from './sheet-sections.ts';
 import type { Tpl } from './view.ts';
 import { isPhone } from '../../shell/phone.ts';
+import { noCastsText } from './errors.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** What «Персонаж» needs of the sheet beyond the context: the name field to focus, the counter field, the actions. */
@@ -260,9 +261,9 @@ function techniques(ctx: SectionCtx): Tpl {
       <div class="ln">${rolls ? html`<span class="sh-chip">${rolls}</span>` : nothing}${spend ? html`<span class="sh-chip">${spend}</span>` : nothing}${aim ? html`<span class="sh-chip">${aim}</span>` : nothing}${gmCast ? gmCastButton(ctx, id) : onBar(ctx, { kind: 'technique', id })}</div>`);
   };
   // a phone has neither cells nor an aim (ability-control.ts `barred`): said where they are looked for, or he looks on
-  const phone = !gm && list.length > 0 && table.phoneCasts !== true && isPhone();
+  const phone = list.length > 0 && table.phoneCasts !== true && isPhone();
   return html`${head}
-    <div class="sheet-techs">${phone ? html`<p class="hint">${t('Способности применяют с компьютера или планшета')}</p>` : nothing}${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
+    <div class="sheet-techs">${phone ? html`<p class="hint">${noCastsText(gm)}</p>` : nothing}${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
     ${gm ? nothing : html`<p class="hint">${magic.given}</p>`}
     ${ctx.edit ? table.slots.sheetExtra?.('main', ctx.t, ctx.char) ?? nothing : nothing}</div>`;
 }

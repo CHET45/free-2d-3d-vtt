@@ -35,6 +35,21 @@ test('without a key in the address the kept one is used and the address is left 
   assert.deepEqual(takeKey('https://x.trycloudflare.com/', memory()), { key: null, address: null });
 });
 
+test('two players at one browser: a tab stays with its own key, a tab opened without a link gets the last one', () => {
+  const [browser, mio, anya] = [memory(), memory(), memory()];
+  takeKey(`https://x/#key=${KEY}`, browser, mio);
+  takeKey(`https://x/#key=${OTHER}`, browser, anya);
+  assert.deepEqual(takeKey('https://x/', browser, mio), { key: KEY, address: null }, 'loaded anew');
+  assert.deepEqual(takeKey('https://x/#key=short', browser, mio), { key: KEY, address: '/' });
+  const fresh = memory();
+  assert.deepEqual(takeKey('https://x/', browser, fresh), { key: OTHER, address: null });
+  takeKey(`https://x/#key=${KEY}`, browser, mio);
+  assert.deepEqual(takeKey('https://x/', browser, fresh), { key: OTHER, address: null }, 'it stays with the one it was given');
+  // where the tab keeps nothing, the browser's is used
+  const refusing = { get() { throw new Error('denied'); }, set() { throw new Error('denied'); } };
+  assert.deepEqual(takeKey('https://x/', browser, refusing), { key: KEY, address: null });
+});
+
 test('a malformed key is taken off the address and never kept; storage that refuses still lets the link in', () => {
   const store = memory({ [KEY_STORE]: KEY });
   assert.deepEqual(takeKey('https://x/?key=short', store), { key: KEY, address: '/' });

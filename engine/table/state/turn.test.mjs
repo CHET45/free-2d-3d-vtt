@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chipDetails, lastingChips, roundLabel, turnNames } from './turn.ts';
+import { chipDetails, lastingChips, roundLabel, turnNames, turnPair } from './turn.ts';
 
 const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
 const sheet = (id, name, owner, over = {}) => ({ view: 'sheet', rev: 1, id, kind: 'pc', unique: true, owner, name, look: LOOK, conditions: [], ...over });
@@ -47,6 +47,31 @@ test('who goes and who goes after him, for a screen that watches: names, over th
   assert.deepEqual(names('far', ['t-rin', known]), ['Огр', 'Рин']);
   assert.deepEqual(names(null, ['t-rin', known]), ['', '']);
   assert.deepEqual(turnNames(src, undefined), { now: '', next: '' });
+});
+
+test('the folded strip keeps the one who goes and the first after him who is no foe lying there, whatever the server knows of him', () => {
+  const chars = [card('rin', 'Рин', 'Аня'), { ...card('gob', 'Гоблин', null), kind: 'npc' }, card('grom', 'Гром', 'Боря')];
+  const tokens = [token('t-rin', 'rin'), token('t-gob', 'gob', { down: true }), token('t-grom', 'grom', { down: true })];
+  const src = { ...source({ chars, tokens }), hpOf: () => null };
+  const pair = (at, list, more = {}) => turnPair(src, { at, list: list.map((x) => (typeof x === 'string' ? { token: x } : x)), ...more });
+  assert.deepEqual(pair('t-rin', ['t-rin', 't-gob', 't-grom']), ['t-rin', 't-grom'], 'a character of a player still has his turn at zero');
+  assert.deepEqual(pair('t-grom', ['t-rin', 't-gob', 't-grom']), ['t-grom', 't-rin'], 'over the end of the list');
+  assert.deepEqual(pair('t-rin', ['t-rin', 't-gob']), ['t-rin']);
+  assert.deepEqual(pair('t-rin', ['t-rin', 'gone', { token: 'far', known: { name: 'Огр' } }]), ['t-rin', 'far'], 'one this page has no face for is passed over');
+  assert.deepEqual(pair('t-rin', ['t-rin', 't-grom'], { unseen: true }), [], 'the one who goes is not on this page');
+});
+
+test('the folded strip of the GM names exactly whom his press gives the turn to: a fallen foe too, while the server stops at him', () => {
+  const chars = [card('rin', 'Рин', 'Аня'), { ...card('gob', 'Гоблин', null), kind: 'npc' }, card('grom', 'Гром', 'Боря')];
+  const tokens = [token('t-rin', 'rin'), token('t-gob', 'gob', { down: true }), token('t-grom', 'grom', { down: true })];
+  const src = { ...source({ me: { role: 'gm' }, chars, tokens }), hpOf: () => null };
+  const pair = (at, list) => turnPair(src, { at, list: list.map((x) => (typeof x === 'string' ? { token: x, init: 1 } : x)) });
+  const gob = { token: 't-gob', over: true };
+  assert.deepEqual(pair('t-rin', ['t-rin', 't-gob', 't-grom']), ['t-rin', 't-gob'], 'the players are not told that he fell');
+  assert.deepEqual(pair('t-rin', ['t-rin', gob, 't-grom']), ['t-rin', 't-grom']);
+  assert.deepEqual(pair('t-grom', [gob, 't-rin', 't-grom']), ['t-grom', 't-rin'], 'over the end of the list');
+  assert.deepEqual(pair('t-rin', ['t-rin', gob]), ['t-rin']);
+  assert.deepEqual(pair('t-gob', [{ ...gob, token: 't-rin' }, gob]), ['t-gob', 't-rin'], 'with nobody left the list is walked whole');
 });
 
 test('the dance reads 1/2, then 2/2; details name what, from whom, since which round, what is left; its owner may take it off', () => {

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { isPhone, onPhone, PHONE, PHONE_SIDEWAYS } from './phone.ts';
+import { isPhone, isSideways, onPhone, onSideways, PHONE, PHONE_SIDEWAYS } from './phone.ts';
 
 interface Screen { w: number; h: number; finger: boolean }
 
@@ -25,6 +25,7 @@ afterEach(() => { page.matchMedia = before; });
 test('a phone held either way is a phone; a tablet and a small window of a computer are not', () => {
   const on = (w: number, h: number, finger: boolean): boolean => {
     page.matchMedia = (q: string) => ({ matches: matches(q, { w, h, finger }) });
+    assert.equal(isSideways(), isPhone() && w > h, `${w}×${h}`);
     return isPhone();
   };
   assert.equal(on(390, 844, true), true);
@@ -55,6 +56,10 @@ test('onPhone follows the change until it is ended', () => {
   for (const fn of fns) fn();
   off();
   assert.deepEqual([n, fns.size], [1, 0]);
+  const asked: string[] = [];
+  page.matchMedia = (q: string) => { asked.push(q); return { matches: false, addEventListener() {}, removeEventListener() {} }; };
+  onSideways(() => {})();
+  assert.deepEqual(asked, [PHONE_SIDEWAYS], 'a phone that is turned stays a phone: the turn has a query of its own');
 });
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -84,8 +89,8 @@ test('every query about the size of the screen in the style sheets is the phone\
   }
   assert.deepEqual(bad, []);
   assert.deepEqual([...phone].sort(), [
-    'engine/net/session.css', 'engine/shell/shell.css', 'engine/style.css', 'engine/table/objects/card.css',
-    'engine/table/objects/traits/jjk/made.css', 'engine/table/table.css', 'engine/table/ui/roll-ask.css',
+    'engine/floors/floors.css', 'engine/net/session.css', 'engine/shell/shell.css', 'engine/style.css', 'engine/table/objects/card.css',
+    'engine/table/objects/traits/jjk/made.css', 'engine/table/table.css', 'engine/table/ui/journal.css', 'engine/table/ui/roll-ask.css',
   ]);
 });
 

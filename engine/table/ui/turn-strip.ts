@@ -14,7 +14,7 @@ import type { KnownFigure } from '../../../shared/view.ts';
 import { isMine } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
 import { sheetRoll } from '../state/rolls.ts';
-import { fallenHere, turnCall } from '../state/turn.ts';
+import { fallenHere, turnCall, turnPair } from '../state/turn.ts';
 import type { Table } from '../table.ts';
 import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
@@ -113,8 +113,8 @@ export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
   };
 }
 
-/** The strip; nothing without an order of turns, or when nobody in it is known to this viewer. */
-export function turnStrip(table: Table, word: () => Tpl): Tpl {
+/** The strip; nothing without an order of turns, or when nobody in it is known to this viewer. `few`: the one who goes and the next alone. */
+export function turnStrip(table: Table, word: () => Tpl, few = false): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
   const out = queue !== undefined && !queue.unseen && leftOut(table);
@@ -123,8 +123,10 @@ export function turnStrip(table: Table, word: () => Tpl): Tpl {
   const off = store.phase() !== 'ready';
   const roller = awaited(table);
   const said = word();
+  const pair = few ? turnPair(store, queue) : null;
+  const list = pair === null ? queue.list : queue.list.filter((s) => pair.includes(s.token)).sort((a, b) => pair.indexOf(a.token) - pair.indexOf(b.token));
   return html`<div class="sh-glass turn-strip" role="group" aria-label=${t('Порядок ходов')}>
-    ${queue.list.length === 0 ? nothing : scrolling(repeat(queue.list, (s) => s.token, (s) => {
+    ${list.length === 0 ? nothing : scrolling(repeat(list, (s) => s.token, (s) => {
       if (s.known) return outOfSight(table, s.known, s.token === at);
       const c = store.charOf(s.token);
       if (!c) return nothing;

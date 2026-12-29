@@ -41,6 +41,10 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
   const layer = document.createElement('div');
   layer.className = 'tv-layer';
   hud.appendChild(layer);
+  /** The same news in one narrow row above a picture or a text the GM shows, which lies over the panels and the words. */
+  const strip = document.createElement('div');
+  document.body.appendChild(strip);
+  let told = false;
 
   // ── Whom the view follows ─────────────────────────────────────────────────
   const party = (): Followed[] => {
@@ -113,15 +117,25 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
     const { now: who, next } = turnNames(store, turn?.queue);
     const says = line();
     const over = card();
+    const paused = ready && store.settings().paused === true;
     render(html`<div class="tv-top" aria-live="polite">
-        ${ready && store.settings().paused === true ? html`<div class="tv-pause">${t('Пауза')}</div>` : nothing}
+        ${paused ? html`<div class="tv-pause">${t('Пауза')}</div>` : nothing}
         ${fight ? html`<div class="tv-round"><b>${roundLabel(turn.round)}</b>${who ? html`<span class="tv-turn">${t`Ходит: ${who}`}</span>` : nothing}${next ? html`<span class="tv-next">${t`Дальше: ${next}`}</span>` : nothing}</div>` : nothing}
       </div>
       ${says ? html`<p class="tv-line" role="status">${says}</p>` : nothing}
       ${over ? html`<div class="tv-over"><div class="tv-card" role="alert"><h2>${over.title}</h2><p>${over.text}</p></div></div>` : nothing}`, layer);
+    const tells = (paused || fight) && table.picture.current() !== null && !curtain.up();
+    render(!tells ? nothing : html`<div class="tv-strip" aria-live="polite">${paused ? html`<b class="tv-strip-pause">${t('Пауза')}</b>` : nothing}
+      ${fight ? html`<b>${roundLabel(turn.round)}</b>${who ? html`<span class="tv-turn">${t`Ходит: ${who}`}</span>` : nothing}` : nothing}</div>`, strip);
+    if (tells === told) return;
+    told = tells;
+    // the picture gives the row its height, and a text is laid out in what is left
+    root.classList.toggle('tv-told', told);
+    table.picture.refit();
   }
   store.on(['phase', 'settings', 'turn', 'tokens', 'chars'], paint);
   scene.onDark(paint);
+  table.picture.onChange(paint);
   table.sound.onChange(paint);
 
   // ── The link ──────────────────────────────────────────────────────────────
@@ -149,7 +163,10 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
   });
   store.on('phase', () => { if (store.phase() === 'stale') runner.stale(); });
   // under the curtain of a change of scene the lost link is no news
-  onCurtain(() => layer.toggleAttribute('hidden', curtain.up()));
+  onCurtain(() => {
+    layer.toggleAttribute('hidden', curtain.up());
+    paint();
+  });
 
   // ── The sound is the GM's word; the pointer and the browser's frame go away ───
   const hears = (on: boolean): void => {

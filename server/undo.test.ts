@@ -393,7 +393,8 @@ describe('a step of the GM taken back', () => {
     assert.deepEqual((await look(t)).turn?.queue?.list.map((s) => s.token), ['t-hero']);
     await press(gm);
     const back = await look(t);
-    assert.deepEqual(back.turn?.queue?.list, begun);
+    // and the GM is told that the turn steps over them (`over`)
+    assert.deepEqual(back.turn?.queue?.list, begun.map((s) => (ids.includes(s.token) ? { ...s, over: true } : s)));
     assert.deepEqual(ids.map((id) => back.hp(id)), [0, 0]);
     await close();
   });

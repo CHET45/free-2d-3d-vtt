@@ -711,6 +711,60 @@ test('«Закончить бой» asks first, by rounds alone too, and takes o
   assert.equal(button(), null);
 });
 
+test('on a phone held sideways the fight is one row: who goes, the next and the buttons of the turn; a press opens the rest', (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  let sideways = true;
+  const turned = new Set();
+  globalThis.matchMedia = (media) => ({ media, get matches() { return sideways; }, addEventListener: (_, fn) => { if (!media.includes('760px')) turned.add(fn); }, removeEventListener() {} });
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  const chars = [gm('mirra', 'Мирра'), gm('yuli', 'Юлий'), gm('mahito', 'Махито', { kind: 'npc' })];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars, tokens }));
+  const queue = (at) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at, list: ['x1', 't1', 'm1'].map((token) => ({ token, init: 5 })) } } });
+    dom.flush();
+  };
+  const all = () => b.hud.querySelector('.turn-all');
+  const folded = () => b.hud.querySelector('.turn-bar-host').classList.contains('fold');
+  queue(null);
+  assert.equal(names(b).length, 3, 'before the first turn the order is still being made');
+  assert.deepEqual([folded(), all()], [false, null]);
+  queue('m1');
+  assert.deepEqual(names(b), ['Мирра', 'Махито'], 'after the last comes the first');
+  assert.deepEqual([folded(), all().getAttribute('aria-expanded')], [true, 'false']);
+  click(all());
+  dom.flush();
+  assert.deepEqual([names(b).length, folded(), all().getAttribute('aria-expanded')], [3, false, 'true']);
+  queue('x1');
+  assert.equal(names(b).length, 3, 'opened, it stays so while the turns pass');
+  click(all());
+  dom.flush();
+  assert.deepEqual(names(b), ['Махито', 'Юлий']);
+  sideways = false;
+  for (const fn of turned) fn();
+  dom.flush();
+  assert.deepEqual([names(b).length, folded(), all()], [3, false, null], 'stood up again');
+});
+
+test('a player with two in the order has nothing to open on his phone', (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  globalThis.matchMedia = (media) => ({ media, matches: true, addEventListener() {}, removeEventListener() {} });
+  const b = tableBench();
+  attachRound(b.table);
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий'), card('mirra', 'Мирра')], tokens: [token('t1', 'yuli'), token('m1', 'mirra')] }));
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: 't1', list: [{ token: 't1', init: 4 }, { token: 'm1', init: 3 }] } } });
+  dom.flush();
+  assert.equal(b.hud.querySelector('.turn-all'), null);
+  assert.ok(b.hud.querySelector('.turn-done'), 'his own button stays in sight');
+  // one he does not see goes: all he knows of stand there, in the same one row
+  b.socket.fire('delta', { turn: { round: 1, queue: { at: null, list: [{ token: 't1', init: 4 }, { token: 'm1', init: 3 }] } } });
+  dom.flush();
+  assert.equal(names(b).length, 2);
+  assert.ok(b.hud.querySelector('.turn-bar-host').classList.contains('fold'));
+});
+
 test('a strip wider than its room tells of more at its ends, and brings whose turn it is to its middle once, not after every paint', async () => {
   const { createTurnMiddle, moreOf } = await import('./turn-scroll.ts');
   assert.deepEqual(moreOf({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }), { back: false, on: false });

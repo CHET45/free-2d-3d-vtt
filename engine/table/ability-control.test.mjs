@@ -32,6 +32,7 @@ function bench(o = {}) {
   };
   const renames = [];
   const table = {
+    role: o.role ?? 'player',
     ctx: { state: {}, onToggle: () => () => {} },
     store: { canAct: () => true, phase: () => 'ready', ability: (id) => ({ id, target: { kind: 'token' }, range: 30, ...o.card }), charOf: () => o.char, countersOf: () => o.counters ?? [], token: () => undefined, on: (topic, fn) => (topic === 'me' && renames.push(fn), () => {}), wire: { on() {} } },
     slots: o.slots ?? {},
@@ -54,6 +55,10 @@ test('on a phone no aim begins and the page says where abilities are cast', () =
   assert.deepEqual(b.log, []);
   assert.equal(b.controller.state(), null);
   assert.deepEqual(b.toasts, ['Способности применяют с компьютера или планшета']);
+  const gm = bench({ role: 'gm' });
+  gm.controller.start('t1', 'zap');
+  assert.deepEqual(gm.log, []);
+  assert.match(gm.toasts.join(), /^Способности применяют с компьютера или планшета\. Урон, хиты и состояния меняются в меню фигурки/);
   dom.setMedia(PHONE, false);
   b.controller.start('t1', 'zap');
   assert.deepEqual(b.log, ['begin'], 'and it follows the change');

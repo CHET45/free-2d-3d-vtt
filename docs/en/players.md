@@ -160,7 +160,9 @@ so does the enlargement of a shown picture.
 
 **On a phone** a held finger works as the right mouse button, and ⌖ brings the camera to your figure. Carry a figure to the edge of the screen and hold it there: the map slides that way and stops when your finger leaves the edge, so a figure crosses a large map in one move. A pinch on a panel does not zoom the page. Press the hit points at
 the bottom to type damage or healing as one number. The button with two heads lists the party: names, hit points and **To the
-figure** for each. It is the same with the phone held sideways. Abilities are cast from a computer or a tablet; a phone has
+figure** for each. It is the same with the phone held sideways: the sheet and the log stand on the right there, as high as the screen, and the
+bottom panel waits until you close them; on a screen narrower than 760 px they cover the map too. In a fight the round bar takes one row there:
+who goes and who is next; “▾” shows everyone, “▴” folds it back. Abilities are cast from a computer or a tablet; a phone has
 no slots for them.
 
 | Key | What it does |

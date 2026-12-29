@@ -753,6 +753,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'players:set': { op: { kind: 'add', name: 'Катя' } },
   'player:admit': { id: 'k1', ok: true },
   'tv:set': { op: { kind: 'sound', on: true } },
+  'tv:connect': { code: '0427' },
   'char:create': { kind: 'pc', name: 'Рин', init: { look: LOOK as Look } },
   'char:patch': {
     id: 'rin',

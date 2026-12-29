@@ -45,6 +45,22 @@ test('the server that leaves still answers with its own scene: the curtain stays
   assert.deepEqual([c.up(), s.off, s.told], [false, 1, [true, false]]);
 });
 
+test('a page that comes back to another scene is covered at once, and stays so until it loads anew', () => {
+  const told = [];
+  const s = { now: 0 };
+  const c = createCurtain({ now: () => s.now, draw: (_title, _what, at, atOnce) => (told.push([atOnce, at().cut]), () => told.push('off')) });
+  c.linked(false);
+  c.linked(true);
+  c.raise(undefined, undefined, true);
+  c.stayed(false);
+  assert.deepEqual([told, c.up()], [[[true, true]], true]);
+  // the table went back meanwhile: this page is right again
+  c.linked(false);
+  c.linked(true);
+  c.stayed(true);
+  assert.deepEqual([told.at(-1), c.up()], ['off', false]);
+});
+
 test('the scene behind rests once the curtain has come in, and goes on when it is off', () => {
   const { s, c } = setup();
   assert.equal(c.hides(), false);

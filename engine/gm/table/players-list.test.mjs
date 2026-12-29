@@ -7,7 +7,7 @@ import { gm, settle, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { after, beforeEach, mock, test } from 'node:test';
 import { CODE_MS, hideCode } from '../link-code.ts';
-import { allLinks, giveChoices, mountPlayersList, personalLink, playerLines, tvLink } from './players-list.ts';
+import { allLinks, giveChoices, mountPlayersList, personalLink, playerLines, tvAddress, tvLink } from './players-list.ts';
 
 beforeEach(() => {
   dom.reset();
@@ -407,7 +407,7 @@ test('the screen for a television: off until the GM makes its link; then the lin
   const b = bench({ link: { url: 'https://x.trycloudflare.com/', reach: 'web' } });
   b.socket.answer('tv:set', () => ({ ok: true }));
   const block = () => b.host.querySelector('.gm-tv');
-  assert.equal(block().querySelector('input'), null);
+  assert.equal(block().querySelectorAll('.gm-player-link').length, 0);
   click(byText(block(), 'button', 'Сделать ссылку'));
   await settle();
   b.socket.fire('tv', { key: NEW, screens: 0 });
@@ -429,10 +429,56 @@ test('the screen for a television: off until the GM makes its link; then the lin
   assert.deepEqual(b.socket.requests('tv:set'), [{ op: { kind: 'new' } }, { op: { kind: 'sound', on: false } }, { op: { kind: 'off' } }]);
   b.socket.fire('tv', null);
   dom.flush();
-  assert.equal(block().querySelector('input'), null);
+  assert.equal(block().querySelectorAll('.gm-player-link').length, 0);
 });
 
-test('the television’s link has its word before the key', () => {
+test('a television is connected by the code on its screen, whether there is a link or not', async (t) => {
+  const b = bench({ link: { url: 'https://x.trycloudflare.com', reach: 'web', home: 'http://192.168.1.5:3000' } });
+  const proto = Object.getPrototypeOf(b.host);
+  const had = Object.getOwnPropertyDescriptor(proto, 'scrollIntoView');
+  t.after(() => (had ? Object.defineProperty(proto, 'scrollIntoView', had) : delete proto.scrollIntoView));
+  const seen = [];
+  Object.defineProperty(proto, 'scrollIntoView', { configurable: true, writable: true, value() { seen.push(text(this)); } });
+  let answer = { ok: false, code: 'not-found', msg: 'с таким кодом телевизор не ждёт: посмотрите на экран, код мог смениться' };
+  b.socket.answer('tv:connect', () => answer);
+  const block = () => b.host.querySelector('.gm-tv');
+  const field = () => block().querySelector('.gm-tv-code');
+  const go = async (code) => {
+    field().value = code;
+    click(byText(block(), 'button', 'Подключить телевизор'));
+    await settle();
+    dom.flush();
+  };
+  // the short address of the home network, though the players' link leads through the internet
+  assert.equal(text(block().querySelector('.gm-tv-address')), '192.168.1.5:3000/tv');
+  for (const bad of ['', '12', 'код']) await go(bad);
+  assert.equal(field().getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(b.socket.requests('tv:connect'), []);
+  await go('123456');
+  assert.match(text(block().querySelector('.gm-error')), /четыре цифры/);
+  assert.match(seen.at(-1), /четыре цифры/, 'in sight under the keyboard of a phone');
+  await go('0427');
+  assert.match(seen.at(-1), /код мог смениться/);
+  assert.match(text(block().querySelector('.gm-error')), /посмотрите на экран, код мог смениться/);
+  assert.equal(field().value, '0427', 'it is there to be mended');
+  answer = { ok: true };
+  await go(' 04 28 ');
+  assert.equal(block().querySelectorAll('.gm-error').length, 0);
+  assert.deepEqual([field().value, field().getAttribute('aria-invalid')], ['', null]);
+  assert.deepEqual(b.socket.requests('tv:connect'), [{ code: '0427' }, { code: '0428' }]);
+  // one more television beside those that have the link
+  b.socket.fire('tv', { key: NEW, screens: 1 });
+  dom.flush();
+  assert.ok(field());
+  assert.equal(block().querySelector('.gm-player-link input').value, `https://x.trycloudflare.com/?tv#key=${NEW}`);
+  b.socket.fire('link', { url: 'https://table.example/', reach: 'web' });
+  dom.flush();
+  assert.equal(text(block().querySelector('.gm-tv-address')), 'https://table.example/tv');
+});
+
+test('the television’s link has its word before the key; the address typed by hand is as short as it can be', () => {
+  assert.equal(tvAddress('http://192.168.1.5:3000/'), '192.168.1.5:3000/tv');
+  assert.equal(tvAddress('https://table.example'), 'https://table.example/tv');
   assert.equal(tvLink('https://table.example/', BAZ), `https://table.example/?tv#key=${BAZ}`);
 });
 

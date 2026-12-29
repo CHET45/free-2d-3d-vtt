@@ -9,7 +9,7 @@ import { ROSTER_UNSETTLED } from '../player-keys.ts';
 import type { Family, TableDeps } from './context.ts';
 
 export const playerHandlers = ({
-  w, keys, journal, fan, deliver, durableNow, record, door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut,
+  w, keys, journal, fan, deliver, durableNow, record, door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut,
   forgetViewer, evictScreens, tellWalls, rollAsks,
 }: TableDeps): Family<PlayerRequests> => ({
   'rename': async (s, req, after) => {
@@ -81,6 +81,30 @@ export const playerHandlers = ({
     announceKeys();
     if ((await r.wait) === 'parked') return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
     return { ok: true };
+  },
+  'tv:connect': async (s, { code }) => {
+    if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
+    const nobody = { ok: false, code: 'not-found', msg: 'с таким кодом телевизор не ждёт: посмотрите на экран, код мог смениться' } as const; // lang: gm
+    // before anything is made, and held while the link is written: a code that leads nowhere leaves no link behind
+    const page = tvDoor.claim(code);
+    if (page === null) return nobody;
+    try {
+      if (keys.tv() === null) {
+        const r = keys.applyTv({ kind: 'new' });
+        if (!r.ok) return r;
+        const made = keys.tv();
+        announceKeys();
+        if ((await r.wait) === 'parked') {
+          keys.undoTv(made);
+          enforceKeys();
+          announceKeys();
+          return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
+        }
+      }
+      return page.give() ? { ok: true } : nobody;
+    } finally {
+      page.leave();
+    }
   },
   'player:admit': async (_s, req) => (door.answer(req.id, req.ok) ? { ok: true } : { ok: false, code: 'not-found' }),
 });

@@ -562,6 +562,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     const alone = state !== null && state.scenes.every((s) => s.id === state?.current);
     render(html`${welcome ? welcomeBlock() : nothing}<section class="gm-item gm-scenes" aria-label=${t('Сцены')}>
       ${form ? formBlock(form) : html`<div class="gm-scenes-line">${levels.open ? nothing : html`<button class="btn" type="button" ${opener('new')} @click=${openForm}>${t('Новая сцена из картинки')}</button>`}${levels.template()}</div>`}
+      <p class="gm-note gm-on-phone">${t('Готовить сцены удобнее на компьютере или планшете: на телефоне карта мала, а это окно закрывает её целиком.')}</p>
       ${done ? html`<p class="gm-note" role="status">${done}</p>` : nothing}
       ${state && !state.canSwitch ? html`<p class="gm-play-error" role="alert">${t('Сервер запущен без переключения сцен. Запускайте его через start.cmd или tools/run.mjs.')}</p>` : nothing}
       ${copying ? copyBlock(copying) : nothing}

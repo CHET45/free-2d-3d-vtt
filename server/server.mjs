@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dataDir, KIT_DIR, KITS, launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
+import { isTvEnter, TV_HEADERS, tvPage } from './tv-enter.mjs';
 import { ENTER_HEADERS, enterPage, GM_ENTER, gmLink } from './gm-enter.mjs';
 import { conceal } from './log-file.mjs';
 import { openLog } from './log.mjs';
@@ -454,7 +455,8 @@ export const cloudflaredHow = (platform = process.platform) => CLOUDFLARED_HOW[p
  * internet is on its way; `missing`: it was asked for, and there is no cloudflared to make it.
  */
 export function playersLink(url, { site = null, local, host = null, dev = false, lan = [], tunnelled = false, missing = false, platform = process.platform }) {
-  if (site || url) return { url: site ?? url, reach: 'web' };
+  if (site) return { url: site, reach: 'web' };
+  if (url) return { url, reach: 'web', ...(lan.length ? { home: lan[0] } : {}) };
   const how = missing ? { cloudflared: cloudflaredHow(platform) } : {};
   // a server told to listen on one address of the network is reached there
   if (!everywhere(host) && !dev && !loopback(host)) return { url: local, reach: 'home', ...how };
@@ -989,6 +991,17 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     answer.after?.();
   }
 
+  /** The page a television opens by hand and what it asks (server/tv-enter.mjs, server/tv-door.ts). */
+  async function tvEnter(req, res) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.writeHead(200, TV_HEADERS);
+      return res.end(req.method === 'HEAD' ? undefined : tvPage(table?.lang() ?? 'ru'));
+    }
+    if (req.method !== 'POST' || !table) return notFound(res);
+    const answer = table.tvAsk(req, await readJson(req, 1000));
+    return answer === null ? notFound(res) : sendJson(res, answer.code, answer.body);
+  }
+
   /** The page of the GM's link and the key it sends (server/gm-enter.mjs). */
   async function gmEnter(req, res) {
     if (req.method === 'GET' || req.method === 'HEAD') {
@@ -1106,6 +1119,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         sendJson(res, 500, { error: `Не получилось. ${WHY}` });
       });
     }
+    if (isTvEnter(path)) return void tvEnter(req, res).catch(() => res.destroy());
     if (path === GM_ENTER) return void gmEnter(req, res).catch(() => res.destroy());
     if (table?.http(req, res, path)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);

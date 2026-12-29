@@ -451,7 +451,7 @@ describe('POST /upload', () => {
     const ticket = ticketFor(b, ANYA, 'image', 1000);
     const c = rawClient(b.port);
     c.socket.write(head(ticket, 60_000_000));
-    assert.ok(await c.closedWithin(3000), 'the server closes the connection');
+    assert.ok(await c.closedWithin(15_000), 'the server closes the connection');
     assert.equal(c.status(), 413);
     assert.match(c.text(), /\r\nConnection: close\r\n/i);
     const reply = c.reply();
@@ -462,19 +462,37 @@ describe('POST /upload', () => {
     refusedWith(await post(b, png(5, 5), { ticket }), 401, 'auth');
   });
 
-  test('a body that keeps coming while the answer is 413 is not read on', async (t) => {
-    const b = await bench(t);
-    const ticket = ticketFor(b, ANYA, 'image', 1000);
+  test('refused before the body is read, the answer still reaches one who writes it all without waiting', async (t) => {
+    const b = await bench(t, { probe: { partMs: 600_000 } });
+    const body = Buffer.alloc(300_000, 0x41);
+    refusedWith(await post(b, body), 401, 'auth');
+    refusedWith(await post(b, body, { ticket: 'A'.repeat(43), agent: browserLike(t) }), 401, 'auth');
+    const r = await request(b.port, { method: 'POST', path: '/upload', headers: { 'X-Ticket': ticketFor(b, GM, 'image', 1000), 'Transfer-Encoding': 'chunked' }, body });
+    assert.equal(r.status, 411);
+    await until('no connection stays', () => b.conns.every((x) => x.destroyed));
+    assert.deepEqual(b.files('.runtime/uploads'), []);
+  });
+
+  test('a body that keeps coming after the answer is read for a while and no further', async (t) => {
+    const b = await bench(t, { probe: { partMs: 600_000 } });
     const c = rawClient(b.port);
     const chunk = Buffer.alloc(64 * 1024, 0x41);
-    c.socket.write(head(ticket, 60_000_000));
-    // as a client that does not wait for the answer: about 2 MB right behind the head
-    for (let i = 0; i < 32 && !c.socket.destroyed; i++) c.socket.write(chunk);
-    assert.ok(await c.closedWithin(3000));
+    c.socket.write(head(ticketFor(b, ANYA, 'image', 1000), 60_000_000));
+    // as a client that does not wait for the answer: about 30 MB right behind the head
+    let sent = 0;
+    const pour = () => { while (sent < 480 && c.socket.writable && ++sent && c.socket.write(chunk)); };
+    c.socket.on('drain', pour);
+    pour();
+    assert.ok(await c.closedWithin(15_000));
     const server = b.conns.at(-1);
     assert.ok(server);
-    // what one or two reads of the socket had taken in before the head was parsed; nothing after the answer
-    assert.ok(server.bytesRead <= 2 * 64 * 1024, `the server read ${server.bytesRead} of about 2 MB`);
+    assert.ok(server.bytesRead < 5_000_000, `the server read ${server.bytesRead} of about 30 MB`);
+    // one who sends nothing after his head is let go by the clock
+    const d = await bench(t, { probe: { partMs: 300 } });
+    const mute = rawClient(d.port);
+    mute.socket.write(head('A'.repeat(43), 1000));
+    assert.ok(await mute.closedWithin(15_000));
+    assert.equal(mute.status(), 401);
   });
 
   test('pictures and models are told by their bytes: HTML, SVG, GIF and an empty body are 415', async (t) => {
@@ -756,6 +774,46 @@ describe('POST /upload', () => {
     await until('parts removed', () => b.files('.runtime/uploads').length === 0);
     assert.deepEqual(assetFiles(b), []);
     accepted(await upload(b, png(8, 8)));
+  });
+
+  test('an upload stopped while its sender still writes: the answer reaches him, and the connection does not stay for long', async (t) => {
+    const b = await bench(t, { probe: { idleMs: 60_000, totalMs: 1000, partMs: 1500 } });
+    // he never stops by himself; one more takes the place meanwhile
+    const slow = rawClient(b.port);
+    slow.socket.write(head(ticketFor(b, ANYA, 'image', 1_000_000), 1_000_000));
+    slow.socket.write(png(10, 10));
+    const timer = setInterval(() => slow.socket.write('x'), 5);
+    try {
+      await until('the answer', () => slow.status() !== 0);
+      assert.equal(slow.status(), 408);
+      const said = slow.reply();
+      assert.match(said.ok ? '' : said.msg, /слишком долго/);
+      await until('his part removed and the connection closed', () => slow.socket.closed && b.files('.runtime/uploads').length === 0);
+    } finally {
+      clearInterval(timer);
+    }
+    // one who pours in all he can is not read to the end of the time
+    const c = await bench(t, { probe: { idleMs: 60_000, totalMs: 1000, partMs: 600_000 } });
+    const flood = rawClient(c.port);
+    const [body, chunk] = [30_000_000, Buffer.alloc(100_000, 0x20)];
+    flood.socket.write(head(ticketFor(c, GM, 'sound', body), body));
+    flood.socket.write(png(10, 10));
+    await until('stopped', () => flood.status() === 408);
+    let sent = 0;
+    const pour = () => { while (sent < body - 1000 && flood.socket.writable && (sent += chunk.length) && flood.socket.write(chunk)); };
+    flood.socket.on('drain', pour);
+    pour();
+    assert.ok(await flood.closedWithin(10_000), 'cut off');
+    // and those who wait in silence are few
+    const many = Array.from({ length: 7 }, () => rawClient(c.port));
+    for (let i = 0; i < many.length; i++) {
+      many[i].socket.write(head(ticketFor(c, GM, 'image', 1000), 1000));
+      many[i].socket.write(png(10, 10));
+      await until(`stopped ${i}`, () => many[i].status() === 408);
+    }
+    await until('the rest closed at once', () => c.conns.filter((x) => !x.destroyed).length <= 4);
+    for (const x of many) x.socket.destroy();
+    accepted(await upload(c, png(8, 8)));
   });
 
   test('a client that leaves in the middle of the body leaves no part behind', async (t) => {

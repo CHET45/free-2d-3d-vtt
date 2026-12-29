@@ -92,6 +92,8 @@ export interface AssetsProbe {
   files?: { each: number; all: number; campaign: number };
   /** An upload slower than SLOW_BYTES a second gives its place up once it ran this long. Default 20 s. */
   slowMs?: number;
+  /** What an upload stopped half-way still sends is read this long after the answer. Default PART_MS. */
+  partMs?: number;
   /** Called before each write to the part file of an upload; what it throws is taken as the error of the write. */
   fault?(step: 'write'): void;
 }
@@ -118,6 +120,14 @@ type Inspected =
 const TICKET_MS = 60_000;
 const OPEN_TICKETS = 2;
 const IN_FLIGHT = 3;
+/**
+ * An upload refused before its body is read, or stopped while it comes: a connection closed at once is reset, and the
+ * client loses the answer it has not read yet. So the rest of the body is read and thrown away for a while, this long and
+ * this much of it at most, of so many uploads at a time.
+ */
+const PART_MS = 2_000;
+const PART_BYTES = 4_000_000;
+const PARTING = 4;
 const IDLE_MS = 30_000;
 const TOTAL_MS = 300_000;
 /** An upload that keeps a place somebody waits for, and brings less than this a second after its first SLOW_MS, is ended. */
@@ -278,7 +288,7 @@ async function openNew(file: string): Promise<FileHandle> {
 }
 
 /** JSON answer of POST /upload. `close`: the body was not read, so the connection cannot carry another request. */
-function reply(res: ServerResponse, status: number, body: object, close: boolean, after?: () => void): boolean {
+function reply(res: ServerResponse, status: number, body: object, close: boolean, after?: () => void, open = false): boolean {
   if (res.headersSent || res.writableEnded || res.destroyed) return false;
   const text = JSON.stringify(body);
   const headers: OutgoingHttpHeaders = {
@@ -289,13 +299,13 @@ function reply(res: ServerResponse, status: number, body: object, close: boolean
   };
   if (close) headers.Connection = 'close';
   res.writeHead(status, headers);
-  res.end(text, after);
+  if (open) res.write(text);
+  else res.end(text, after);
   return true;
 }
 
 /**
- * `unread`: a request whose body is not to be read on: no valid ticket, no usable length, too big, stalled or cut
- * short. It is closed as soon as the answer is out: left alone, Node would read the rest only to throw it away.
+ * `unread`: a request whose body is not to be read on: cut short, or one too many of those `partWith` still reads. It is closed as soon as the answer is out: left alone, Node would read the rest only to throw it away.
  * Without it Node reads the rest, which a valid ticket bounds. Closing on bytes still coming resets the connection,
  * and a client that is still sending, as a browser is, loses the answer with it.
  */
@@ -333,6 +343,7 @@ export async function openAssets(
   const quota = probe.quota ?? LIMITS.uploadQuota;
   const quotaAll = probe.quotaAll ?? LIMITS.uploadQuotaAll;
   const slowMs = probe.slowMs ?? SLOW_MS;
+  const partMs = probe.partMs ?? PART_MS;
   const files = probe.files ?? { each: LIMITS.uploadFiles, all: LIMITS.uploadFilesAll, campaign: LIMITS.assetFiles };
   /** Files the index still has a line for: past it a start would find the index too big and lose the names in it. */
   const roomFor = (role: 'player' | 'gm') => known.size < files.campaign - (role === 'gm' ? 0 : Math.min(LIMITS.assetFilesGm, files.campaign / 5));
@@ -579,6 +590,30 @@ export async function openAssets(
   interface Receiving { owner: string; role: Ticket['role']; since: number; got: number; stop(status: number, code: UploadCode, msg: string): void }
   const receiving = new Map<IncomingMessage, Receiving>();
 
+  /** The stopped uploads whose rest is still read. */
+  const parting = new Set<IncomingMessage>();
+  /** Answers an upload whose body is still coming, then closes its connection. `unread`: nobody reads that body, so it is read here. */
+  function partWith(req: IncomingMessage, res: ServerResponse, status: number, code: UploadCode, msg: string, unread = false): void {
+    if (closed || parting.size >= PARTING || req.readableEnded || req.destroyed) return refuse(res, status, code, msg, req);
+    // whole by its length, but not ended: Node closes the connection with the end of the answer
+    if (!reply(res, status, { ok: false, code, msg }, true, undefined, true)) return void req.destroy();
+    parting.add(req);
+    const over = (): void => {
+      clearTimeout(late);
+      if (parting.delete(req)) res.end(() => req.destroy());
+    };
+    const late = setTimeout(over, partMs);
+    req.once('close', over);
+    if (!unread) return;
+    let spilt = 0;
+    req.on('data', (chunk: Buffer) => {
+      spilt += chunk.length;
+      if (spilt > PART_BYTES) over();
+    });
+    req.once('end', over);
+    req.on('error', over);
+  }
+
   /** Ends the slowest upload of a player that crawls, so that two names sending by the byte cannot keep both places. */
   function freePlace(): boolean {
     const rate = (r: Receiving) => r.got / Math.max(1, performance.now() - r.since) * 1000;
@@ -592,11 +627,11 @@ export async function openAssets(
 
   async function upload(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const t = takeTicket(req.headers['x-ticket']);
-    if (!t) return refuse(res, 401, 'auth', NO_TICKET, req);
+    if (!t) return partWith(req, res, 401, 'auth', NO_TICKET, true);
     const declared = req.headers['content-length'];
     const length = declared === undefined || req.headers['transfer-encoding'] !== undefined ? NaN : Number(declared);
-    if (!Number.isSafeInteger(length) || length < 0) return refuse(res, 411, 'length', 'не указан размер файла', req);
-    if (length > t.max) return refuse(res, 413, 'too-big', `файл больше ${t.max} байт`, req);
+    if (!Number.isSafeInteger(length) || length < 0) return partWith(req, res, 411, 'length', 'не указан размер файла', true);
+    if (length > t.max) return partWith(req, res, 413, 'too-big', `файл больше ${t.max} байт`, true);
     // from here on the ticket bounds the body, so a refusal leaves the rest to Node and the client reads the answer
     // one upload per player name, and the last slot is the GM's alone
     const full = () => {
@@ -626,11 +661,14 @@ export async function openAssets(
     let ended = false;
     /** Sent once the part file is dealt with, so that an answer always tells what is on disk. */
     let answer: (() => void) | null = null;
-    /** Ends an upload while its body is still coming: at once, the part goes after it. */
+    /** What came after the upload was stopped. */
+    let spilt = 0;
+    /** Ends an upload while its body is still coming: its place is free at once, the part goes after it. */
     const stop = (status: number, code: UploadCode, msg: string) => {
       if (stopped) return;
       stopped = true;
-      refuse(res, status, code, msg, req);
+      receiving.delete(req);
+      partWith(req, res, status, code, msg);
     };
     state.stop = stop;
     const idle = setTimeout(() => stop(408, 'io', 'данные перестали приходить, загрузка прервана'), idleMs);
@@ -651,6 +689,11 @@ export async function openAssets(
       }
       // leaving this loop early would destroy the request, and with it the connection the answer has to go out on
       for await (const chunk of req as AsyncIterable<Buffer>) {
+        if (stopped) {
+          spilt += chunk.length;
+          if (spilt > PART_BYTES) break;
+          continue;
+        }
         idle.refresh();
         received += chunk.length;
         state.got = received;
@@ -942,7 +985,7 @@ export async function openAssets(
       closed = true;
       poller.close();
       tickets.clear();
-      for (const req of receiving.keys()) req.destroy();
+      for (const req of [...receiving.keys(), ...parting]) req.destroy();
       index.flushSync();
     },
   };

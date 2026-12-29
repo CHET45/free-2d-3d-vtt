@@ -120,8 +120,14 @@ export function sceneLink(up: boolean): void {
 let ask = (): void => {};
 export const checkScene = (): void => ask();
 
+/** The scene this page was made for; null on a page that follows none. */
+let shown: string | null = null;
+/** Whether the table is on another scene than the page shows: the page is about to load anew. */
+export const elsewhere = (scene: string): boolean => shown !== null && scene !== shown;
+
 /** @param at what is asked: the GM's page of a 2D scene has an address of its own (his places change the `rev`) */
 export function followScene(scene: SceneTag, at = '/scene.json'): void {
+  shown = scene.id ?? null;
   const check = createSceneCheck({
     scene,
     ask: async (signal) => {

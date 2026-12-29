@@ -250,7 +250,8 @@ test('the GM\'s page is told how to get cloudflared only when the link through t
   assert.match(playersLink(null, { ...at, platform: 'linux', missing: true }).cloudflared, /^https:/);
   assert.deepEqual(playersLink(null, at), { url: lan[0], reach: 'home', others: [lan[1]] });
   assert.deepEqual(playersLink(null, { ...at, tunnelled: true }), { url: lan[0], reach: 'soon', others: [lan[1]] });
-  assert.deepEqual(playersLink('https://a.trycloudflare.com', { ...at, tunnelled: true }), { url: 'https://a.trycloudflare.com', reach: 'web' });
+  assert.deepEqual(playersLink('https://a.trycloudflare.com', { ...at, tunnelled: true }), { url: 'https://a.trycloudflare.com', reach: 'web', home: lan[0] }, 'a television at home opens the short address');
+  assert.deepEqual(playersLink('https://a.trycloudflare.com', { ...at, lan: [], tunnelled: true }), { url: 'https://a.trycloudflare.com', reach: 'web' });
   assert.deepEqual(playersLink(null, { ...at, site: 'https://table.example' }), { url: 'https://table.example', reach: 'web' });
   assert.deepEqual(playersLink(null, { ...at, lan: [] }), { url: null, reach: 'offline' });
   assert.deepEqual(playersLink(null, { ...at, dev: true, lan: [] }), { url: null, reach: 'here' });

@@ -70,6 +70,10 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-player-new { display: flex; align-items: flex-end; gap: 6px; }
 .gm-player-new .gm-field { flex: 1; min-width: 0; }
 .gm-player-new .btn { border: 1px solid var(--line); }
+/* typed with a finger, standing at the television */
+.gm-console .gm-tv-code, .gm-console .gm-tv-connect-go { min-height: 44px; }
+.gm-console .gm-tv-code { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.gm-tv-address { display: block; margin: 2px 0; font-size: 15px; color: var(--tx); overflow-wrap: anywhere; }
 .gm-console .inp, .gm-block .inp {
   width: 100%;
   min-width: 0;
@@ -253,10 +257,6 @@ body.placing #app canvas { cursor: crosshair !important; }
 .gm-door[hidden] { display: none; }
 .gm-door-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
 .gm-door-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a phone: who waits at the door stands under the scene's button, whole on the screen */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  .sh-top:has(> .sh-notices .gm-door-row) { flex-wrap: wrap; max-width: calc(100vw / var(--ui, 1) - 24px); }
-}
 
 @media (pointer: coarse) {
   .gm-trow .icon-btn.small, .gm-count .icon-btn.small, .gm-ability-order .icon-btn.small { width: 40px; height: 40px; }
@@ -343,6 +343,19 @@ body.placing #app canvas { cursor: crosshair !important; }
 /* «Показать картинку» and «Показать текст»: the strip over the panel */
 .gm-show { display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw / var(--ui, 1) - 60px)); }
 .gm-show-text { resize: vertical; min-height: 6em; max-height: calc(40vh / var(--ui, 1)); font: inherit; line-height: 1.45; }
+/* a phone upright: the name of a figure has a line of its own, for «Гоблин 1» and «Гоблин 2» are told apart by their end */
+@media (max-width: 480px) {
+  .gm-trow { flex-wrap: wrap; }
+  .gm-trow-name { flex: 1 0 calc(100% - 40px); }
+}
+/* a phone on its side: the rows stand beside one another, or the strip would take the whole height */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .gm-show { flex-flow: row wrap; align-items: center; flex: 0 1 640px; width: auto; min-width: 0; }
+  .gm-show > .inp { flex: 1 1 200px; min-width: 0; }
+  .gm-show > .gm-show-text { flex-basis: 100%; min-height: 0; height: 4.5em; }
+  .sh-opt:has(> .gm-show) { flex-wrap: nowrap; }
+  .gm-show > .gm-deck { flex: 1 0 100%; min-width: 0; }
+}
 .gm-end { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
 .gm-end > h6, .gm-end > .sh-pop-hint { margin: 0; padding-inline: 0; max-width: none; }
 .gm-end .gm-check { align-items: flex-start; font-size: 13px; color: inherit; }

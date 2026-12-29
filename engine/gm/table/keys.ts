@@ -59,7 +59,7 @@ export function gmKeys(): Array<[string, string]> {
   ];
 }
 
-/** The same for a tablet, which has no keys (../touch.ts). */
+/** The same for a finger, which has no keys (../touch.ts). */
 export function gmTouches(): Array<[string, string]> {
   return [
     [t('Задержать палец на фигурке'), t('её меню: скрыть, состояние, повернуть, другой этаж, убрать')],
@@ -72,7 +72,7 @@ export function gmTouches(): Array<[string, string]> {
   ];
 }
 
-/** «Клавиши ведущего» in the help card, «Касания ведущего» on a tablet. */
+/** «Клавиши ведущего» in the help card, «Касания ведущего» on a tablet and a phone. */
 export function mountKeySheet(table: Table): void {
   if (touchPage()) table.ctx.ui.addHelp(t('Касания ведущего'), gmTouches());
   else table.ctx.ui.addHelp(t('Клавиши ведущего'), gmKeys());

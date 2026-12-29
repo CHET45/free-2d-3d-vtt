@@ -77,3 +77,8 @@ export const refusalText = (res: { code: string; msg?: string }): string => (res
 export function uploadErrorText(code: string): string {
   return lookup(UPLOAD, code) ?? t('Не удалось загрузить файл. Попробуйте ещё раз.');
 }
+
+const NO_PHONE = t('Способности применяют с компьютера или планшета');
+/** What a phone says in place of a cast; the game master is told where his part of it is at hand there too. */
+export const noCastsText = (gm: boolean): string =>
+  (gm ? `${NO_PHONE}. ${t('Урон, хиты и состояния меняются в меню фигурки: долгое касание или правый щелчок')}` : NO_PHONE);

@@ -29,6 +29,7 @@ import type { SightStore } from '../sight.ts';
 import type { Sketch } from '../sketch.ts';
 import type { Sound } from '../sound.ts';
 import type { TableIo, TableSocket } from '../table-types.ts';
+import type { TvDoor } from '../tv-door.ts';
 import type { Undo } from '../undo.ts';
 import type { Backups } from '../store/backups.ts';
 import type { Walls } from '../walls.ts';
@@ -55,6 +56,8 @@ export interface TableDeps extends Recorder, Drags,
   Pick<Follow, 'tellSketch' | 'tellWalls' | 'followWalls' | 'followFog' | 'pushEyes' | 'fogTell' | 'eyesOf' | 'wallsAs'> {
   io: TableIo;
   clock(): number;
+  /** The televisions that wait for the GM to type their code. */
+  tvDoor: TvDoor;
   /** The world of the table. */
   w: World;
   opened: OpenWorld;

@@ -490,7 +490,7 @@ export function createStore(deps: StoreDeps): TableStore {
     const another = carried === 0 && !sameViewer(was, { role: 'player', name });
     // a spectator who picks a usable name becomes a player
     mirror.me = { role: 'player', name };
-    deps.prefs.set(PLAYER_NAME_KEY, name);
+    for (const kept of [deps.tab, deps.prefs]) kept.set(PLAYER_NAME_KEY, name);
     const after = mainKey();
     if (carried > 0 && main !== null && after !== null && after !== before) deps.prefs.set(after, main);
     const drops = [...pendingDrops.keys()];

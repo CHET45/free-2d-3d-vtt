@@ -206,8 +206,9 @@ export interface TurnQueueView {
   unseen?: true;
   /**
    * `init`: for the GM and the owner of the figurine, once there is one. `known`: the viewer does not see the figurine
-   * now, but has: it is in none of his `tokens`, and this is all he is told of it. `over`: for a television alone, which
-   * says who goes next: the turn will not stop at this fallen one (`stepsOver`), so every player knows that it fell.
+   * now, but has: it is in none of his `tokens`, and this is all he is told of it. `over`: for those whose page says who
+   * goes next, the GM and a television: the turn will not stop at this fallen one (`stepsOver`), so every player knows that it
+   * fell. No player and no helper is told: it would say what the others know.
    */
   list: Array<{ token: Id; init?: number; known?: KnownFigure; over?: true }>;
 }
@@ -1079,6 +1080,10 @@ export function viewTurn(w: WorldRead, a: Actor): TurnView {
     }
   }
   out.at = lastTold(w, [a], new Set(out.list.map((s) => s.token)));
+  if (a.role === 'gm') {
+    const over = stepsOver(w, a);
+    for (const s of out.list) if (over(s.token)) s.over = true;
+  }
   if (isTv(a)) {
     // the turn is ended by the GM or by the player whose figurine has it, and one who did not see the foe fall stops at him
     const owner = out.at === null ? null : (w.char(w.token(out.at)?.char ?? '')?.owner ?? null);

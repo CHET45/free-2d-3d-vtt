@@ -4,7 +4,7 @@
 // camera (the mockup's #R).
 
 import { iconHtml, type IconId } from './icons.ts';
-import { clampDock, DOCK_BASE, dockMax } from './layout.ts';
+import { clampDock, DOCK_BASE, dockMax, sidewaysDock } from './layout.ts';
 import type { FloatRect } from './prefs.ts';
 import { uiScale } from './ui-scale.ts';
 import { t } from '../../shared/i18n.ts';
@@ -31,7 +31,7 @@ export interface DockDeps {
   /** Parent of the docked panel and of the floating windows. */
   host: HTMLElement;
   /** `height` is the height of the stage, when the caller knows it. */
-  room(): { stage: number; hud: number; height?: number };
+  room(): { stage: number; hud: number; height?: number; /** A phone held sideways: one width for every tab. */ sideways?: boolean };
   /** Live records; the dock writes into them and calls `changed`. */
   widths: Record<string, number>;
   floats: Record<string, FloatRect>;
@@ -177,7 +177,7 @@ export function createDock(deps: DockDeps): Dock {
     root.hidden = !cur;
     if (cur) {
       const room = deps.room();
-      width = clampDock(want(cur), room.stage, room.hud, baseOf(cur));
+      width = room.sideways ? sidewaysDock(room.stage) : clampDock(want(cur), room.stage, room.hud, baseOf(cur));
       root.style.width = `${width}px`;
       root.dataset.tab = cur.def.id;
       // no room beyond the base (the console at 1300 px): the edge offers no resizing it cannot give

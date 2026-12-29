@@ -104,6 +104,11 @@ export function clampDock(want: number, stage: number, hud: number, base: number
   return Math.min(Math.round(Math.max(want, DOCK_MIN)), Math.floor(dockMax(stage, hud, base)));
 }
 
+/** On a phone held sideways the scene shows left of the dock from this width of the stage on; a narrower one the dock covers. */
+const SIDEWAYS_BOTH = 760;
+/** The dock of a phone held sideways, whatever tab it shows: a wide one leaves the scene a part of the screen. */
+export const sidewaysDock = (stage: number): number => (stage >= SIDEWAYS_BOTH ? 460 : Math.max(0, stage - 2 * DOCK_MARGIN));
+
 // ── The bottom panel's own width (interface v2 Task 7). Widths in px. A cell is counted with the gap after it
 // (`cell`), so a grid of n cells is n·cell − gap wide.
 

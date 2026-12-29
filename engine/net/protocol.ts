@@ -3,7 +3,7 @@ import { lang } from '../../shared/i18n.ts';
 import { PROTOCOL } from '../../shared/protocol.ts';
 import { starter } from '../../shared/starter.ts';
 import { curtain } from './scene-curtain.ts';
-import { checkScene, sceneLink } from './scene-follow.ts';
+import { checkScene, elsewhere, sceneLink } from './scene-follow.ts';
 import type { ClientEvents, HandshakeAuth, ServerEvents } from '../../shared/protocol.ts';
 
 export { PROTOCOL } from '../../shared/protocol.ts';
@@ -22,7 +22,11 @@ export function connect(role: 'player' | 'gm', name = '', o: { autoConnect?: boo
   // called before the listeners of the event: the starter content of the table in the language of this page
   if (lang() !== 'ru') socket.onAny((_event, ...args: unknown[]) => args.forEach(starter.fill));
   socket.on('scene', checkScene);
-  socket.on('scene:leave', curtain.raise);
+  socket.on('scene:leave', (title, what) => curtain.raise(title, what));
+  // before the table takes it: the figurines are of a scene this page does not show
+  socket.on('snapshot', (s) => {
+    if (elsewhere(s.scene)) curtain.raise(undefined, undefined, true);
+  });
   socket.on('connect', () => sceneLink(true));
   socket.on('disconnect', () => sceneLink(false));
   return socket;

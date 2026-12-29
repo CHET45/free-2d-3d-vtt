@@ -35,6 +35,17 @@ test('a shown picture takes the focus itself; Tab goes on to the picture, which 
   assert.equal(overlay().querySelector('.sp-box.full'), null);
 });
 
+test('whoever asked hears of a picture opened, changed and closed', () => {
+  const { view, show } = bench();
+  const seen = [];
+  view.onChange(() => seen.push(view.current()?.title ?? null));
+  show({ asset: 'a.png', title: 'Мост' });
+  show({ asset: 'b.png', title: 'Башня' });
+  view.close();
+  view.close();
+  assert.deepEqual(seen, ['Мост', 'Башня', null]);
+});
+
 test('Tab stays inside the picture: past «Закрыть» to the picture and back', () => {
   const t = bench();
   t.show({ asset: 'a.webp', title: '' });

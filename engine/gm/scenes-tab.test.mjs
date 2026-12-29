@@ -64,6 +64,16 @@ test('a fresh copy greets its GM with the first steps until «Понятно» o
   assert.doesNotMatch(text(p.body), /С чего начать/);
 });
 
+test('a phone is told that scenes are better prepared on a larger screen', async () => {
+  const p = page({ scenes: [{ id: 'inn', title: 'Моя', shown: true, kind: '2d' }] });
+  await tick();
+  const note = p.body.querySelector('.gm-on-phone');
+  assert.match(text(note), /удобнее на компьютере или планшете/);
+  // the sheet hides the line everywhere but on a phone
+  const css = readFileSync(new URL('./gm.css', import.meta.url), 'utf8');
+  assert.match(css, /^\.gm-on-phone \{ display: none; \}$/m);
+});
+
 test('the first steps stay past the first scene of its own, marked as they are made, and go only with «Понятно»', async () => {
   const kit = [{ id: 'example', title: 'Таверна', shown: true, kind: '3d', kit: true }];
   const done = (p) => [...p.body.querySelectorAll('.gm-welcome li')].map((li) => li.querySelector('.gm-step-done') !== null);

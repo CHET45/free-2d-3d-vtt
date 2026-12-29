@@ -519,9 +519,12 @@ test('a server killed a moment ago on this computer holds nobody up', async (t) 
     const { takeLock } = await import(${JSON.stringify(new URL('./lock.ts', import.meta.url).href)});
     await takeLock(${JSON.stringify(dir)}, { scene: 'example' });
     setInterval(() => {}, 1_000);
-    process.send({ held: true });`], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    const { thisPlace } = await import(${JSON.stringify(new URL('./this-machine.ts', import.meta.url).href)});
+    process.send({ place: await thisPlace() });`], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
   t.after(() => kid.kill('SIGKILL'));
-  await new Promise((done) => kid.once('message', done));
+  const { place } = await new Promise<{ place: string | null }>((done) => kid.once('message', (m) => done(m as { place: string | null })));
+  // its lock says nothing of the place then, and is watched
+  if (place === null) return t.skip('the system was too busy to name the place to the other server');
   await assert.rejects(takeLock(dir, { scene: 'other' }), new RegExp(String(kid.pid)));
   if (process.platform === 'win32') assert.ok(Math.abs((await startedAt(process.pid))! - (Date.now() - process.uptime() * 1000)) < 5_000);
   const over = new Promise((done) => kid.once('exit', done));

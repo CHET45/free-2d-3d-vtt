@@ -77,6 +77,8 @@ export interface Identity {
   lockedOut(s: TableSocket): Promise<Ack<never>> | null;
   forgetViewer(was: Actor, s: TableSocket): void;
   evictScreens(socket: TableSocket): void;
+  /** Whether a page that plays may come from where these headers say it does. */
+  ownOrigin(headers: IncomingMessage['headers']): boolean;
   /** The handshake: `io.use`. */
   admit(socket: TableSocket, next: (e?: Error) => void): void;
 }
@@ -438,5 +440,5 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
     next();
   }
 
-  return { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit };
+  return { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, ownOrigin, admit };
 }

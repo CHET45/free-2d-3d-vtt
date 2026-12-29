@@ -505,16 +505,48 @@ test('on the second row the bar stands under the notices too, when the link show
   assert.equal(b.hud.style.getPropertyValue('--sh-ty'), '56px');
 });
 
-test('the page knows where the round and the order of turns end: a phone puts its notices under them', () => {
+test('a phone puts its notices, who waits at the door among them, under the top row, the round and the order of turns', () => {
   const b = bench();
   stage1300(b);
   b.shell.relayout();
-  assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '0px', 'no bar');
+  b.shell.top.getBoundingClientRect = () => ({ left: 12, top: 10, right: 300, bottom: 98, width: 288, height: 88 });
+  b.shell.relayout();
+  assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '106px', 'no bar');
   b.shell.strip.getBoundingClientRect = () => ({ left: 400, top: 10, right: 900, bottom: 101, width: 500, height: 91 });
   b.shell.relayout();
   assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '109px');
+  b.shell.strip.getBoundingClientRect = () => ({ left: 400, top: 10, right: 900, bottom: 69, width: 500, height: 59 });
+  b.shell.relayout();
+  assert.equal(b.hud.style.getPropertyValue('--sh-nt'), '106px', 'a bar beside the top row, lower than it');
   const session = readFileSync(new URL('../net/session.css', import.meta.url), 'utf8');
-  assert.match(session, /\.sh-notices > \.net-notices \{[^}]*var\(--sh-nt/);
+  assert.match(session, /\.sh-top > \.sh-notices \{[^}]*var\(--sh-nt/);
+});
+
+test('on a phone held sideways the dock leaves the scene its part, and what stands over the panel gets the middle of it', () => {
+  for (const q of ['(pointer: coarse) and (max-height: 500px) and (max-width: 1000px)', '(max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)']) dom.setMedia(q, true);
+  for (const [stage, dock, middle, lift] of [[844, 460, 187, false], [667, 647, 333.5, true]]) {
+    const b = bench();
+    b.hud.clientWidth = stage;
+    b.shell.dock.addTab({ id: 'a', label: 'А', width: 600, order: 0 });
+    b.shell.dock.show('a');
+    b.shell.relayout();
+    const px = (name) => parseFloat(b.hud.style.getPropertyValue(name));
+    assert.equal(b.shell.dock.width(), dock);
+    assert.equal(px('--sh-dock'), dock + 10, 'the width it has, not the one the tab asks for');
+    assert.equal(px('--sh-hx'), middle);
+    assert.equal(b.hud.querySelector('.sh-dock').classList.contains('sh-lift'), lift);
+    assert.equal(b.hud.classList.contains('sh-covered'), lift, 'the strip of a tool waits under a dock that covers the scene');
+    b.shell.dock.hide();
+    b.shell.relayout();
+    assert.equal(b.hud.classList.contains('sh-covered'), false);
+    // the panel of a player on an upright phone takes all of its width
+    b.shell.hud.root.getBoundingClientRect = () => ({ left: 0, top: 0, right: stage, bottom: 60, width: stage, height: 60 });
+    b.shell.relayout();
+    assert.equal(b.hud.classList.contains('sh-covered'), false, 'with no dock nothing covers the strip');
+    b.hud.remove();
+  }
+  const css = readFileSync(new URL('shell.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hud:has\(> \.sh-dock:not\(\[hidden\]\)\) > \.sh-hud \{ visibility: hidden; \}/, 'a request for a roll would lie over its buttons');
 });
 
 test('on a phone a notice hangs under the order of turns and never pushes it down the map', () => {

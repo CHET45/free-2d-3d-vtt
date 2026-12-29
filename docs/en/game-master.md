@@ -79,11 +79,11 @@ high to be seen is picked by the spot under it.
   do not see hidden figures there.
 - “⋯” renames it, replaces it with the figures chosen now, or deletes it. A deleted one waits under “Deleted” for 30 days.
 
-## On a tablet, without a keyboard or a mouse
+## On a tablet or a phone, without a keyboard or a mouse
 
-The game master’s page on a tablet shows buttons in place of the keys. There is one rule: a finger held on a figure is the
+The game master’s page on a tablet or a phone shows buttons in place of the keys. There is one rule: a finger held on a figure is the
 right mouse button, and what a computer has on a held key is switched on and off here. While the table is linked the screen
-of the tablet stays lit (over an https link), and back from another app the page checks its link at once.
+stays lit (over an https link), and back from another app the page checks its link at once.
 
 - The menu of a figure: hold a finger on it. It has two more rows there, “Turn” and **Choose more…**.
 - **Several figures** in **Tools** (or **Choose more…** in the menu of the first one): touch the figures or draw a frame round
@@ -97,7 +97,18 @@ of the tablet stays lit (over an https link), and back from another app the page
 - Things: in 3D the card has “↺ ↻”, “− +” and “↓ ↑” to turn, scale and lift. On a flat map a thing is only turned.
 - The list of all this is in “⋯” → **Controls** → **The game master’s touches**.
 
-A phone has none of these buttons: the game master’s page is good there for a look and for hit points.
+A phone has every section of the console and all these buttons: a game begun at the computer can be led to its end from a
+phone. Five things differ.
+
+- Upright, the console covers the whole map. It steps aside by itself when you place a figure, paint the fog or take another
+  tool. Sideways the map shows to the left of it, if the screen of the phone is at least 760 px wide.
+- Scenes are better prepared on a computer or a tablet: a finger cannot put walls and cells exactly on a small map.
+- Abilities are not cast from a phone, by the game master either. Damage, hit points and conditions are in the menu of a
+  figure: hold a finger on it.
+- In a fight, with the phone sideways, the round bar is folded into one row: “‹”, **Next turn**, who goes and who is next. “▾” opens
+  the whole order, **List** and **End the fight**; a dot on it says that somebody who came later is not in the order yet.
+- While a panel is open on a phone held sideways, the bottom panel is hidden; close the panel and it is back. The strip
+  of a tool waits in the same way when the panel covers the whole map.
 
 ## Taking back the last step
 
@@ -428,15 +439,19 @@ by a typed name, where anybody could come in under the name of the helper. The h
   as your own, is switched back by hand. On a pause they do not move the turn.
 - Taking the tick away, **New key** and **Delete** work at once, on an open page too. A new key switches the help off.
 
-“Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
-the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and
+“Players” → “Screen for a television” is for a big screen in the room. Open the short address written
+there, of the kind `192.168.1.5:3000/tv`, in the television's browser: it shows a code of four figures. Type it into “Code
+on the television” and press **Connect a television**. The whole screen is then the scene as all the players' characters see it together: fog, walls and
 darkness count, and what you keep hidden stays hidden. In large letters it shows the round, whose turn it is and
-who goes next, open rolls, the pictures you show to everybody and the pause.
+who goes next, open rolls, the pictures you show to everybody and the pause. Above a shown picture or text one
+narrow row is left with the round, whose turn it is and the pause.
 
 - There is nothing to press on it. The view keeps the characters in the picture, in a fight the foes near them too, and
   after a lost connection, a restart or a change of scene the screen comes back by itself.
-- The link is long to type with a remote. It is easier to connect a laptop to the television, or to mirror a tablet or a
-  phone that opened it by the code.
+- The code changes every five minutes: type the one on the screen now, and only off your own screen: a code somebody sent
+  you shows the scene to whoever sent it. If the television shows a code again after yours was accepted, type the new one:
+  the table was started anew in between. Until a code is typed the television shows nothing of the campaign. A screen once connected remembers its link and opens the table by itself.
+- **Make a link** gives the same link whole, for a laptop or a tablet that is to be the screen.
 - At an address like `http://192.168…` the browser cannot keep the screen from going out: switch off the screen saver and
   the automatic power-off of the television.
 - **Look here** turns it as it turns the players' views. While the players' views are locked, it stays where you turned it.

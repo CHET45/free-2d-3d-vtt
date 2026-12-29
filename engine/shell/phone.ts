@@ -11,17 +11,25 @@ export const PHONE_SIDEWAYS = '(pointer: coarse) and (max-height: 500px) and (ma
 /** A phone held either way. */
 export const PHONE = `(max-width: 760px), ${PHONE_SIDEWAYS}`;
 
-const query = (): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(PHONE) : null);
+const ask = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
+const query = (): MediaQueryList | null => ask(PHONE);
 
 /** Whether the page is on a phone now; it changes while the page is open (a turn, a window made narrow). */
 export const isPhone = (): boolean => query()?.matches === true;
+
+/** Whether it is a phone held on its side. */
+export const isSideways = (): boolean => ask(PHONE_SIDEWAYS)?.matches === true;
 
 /** Whether what is pressed here has to be as big as a finger: a phone, or a tablet. */
 export const isTouch = (): boolean => isPhone() || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 
 /** Calls `fn` each time the page becomes a phone's or stops being one; the function returned ends it. */
-export function onPhone(fn: () => void): () => void {
-  const q = query();
+export const onPhone = (fn: () => void): (() => void) => follow(query(), fn);
+
+/** Calls `fn` each time a phone is laid on its side or stood up again. */
+export const onSideways = (fn: () => void): (() => void) => follow(ask(PHONE_SIDEWAYS), fn);
+
+function follow(q: MediaQueryList | null, fn: () => void): () => void {
   q?.addEventListener('change', fn);
   return () => q?.removeEventListener('change', fn);
 }

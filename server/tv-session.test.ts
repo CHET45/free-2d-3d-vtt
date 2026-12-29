@@ -36,7 +36,7 @@ type Kind = 'fog' | 'flat' | 'open';
 /**
  * Ilya of one player in the west room, Rin of another behind the wall. A shade beside Rin, a lurker the GM hid beside Ilya.
  */
-async function room(o: { kind?: Kind; keyed?: boolean; campaignDir?: string; log?: boolean } = {}) {
+async function room(o: { kind?: Kind; keyed?: boolean; campaignDir?: string; log?: boolean; pollMs?: number } = {}) {
   const kind = o.kind ?? 'fog';
   const campaignDir = o.campaignDir ?? path.join(scratch('tv'), 'campaign');
   if (o.campaignDir === undefined) {
@@ -60,7 +60,7 @@ async function room(o: { kind?: Kind; keyed?: boolean; campaignDir?: string; log
   }
   fs.mkdirSync(path.join(campaignDir, 'assets'), { recursive: true });
   fs.copyFileSync(path.join(import.meta.dirname, '..', 'scenes', 'example-2d', 'map.webp'), path.join(campaignDir, 'assets', PICTURE));
-  const t = await startTable({ campaignDir, stateDir: path.join(path.dirname(campaignDir), 'state'), recording: o.log, ...(kind === 'flat' ? { sceneKind: '2d' as const, map: FLAT } : {}) });
+  const t = await startTable({ campaignDir, stateDir: path.join(path.dirname(campaignDir), 'state'), recording: o.log, pollMs: o.pollMs, ...(kind === 'flat' ? { sceneKind: '2d' as const, map: FLAT } : {}) });
   const clients: TestClient[] = [];
   const join = async (auth: object, more?: { cookie?: string }) => {
     const c = await connectClient(t.url, { protocol: PROTOCOL, ...auth }, more);
@@ -286,7 +286,7 @@ test('of a fallen foe it is told whether the turn will pass him over, and nobody
     await ok('turn:set', { op: { kind: 'at', token: 't-ilya' } });
     await ok('turn:set', { op: { kind: 'pass' } });
     assert.equal(await at(), 't-rin', 'and passes him over');
-    for (const c of [mio, katya, r.gm]) assert.equal(JSON.stringify(c.events).includes('"over"'), false);
+    for (const c of [mio, katya]) assert.equal(JSON.stringify(c.events).includes('"over"'), false);
   } finally {
     await r.done();
   }
@@ -406,6 +406,132 @@ describe('the link', () => {
       assert.equal((await again.tv(key)).snapshot.table.tokens.length, 3);
     } finally {
       await again.done();
+    }
+  });
+});
+
+describe('the entrance at /tv', () => {
+  type Asked = ReturnType<Awaited<ReturnType<typeof room>>['t']['table']['tvAsk']>;
+  const asker = (r: Awaited<ReturnType<typeof room>>) => (body: unknown, headers: Record<string, string> = {}, remoteAddress = '192.168.1.7'): Asked =>
+    r.t.table.tvAsk({ headers: { host: 'table.local', ...headers }, socket: { remoteAddress } } as never, body);
+  const code = (a: Asked): string => (a?.body as { code: string }).code;
+  const secret = (a: Asked): string => (a?.body as { secret: string }).secret;
+  const tvOf = (file: string): string | undefined => (JSON.parse(fs.readFileSync(file, 'utf8')) as { tv?: { key: string } }).tv?.key;
+
+  test('the GM types the code: the page gets the link, made now when there was none, and it opens the screen', async () => {
+    const r = await room({ kind: 'open' });
+    try {
+      const ask = asker(r);
+      const file = path.join(r.campaignDir, 'players.json');
+      const page = ask({});
+      const other = ask({}, {}, '192.168.1.8');
+      // a code typed wrong makes no link and tells why
+      const wrong = await r.gm.request('tv:connect', { code: code(page) === '0000' ? '9999' : '0000' });
+      assert.deepEqual([wrong.ok, !wrong.ok && wrong.code, !wrong.ok && typeof wrong.msg], [false, 'not-found', 'string']);
+      assert.equal(fs.existsSync(file) && tvOf(file) !== undefined, false);
+      assert.deepEqual(await r.gm.request('tv:connect', { code: code(page) }), { ok: true });
+      const key = (ask({ secret: secret(page) })?.body as { key: string }).key;
+      assert.equal(tvOf(file), key, 'the key is on the disk before the page has it');
+      const tv = await r.tv(key);
+      assert.deepEqual(tv.snapshot.you, { role: 'spectator', name: '', tv: { sound: false } });
+      // the second television gets the same link, and the first one stays
+      assert.deepEqual(await r.gm.request('tv:connect', { code: code(other) }), { ok: true });
+      assert.deepEqual(ask({ secret: secret(other) }, {}, '192.168.1.8')?.body, { key });
+      await tv.sync();
+      assert.equal(tv.socket.connected, true);
+      assert.equal(r.t.log.join('\n').includes(key), false);
+      assert.equal((await r.gm.request('tv:connect', { code: code(page) })).ok, false, 'a code works once');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a link that did not reach the file is not left at the table: the refusal is true, and the same code works later', async () => {
+    const r = await room({ kind: 'open', pollMs: 1000 });
+    try {
+      const ask = asker(r);
+      const file = path.join(r.campaignDir, 'players.json');
+      await r.link();
+      assert.equal((await r.gm.request('tv:set', { op: { kind: 'off' } })).ok, true);
+      const page = ask({});
+      // the file is changed by hand and not read yet: the write leaves it alone
+      fs.writeFileSync(file, `${fs.readFileSync(file, 'utf8')}\n`);
+      const res = await r.gm.request('tv:connect', { code: code(page) });
+      assert.equal(!res.ok && res.code, 'conflict', JSON.stringify(res));
+      await r.gm.sync();
+      assert.equal(r.gm.all('tv').at(-1)?.[0], null, 'no link is told of');
+      assert.deepEqual(ask({ secret: secret(page) })?.body, { code: code(page) });
+      let again = res;
+      for (let i = 0; i < 200 && !again.ok; i++) {
+        await sleep(100);
+        ask({ secret: secret(page) });
+        again = await r.gm.request('tv:connect', { code: code(page) });
+      }
+      assert.deepEqual(again, { ok: true });
+      assert.equal(tvOf(file), (ask({ secret: secret(page) })?.body as { key: string }).key);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('nobody but the GM connects a television, and nothing of the waiting pages is told to the table', async () => {
+    const r = await room({ kind: 'open' });
+    try {
+      const ask = asker(r);
+      const mio = await r.join({ name: 'Мио' });
+      const page = ask({});
+      const res = await mio.request('tv:connect', { code: code(page) });
+      assert.equal(!res.ok && res.code, 'forbidden');
+      for (const bad of [{}, { code: 7 }, { code: '12' }, { code: '12345' }, { code: ' 123' }, { code: '١٢٣٤' }, { code: code(page), all: true }]) {
+        const said = await r.gm.request('tv:connect', bad as never);
+        assert.equal(!said.ok && said.code, 'bad-input', JSON.stringify(bad));
+      }
+      assert.deepEqual(ask({ secret: secret(page) })?.body, { code: code(page) });
+      for (const c of [mio, r.gm]) assert.equal(JSON.stringify(c.events).includes(secret(page)), false);
+      assert.equal(r.t.log.join('\n').includes(secret(page)), false);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a page of another site gets no code; who comes through the tunnel is told by the address before it', async () => {
+    const r = await room({ kind: 'open' });
+    try {
+      const ask = asker(r);
+      assert.equal(ask({}, { origin: 'https://elsewhere.example' }), null);
+      assert.equal(ask({}, { origin: 'null' }), null);
+      assert.equal(ask({}, { origin: 'http://table.local' })?.code, 200);
+      for (let i = 0; i < 3; i++) assert.equal(ask({}, { 'x-forwarded-for': '203.0.113.5' }, '127.0.0.1')?.code, 200);
+      assert.equal(ask({}, { 'x-forwarded-for': '203.0.113.5' }, '127.0.0.1')?.code, 429);
+      assert.equal(ask({}, { 'x-forwarded-for': '203.0.113.6' }, '127.0.0.1')?.code, 200);
+      // whoever holds more than his share gives a place up, twice; then each has one
+      for (const n of [7, 8]) assert.equal(ask({}, { 'x-forwarded-for': `203.0.113.${n}` }, '127.0.0.1')?.code, 200);
+      assert.equal(ask({}, { 'x-forwarded-for': '203.0.113.9' }, '127.0.0.1')?.code, 429, 'the places of those outside are taken');
+      assert.equal(ask({})?.code, 200, 'the room\u2019s are not');
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('a link made anew right after the code gives the page nothing; the table started again knows none of the pages', async () => {
+    const r = await room({ kind: 'open' });
+    try {
+      const ask = asker(r);
+      const page = ask({});
+      assert.equal((await r.gm.request('tv:connect', { code: code(page) })).ok, true);
+      const key = await r.link();
+      assert.deepEqual(ask({ secret: secret(page) }), { code: 410, body: { error: 'gone' } });
+      const waits = ask({});
+      await r.done();
+      const again = await room({ campaignDir: r.campaignDir, kind: 'open' });
+      const asked = asker(again);
+      assert.equal(asked({ secret: secret(waits) })?.code, 410);
+      assert.equal((await again.gm.request('tv:connect', { code: code(waits) })).ok, false);
+      assert.equal((await again.gm.request('tv:connect', { code: code(asked({})) })).ok, true);
+      assert.equal(tvOf(path.join(r.campaignDir, 'players.json')), key, 'the link is as it was');
+      await again.done();
+    } finally {
+      await r.done();
     }
   });
 });

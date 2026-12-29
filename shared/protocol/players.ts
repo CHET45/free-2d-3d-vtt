@@ -12,6 +12,8 @@ export interface PlayersLink {
   reach: 'web' | 'home' | 'soon' | 'here' | 'offline';
   /** This computer's other addresses in the home network: the first one may belong to a VPN. */
   others?: string[];
+  /** With `reach: 'web'` through the table's own tunnel: this computer in the home network, a short address for a television to open by hand. */
+  home?: string;
   /** A link through the internet was asked for and this computer has no cloudflared: the command that installs it, or the address of the page about it. */
   cloudflared?: string;
 }
@@ -68,6 +70,8 @@ export interface PlayerRequests {
   'players:set':    { req: { op: PlayersOp };                                        res: {} };
   /** GM only: the link of the screen for a television; it comes back as the event `tv`. */
   'tv:set':         { req: { op: TvOp };                                             res: {} };
+  /** GM only: the television that shows this code at `/tv` gets the link, made now when there is none (server/tv-door.ts). */
+  'tv:connect':     { req: { code: string };                                         res: {} };
   /** GM only: the answer to a browser that waits (`Knock`). */
   'player:admit':   { req: { id: Id; ok: boolean };                                  res: {} };
 }

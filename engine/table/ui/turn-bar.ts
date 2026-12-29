@@ -1,12 +1,13 @@
 // The one bar of the fight (the approved mockup's #turn): the fight is by rounds,
 // so the bar is the round counter of the table in one glass row, and on the GM page his buttons beside it («Назад»,
 // «Следующий раунд»); under it, while the GM keeps an order of turns, its portraits (turn-strip.ts). The shell places it
-// (layout.ts, placeTurn) from the widths it reports. Public code binds no key.
+// (layout.ts, placeTurn) from the widths it reports. On a phone held sideways, while somebody goes, all of it is one row: the
+// round, the buttons that pass the turn, the one who goes and the next; «▾» opens the rest. Public code binds no key.
 
 import { html, nothing, render } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
 import type { TurnOut } from '../../shell/layout.ts';
-import { isPhone, onPhone } from '../../shell/phone.ts';
+import { isPhone, isSideways, onPhone, onSideways } from '../../shell/phone.ts';
 import type { TurnSource } from '../../shell/shell.ts';
 import { panelBox } from '../../shell/ui-scale.ts';
 import { roundLabel } from '../state/turn.ts';
@@ -28,6 +29,8 @@ export interface TurnBarView extends View, TurnSource {}
 
 /** A width that shrinks by less than this is reported as before: rounding between forms cannot flip the form every frame. */
 const HYSTERESIS = 2;
+/** Between the bar and the strip beside it (turns.css `.fold`). */
+const FOLD_GAP = 6;
 
 export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions = {}): TurnBarView {
   const { store } = table;
@@ -35,9 +38,21 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   let reported: { full: number; short: number; min: number } | null = null;
   /** The bar is drawn once the first snapshot came, and stays: a lost link greys it instead of hiding it. */
   let seen = false;
+  /** The whole bar was asked for on a phone held sideways; the next fight begins folded again. */
+  let whole = false;
 
   const middle = createTurnMiddle();
   const word = createTurnWord(table, () => refresh());
+
+  const canFold = (): boolean => {
+    const queue = store.turn()?.queue;
+    // the GM has the order to make before anybody goes; a player is not told of one he does not see
+    return queue !== undefined && (queue.at !== null || table.role === 'player') && isSideways();
+  };
+  const flip = (): void => {
+    whole = !whole;
+    refresh();
+  };
 
   function template(): Tpl {
     const ready = store.phase() === 'ready';
@@ -54,9 +69,15 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
       reported = null;
       return nothing;
     }
+    if (turn?.queue === undefined || turn.queue.at === null) whole = false;
+    const folds = canFold();
+    const goes = turn?.queue !== undefined && turn.queue.at !== null;
+    // two of them and no buttons: nothing is left to open
+    const more = folds && goes && (extra !== nothing || (turn?.queue?.list.length ?? 0) > 2);
     return html`<div class=${classMap({ 'sh-glass': true, 'turn-bar': true, dim: !ready })} role="group" aria-label=${t('Раунд')}>
       ${label === null ? nothing : html`<span class="sh-chip turn-round" title=${t('Раунд стола: длительные эффекты считаются по раундам')}>${label}</span>`}${extra}
-    </div>${turnStrip(table, word)}`;
+      ${more ? html`<button type="button" class="sh-ib turn-all" aria-expanded=${String(whole)} title=${t('Весь порядок ходов и все кнопки боя')} aria-label=${t('Весь порядок ходов и все кнопки боя')} @click=${flip}>${whole ? '▴' : '▾'}</button>` : nothing}
+    </div>${turnStrip(table, word, folds && goes && !whole)}`;
   }
 
   const steady = (last: number | undefined, now: number): number =>
@@ -69,7 +90,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     host.style.maxWidth = '';
     const strip = host.querySelector('.turn-strip');
     const row = widthOf(bar);
-    const w = strip ? Math.max(row, widthOf(strip)) : row;
+    const w = !strip ? row : host.classList.contains('fold') ? row + FOLD_GAP + widthOf(strip) : Math.max(row, widthOf(strip));
     reported = { full: steady(reported?.full, w), short: steady(reported?.short, w), min: steady(reported?.min, w) };
     return reported;
   }
@@ -80,6 +101,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
     queued = false;
     if (dead) return;
     render(template(), host);
+    host.classList.toggle('fold', canFold() && !whole);
     o.painted?.();
   }
   function refresh(): void {
@@ -90,6 +112,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   // the GM's «Закончить бой» also stands there for a zone that still lasts
   const off = store.on(['turn', 'phase', 'tokens', 'chars', ...(o.extra ? ['objects' as const] : [])], refresh);
   const offPhone = onPhone(refresh);
+  const offSideways = onSideways(refresh);
   paint();
 
   return {
@@ -104,6 +127,7 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
       dead = true;
       off();
       offPhone();
+      offSideways();
       render(nothing, host);
     },
   };

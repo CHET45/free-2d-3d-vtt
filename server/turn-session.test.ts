@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { PROTOCOL } from '../shared/protocol.ts';
+import { turnPair } from '../engine/table/state/turn.ts';
 import type { Delta, Requests } from '../shared/protocol.ts';
 import { printTable } from '../shared/stable-json.ts';
 import type { Character, Token } from '../shared/model.ts';
@@ -271,6 +272,7 @@ describe('the order of turns over real sockets', () => {
 
   test('«Следующий ход» steps over a fallen opponent, never a character of a player, and tells a player of no hidden one', async () => {
     const r = await fight();
+    const gmStore = { me: () => ({ role: 'gm' }), charOf: () => undefined, token: () => undefined, hpOf: () => null } as unknown as Parameters<typeof turnPair>[0];
     try {
       const gm = await r.gm();
       const mio = await r.player('Мио');
@@ -284,8 +286,13 @@ describe('the order of turns over real sockets', () => {
         return `${held(gm)!.round} ${held(gm)!.queue!.at} ${held(mio)!.queue!.at}`;
       };
       const pass = async () => {
+        await gm.sync();
+        const pair = turnPair(gmStore, held(gm)!.queue!);
         assert.equal(await op(r, gm, { kind: 'pass' }), 'ok');
-        return both();
+        const now = await both();
+        // the folded strip of his phone promised it; nobody goes before the first turn
+        if (pair.length > 0) assert.equal(held(gm)!.queue!.at, pair.at(-1));
+        return now;
       };
       assert.equal(await hp('t-gob', 0), 'ok');
       assert.equal(await send(r, gm, 'char:patch', { id: 'aoi', set: { vitals: { hp: 0, hpMax: 10 } } }), 'ok');
@@ -315,6 +322,7 @@ describe('the order of turns over real sockets', () => {
 
       // the hidden one falls: the turn that ends at the player's own press waits at it as before, the GM's steps over it
       assert.equal(await hp('t-ambush', 0), 'ok');
+      assert.doesNotMatch(JSON.stringify(mio.events), /"token":"[^"]*","over"/, 'no player is told whom the turn passes over');
       await op(r, gm, { kind: 'at', token: 't-rin' });
       assert.equal(await op(r, mio, { kind: 'done', round: 1, at: 't-rin' }), 'ok');
       assert.equal(await both(), '1 t-ambush t-rin');

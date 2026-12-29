@@ -778,6 +778,48 @@ test('a new link pasted into a page cut off in the middle of the game: the page 
   assert.equal(card(), null);
 });
 
+test('two players at one browser: the refused page of one is not let in by the link of the other, only by his own new one', async (t) => {
+  t.after(() => delete location.href);
+  const [NEW, ANYA] = ['BazBazBazBazBazBazBaz7', 'BazBazBazBazBazBazBaz8'];
+  at(`http://localhost:3143/#key=${KEY}`);
+  await openPage();
+  await settle();
+  // the page holds one key for the whole run of these tests: this one is told now
+  socket.fire('key', KEY);
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Мио', keyed: true } }));
+  const beside = (key, name) => {
+    localStorage.setItem('dnd3d-player-key', key);
+    localStorage.setItem('dnd3d-player-key-of', `${key} ${name}`);
+    for (const fn of onWindow.get('storage')) fn({ key: 'dnd3d-player-key-of', newValue: `${key} ${name}` });
+  };
+  beside(ANYA, 'Аня');
+  socket.fire('bye', 'key');
+  socket.down('io server disconnect');
+  const before = socket.connects;
+  assert.ok(document.querySelector('.net-key[data-modal]'));
+  beside(ANYA, 'Аня');
+  assert.deepEqual([socket.connects, socket.auth.key], [before, KEY]);
+  beside(NEW, 'Мио');
+  assert.deepEqual([socket.connects, socket.auth.key], [before + 1, NEW]);
+  assert.equal(document.querySelector('.net-key[data-modal]'), null);
+  assert.equal(sessionStorage.getItem('dnd3d-player-key'), NEW);
+});
+
+test('a typed name is of the tab: another one typed beside it changes nothing here, and is the one a new tab begins with', async () => {
+  const { loadName } = await import('./player-link.ts');
+  returning();
+  await openPage();
+  await settle();
+  localStorage.setItem('dnd3d-player-name', 'Мио');
+  assert.equal(loadName(), 'Аня');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Аня' } }));
+  assert.equal(localStorage.getItem('dnd3d-player-name'), 'Мио', 'a page that comes back is no news');
+  sessionStorage.clear();
+  assert.equal(loadName(), 'Мио');
+});
+
 test('another personal link opened in the tab of the game: what is typed is sent first, the page goes on by the new one', async (t) => {
   t.after(() => delete location.href);
   at(`http://localhost:3143/#key=${KEY}`);

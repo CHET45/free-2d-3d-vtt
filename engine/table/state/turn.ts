@@ -6,6 +6,7 @@
 import { conditionName } from '../../../shared/conditions.ts';
 import { roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
 import type { Rounds } from '../../../shared/lasting.ts';
+import { FIRST_ROUND, passTurn } from '../../../shared/turn.ts';
 import type { Condition, Id } from '../../../shared/model.ts';
 import type { TurnOp } from '../../../shared/protocol.ts';
 import type { CharView, TokenView, TurnQueueView } from '../../../shared/view.ts';
@@ -66,6 +67,31 @@ export function fallenHere(s: FallSource, id: Id): boolean {
   return tok.down === true || (hp !== null && hp.hpMax > 0 && hp.hp <= 0);
 }
 
+/** A foe who lies there: the turn steps over him once everybody who sees him knows it. */
+function foeDown(s: FallSource & Pick<TableStore, 'charOf'>, id: Id): boolean {
+  const c = s.charOf(id);
+  return c !== undefined && c.kind !== 'pc' && c.owner === null && fallenHere(s, id);
+}
+
+/**
+ * Whom the folded strip keeps: the one who goes and the next. For the GM, whose button stands beside it, that is the one his
+ * press gives the turn to, by the step of the server itself (`passTurn`). For anybody else it is the first who is no foe
+ * lying there, read from what the page shows anyway: so it tells nobody whether the turn will stop at a fallen one.
+ */
+export function turnPair(s: FallSource & Pick<TableStore, 'charOf' | 'me'>, queue: TurnQueueView): Id[] {
+  const i = queue.at === null || queue.unseen ? -1 : queue.list.findIndex((x) => x.token === queue.at);
+  if (i < 0) return [];
+  const { at, list } = queue;
+  if (s.me().role === 'gm') {
+    const over = new Set(list.flatMap((x) => (x.over ? [x.token] : [])));
+    const next = passTurn({ round: FIRST_ROUND, queue: { at, list: list.map(({ token, init }) => ({ token, init: init ?? null })) } }, (id) => over.has(id)).queue?.at ?? at!;
+    return next === at ? [next] : [at!, next];
+  }
+  const after = [...queue.list.slice(i + 1), ...queue.list.slice(0, i)]
+    .find((x) => (x.known !== undefined || s.charOf(x.token) !== undefined) && !foeDown(s, x.token));
+  return after === undefined ? [queue.list[i].token] : [queue.list[i].token, after.token];
+}
+
 /**
  * The names of the one who goes and of the one after him, as a screen that only watches says them; '' for nobody. Read from
  * what it was sent alone, as the strip of a player is: one between them that it does not know leaves the words as they are.
@@ -76,12 +102,8 @@ export function turnNames(s: FallSource & Pick<TableStore, 'charOf' | 'nameOf'>,
   const i = queue?.at == null ? -1 : queue.list.findIndex((x) => x.token === queue.at);
   if (!queue || i < 0) return { now: '', next: '' };
   const name = (x: TurnQueueView['list'][number]): string => x.known?.name ?? s.nameOf(x.token);
-  const foeDown = (x: TurnQueueView['list'][number]): boolean => {
-    const c = s.charOf(x.token);
-    return c !== undefined && c.kind !== 'pc' && c.owner === null && fallenHere(s, x.token);
-  };
   const after = [...queue.list.slice(i + 1), ...queue.list.slice(0, i)].find((x) => x.over !== true);
-  return { now: name(queue.list[i]), next: after === undefined || foeDown(after) ? '' : name(after) };
+  return { now: name(queue.list[i]), next: after === undefined || foeDown(s, after.token) ? '' : name(after) };
 }
 
 /** One lasting thing on a figurine as its chip shows it. */

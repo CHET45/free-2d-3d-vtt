@@ -213,6 +213,99 @@ test('the GM\'s link holds the key after #; its page takes it off the address an
   assert.equal(crashed(), false, out);
 });
 
+test('a television opens /tv, shows a code, and is given its link once the GM typed it; the page knows nothing of the table', async () => {
+  const at = `http://127.0.0.1:${port}`;
+  const page = await fetch(`${at}/tv`);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /<html lang="en">/);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('set-cookie'), null);
+  const csp = page.headers.get('content-security-policy');
+  assert.match(csp, /default-src 'none'/);
+  for (const tag of ['script', 'style']) {
+    const text = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)[1];
+    assert.ok(csp.includes(createHash('sha256').update(text).digest('base64')), tag);
+  }
+  assert.doesNotMatch(html, /(?:src|href)="(?!data:)/);
+  for (const told of [scene, 'Кампания']) assert.ok(!html.includes(told), told);
+  assert.equal([...page.headers].some(([k, v]) => k === 'x-campaign' || v.includes(scene)), false);
+  // a remote types capitals; the shell of the table stands at no such address
+  for (const path of ['/TV', '/tv/']) assert.equal(await (await fetch(at + path)).text(), html);
+  assert.equal((await fetch(`${at}/tv/x`)).status, 404);
+  assert.equal((await fetch(`${at}/tv`, { method: 'PUT' })).status, 404);
+  const post = (body, headers = {}) => fetch(`${at}/tv`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  assert.equal((await post('{}', { origin: 'https://elsewhere.example' })).status, 404);
+  for (const body of ['', 'null', '[]', `{"secret":"${'x'.repeat(5000)}"}`]) assert.equal((await post(body)).status, 400, body.slice(0, 20));
+
+  /** The page's own script on a stand-in browser that asks this server; its waits are cut short. */
+  const visit = (o = {}) => {
+    const el = (id) => ({ textContent: '', getAttribute: (name) => new RegExp(`id="${id}"[^>]*${name}="([^"]*)"`).exec(html)[1] });
+    const seen = { went: null, asked: [], answers: [], waits: [], code: el('code'), said: el('said'), off: false, down: false };
+    const location = { pathname: '/tv', replace: (to) => { seen.went = to; } };
+    const ask = async (to, req) => {
+      seen.asked.push([to, req.body]);
+      if (seen.down) throw new Error('no network');
+      if (o.answer) return o.answer();
+      const r = await fetch(at + to, { ...req, headers: { ...req.headers, origin: at } });
+      seen.answers.push(await r.clone().text());
+      return r;
+    };
+    const wait = (fn, ms) => (ms >= 10_000 && !o.late ? setTimeout(() => {}, 0) : setTimeout(() => { seen.waits.push(ms); if (!seen.off) fn(); }, 15));
+    new Function('document', 'location', 'fetch', 'setTimeout', 'clearTimeout', /<script>([\s\S]*?)<\/script>/.exec(html)[1])({ getElementById: (id) => seen[id] }, location, ask, wait, clearTimeout);
+    return seen;
+  };
+  const until = async (ok, what) => {
+    for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(ok(), what);
+  };
+  const key = readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim();
+  const gm = io(at, { transports: ['websocket'], auth: { role: 'gm', name: '', protocol: PROTOCOL }, extraHeaders: { cookie: `gmkey=${encodeURIComponent(key)}` } });
+  const tv = visit();
+  const other = visit();
+  try {
+    await until(() => /^\d{4}$/.test(tv.code.textContent) && /^\d{4}$/.test(other.code.textContent), 'both show a code');
+    assert.match(tv.said.textContent, /Waiting for the game master/);
+    const code = tv.code.textContent;
+    // the table goes away for a while: no code stands on the screen that would lead to nobody
+    tv.down = true;
+    await until(() => tv.code.textContent === '', 'the code is taken off');
+    assert.match(tv.said.textContent, /does not answer/);
+    tv.down = false;
+    await until(() => tv.code.textContent === code, 'the page is back with its code');
+    const answer = await new Promise((r) => gm.emit('tv:connect', { code }, r));
+    assert.deepEqual(answer, { ok: true });
+    await until(() => tv.went !== null, 'the page goes to the link');
+    assert.match(tv.went, /^\/\?tv#key=[\w-]{20,}$/);
+    const link = tv.went.split('key=')[1];
+    await until(() => other.asked.length > 3, 'the other page waits on');
+    assert.equal(other.went, null);
+    // neither the secret nor the key was in an address, and the server wrote down neither
+    const secret = JSON.parse(tv.answers[0]).secret;
+    for (const [to] of tv.asked) assert.equal(to, '/tv');
+    for (const word of [secret, link, code]) assert.ok(!out.includes(word), 'not in the window of the server');
+    const log = await (await fetch(`${at}/gm/api/log`, { headers: { cookie: `gmkey=${encodeURIComponent(key)}` } })).text();
+    for (const word of [secret, link]) assert.ok(!log.includes(word), 'not in its log');
+  } finally {
+    other.off = tv.off = true;
+    gm.close();
+  }
+
+  // too many pages, a page of something in between, an answer that is no answer
+  for (const [answer, words, late] of [
+    [() => new Response('{"error":"full"}', { status: 429 }), /Other screens are waiting/],
+    [() => new Response('<html>bad gateway', { status: 502 }), /does not answer/],
+    [() => new Response('{}', { status: 200 }), /does not answer/],
+    [() => new Promise(() => {}), /does not answer/, true],
+  ]) {
+    const p = visit({ answer, late });
+    await until(() => words.test(p.said.textContent), String(words));
+    p.off = true;
+    assert.equal(p.code.textContent, '');
+  }
+  assert.equal(crashed(), false, out);
+});
+
 test('the GM\'s link of an older table, with the key in the address, still opens his page', async () => {
   const key = readFileSync(join(ROOT, 'server', '.gm-key'), 'utf8').trim();
   const r = await fetch(`http://127.0.0.1:${port}/gm/?lang=en&key=${encodeURIComponent(key)}&%6bey=x`, { redirect: 'manual' });

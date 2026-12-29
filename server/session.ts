@@ -50,6 +50,7 @@ import { openParty, partyOf, readParty } from './party.ts';
 import { openPlaySessions } from './play-session.ts';
 import type { PlaySessions } from './play-session.ts';
 import { openPlayerKeys, passOf } from './player-keys.ts';
+import { addressOf, atHome } from './rate.ts';
 import { createRecorder } from './recorder.ts';
 import { openRelay } from './relay.ts';
 import { reportLines } from './report.ts';
@@ -59,6 +60,7 @@ import { createCastSaves } from './cast-saves.ts';
 import { createRolls, REAL_TIMERS } from './rolls.ts';
 import { openSight } from './sight.ts';
 import { openSketch } from './sketch.ts';
+import { createTvDoor } from './tv-door.ts';
 import { createSnapshots } from './snapshot.ts';
 import { openShown } from './shown.ts';
 import { openSound } from './sound.ts';
@@ -471,7 +473,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   });
   opened.onProblems(emitProblems);
 
-  const { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, admit } = createIdentity({
+  const { door, players, roster, tv, announceRoster, enforceKeys, stands, handKeys, handAgain, reachChanged, announceKeys, lockedOut, forgetViewer, evictScreens, ownOrigin, admit } = createIdentity({
     isGmCookie: o.isGmCookie, cloudflare: o.cloudflare, publicOrigin: o.publicOrigin, proxies: o.proxies, log: o.log,
     io, sockets, clock, keys, binds, privateNames, world: w, record, notice,
     tunnel: () => link.url,
@@ -634,12 +636,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   const party = openParty({ came: readParty(o.party), world: w, walls, opEnv, stands: (char) => play?.joined(char) });
 
+  const tvDoor = createTvDoor({ clock, link: () => keys.tv() });
+
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
     io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, entrance: () => o.entrance?.() ?? null, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
-    door, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
+    door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
     tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs,
   };
 
@@ -777,6 +781,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       if (!keys.keyed()) return true;
       const pass = typeof key === 'string' ? passOf(key) : typeof passHex === 'string' && /^[0-9a-f]{64}$/.test(passHex) ? Buffer.from(passHex, 'hex') : null;
       return pass !== null && (keys.nameOf(pass) !== null || keys.holdsTv(pass));
+    },
+    tvAsk(req, body) {
+      if (!ownOrigin(req.headers)) return null;
+      const by = { cloudflare: o.cloudflare === true, proxies: o.proxies };
+      const remote = req.socket.remoteAddress ?? '';
+      return tvDoor.ask(body, { address: addressOf(remote, req.headers, by), home: atHome(remote, req.headers, by) });
     },
     assets: {
       list: assets.list, ingest: assets.ingest,

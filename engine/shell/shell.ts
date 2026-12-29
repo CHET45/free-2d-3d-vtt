@@ -6,7 +6,7 @@
 import { createDock, type Dock } from './dock.ts';
 import { mountSprite } from './icons.ts';
 import { DOCK_MARGIN, FIT, GAP, maxCols, panelForm, placeTurn, push, type PanelFormOut, type TurnOut } from './layout.ts';
-import { isPhone } from './phone.ts';
+import { isPhone, isSideways } from './phone.ts';
 import { createPop, type Pop } from './pop.ts';
 import { createUiSizing, panelBox, type UiSizing } from './ui-scale.ts';
 import { COLS, DEFAULT_COLS, DEFAULT_ROWS, migrateFollow, readPrefs, ROWS, writePrefs, type HudSize, type KeyValue } from './prefs.ts';
@@ -307,7 +307,10 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     // the width the panel takes once the left part shows the columns it may; until it does, it holds others
     const hudW = form.width > 0 ? form.width : root.offsetWidth || 0;
     // beside the dock, or centred on the whole stage with the dock ending above it
-    const out = taken === 0 || shaped.beside ? push({ stage, hud: hudW, dock: dockW }) : { hudX: push({ stage, hud: hudW, dock: 0 }).hudX, lift: true };
+    // a phone held sideways hides the panel while the dock is open (shell.css): what stands over it gets the middle of the scene
+    // left of the dock, or stays under a dock that takes the whole width
+    const alone = taken > 0 && isSideways() && stage - taken > DOCK_MARGIN;
+    const out = alone ? { hudX: (stage - taken) / 2, lift: false } : taken === 0 || shaped.beside ? push({ stage, hud: hudW, dock: dockW }) : { hudX: push({ stage, hud: hudW, dock: 0 }).hudX, lift: true };
     hud.style.setProperty('--sh-hx', `${out.hudX}px`);
     // what stands at the right edge (the place card) keeps clear of the dock, and the top-left block ends before it
     hud.style.setProperty('--sh-dock', `${taken}px`);
@@ -319,12 +322,15 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     // turn bar has the row under it
     const bar = panelBox(strip);
     const barBottom = bar.bottom - panelBox(hud).top;
-    // on a phone the notices stand under the round and the order of turns, wherever these were put (net/session.css): they
-    // are put there first, for the bottom of the block reads where they stand
-    hud.style.setProperty('--sh-nt', bar.height > 0 ? `${barBottom + ROW_GAP}px` : '0px');
+    // on a phone the notices stand under the top row, the round and the order of turns, wherever these were put
+    // (net/session.css): they are put there first, for the bottom of the block reads where they stand
+    hud.style.setProperty('--sh-nt', `${Math.max(bar.height > 0 ? barBottom : 0, rowBox().bottom) + ROW_GAP}px`);
     hud.style.setProperty('--sh-tb', `${Math.max(blockBottom(), strip.classList.contains('sh-row1') ? barBottom : 0)}px`);
     hud.style.setProperty('--sh-hh', `${root.offsetHeight || 0}px`);
     dock.root.classList.toggle('sh-lift', out.lift);
+    // on a phone nothing of the scene is left beside it: the strips of the tools wait until it closes. A panel wider than the
+    // screen of an upright phone is lifted with no dock at all
+    hud.classList.toggle('sh-covered', taken > 0 && out.lift && isPhone());
     // an open popover follows its anchor: the panels moved, or the stage changed size
     pop.place();
     for (const fn of listeners) fn();
@@ -334,7 +340,7 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     host: hud,
     // the dock leaves room for the panel as it stands on the whole stage: widening the dock never squeezes the panel;
     // only a dock that cannot be narrower (its base width) makes the panel give things up
-    room: () => ({ stage: stageWidth(), hud: laid.preferred || root.offsetWidth || 0, height: hud.clientHeight || undefined }),
+    room: () => ({ stage: stageWidth(), hud: laid.preferred || root.offsetWidth || 0, height: hud.clientHeight || undefined, sideways: isSideways() }),
     widths: prefs.widths,
     floats: prefs.floats,
     floating: prefs.floating,

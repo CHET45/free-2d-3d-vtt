@@ -6,6 +6,7 @@ import type { Vec3 } from '../../../shared/model.ts';
 import type { InputMode } from '../../input-core.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table } from '../../table/table.ts';
+import { touchPage } from '../touch-page.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export const PLACE_HERE_MODE = 'place-here';
@@ -17,7 +18,7 @@ export function choosePlace(table: Table<TableHost>, p: Vec3, ring: (p: Vec3) =>
   const { input, ui } = table.ctx;
   // a spot chosen before gives way with its ring
   input.leave(PLACE_HERE_MODE);
-  const said = t('Выберите в «Фигурках», кого поставить на это место. Esc — отмена');
+  const said = touchPage() ? t('Выберите в «Фигурках», кого поставить на это место') : t('Выберите в «Фигурках», кого поставить на это место. Esc — отмена');
   const offRing = ring(p);
   // the arbiter leaves the keys of a field to the field, and the GM's hand is in the one of the quick NPC
   const escape = (e: KeyboardEvent): void => {

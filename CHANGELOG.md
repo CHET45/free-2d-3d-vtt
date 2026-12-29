@@ -204,12 +204,15 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A helper.** A player with a personal link can be given the music, the turns or both. They stay a player: a figure no
   player knows of is passed over without a word to them.
 - **A break for the players.** One switch holds every figure, ability and door of the players until it is over.
-- **The table on a television.** “Players” → “Screen for a television” makes a link for a big screen in the room: the scene as
-  all the players' characters see it together, whose turn it is and who goes next, open rolls and shown pictures in large
-  letters. In a crowd the conditions of a figure give way to the names.
+- **The table on a television.** Open the short address `/tv` on a big screen in the room, `192.168.1.5:3000/tv` for one, and
+  type the four figures it shows into “Players” → “Screen for a television” → “Connect a television”. It then shows
+  the scene as all the players' characters see it together, whose turn it is and who goes next, open rolls and shown pictures in large letters. Until the code
+  is typed it shows nothing of the campaign. In a crowd the conditions of a figure give way to the names.
 - **From scene to scene in one piece.** Every page shows a calm curtain and goes to the next scene by itself. You play on
   while that scene is made ready, and “Stay here” calls the change off. With “With the party” ticked the players' figures come
   out at the entrance. If the new scene does not start, everybody is where they were.
+  A page that lost the link just before comes back under the curtain too: the figures of the new scene no longer stand on the
+  old map for a moment.
 - **The scenes in the order of your evening**, with a note to each that only you read. Scenes, characters, records and ready
   opponents have a search once the list is long.
 - **Deleted characters and things of the library come back**: “Deleted” at the bottom of “Figures” and of the library lists
@@ -217,6 +220,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **The replay works on a flat map too**, and through the eyes of a player it hides what the fog hid from him.
 - **On a tablet, without a keyboard**: “Several figures” in “Tools”, a held finger for the menu of a figure, and buttons for
   the fog, the ruler, things and placing. The console steps aside while you place or aim.
+- **From a phone** too: every section of the console and the same buttons, so a game begun at the computer can go on from
+  it. Scenes are still better prepared on a larger screen, and abilities are cast from a computer or a tablet; the
+  table says so where you would look for them.
 - On a flat map the card of a portable thing has “Players may take it in hand”. A thing given to certain characters names them
   there, and stays theirs when the box is cleared and ticked again. The library shows a new file whenever you open it.
 
@@ -229,7 +235,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   has it; the game master's own gifts go back by Ctrl+Z. What he saw in one inventory he sees in the next. The same thing joins the pile the
   receiver has of it, and the window says when the receiver's inventory is open to the party. Distance and walls do not count.
 - **A phone** takes damage and healing as one number, lists the party with its hit points, has a button for death saves,
-  slides the map while a finger carries a figure near the edge of the screen, and works held sideways.
+  slides the map while a finger carries a figure near the edge of the screen, and works held sideways: the sheet
+  and the log stand beside the map there, and a fight takes one row: who goes and who is next.
 - **Without a mouse.** `Tab` reaches the map or the scene and chooses your figures one after another; the arrows lead the
   chosen one, `Enter` puts it down, `Esc` puts it back. After the digit of an ability `Tab` goes round the figures in range,
   the arrows lead its point, `Enter` casts.
@@ -274,7 +281,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **On a bad connection nothing happens twice**: an ability, a roll, an item or a message the server did not answer is not
   counted a second time when it is sent again. A link that hangs is told of within ten seconds or so.
 - **A thing handed over has one owner**, also when the computer stops in the middle of it or the disk takes no write for a
-  while: the next start finishes what was begun.
+  while: the next start finishes what was begun. When the edits of both were kept unsaved, the thing stays at one of the two,
+  whichever edits the game master takes.
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
   mix up what was typed: what one player began waits in this tab for his name, and a line not sent because of it is told of.
@@ -314,6 +322,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   asked and the server had not come to yet is not done.
 - **A name belongs to the browser that took it**, with characters or without: another device waits for the game master's “Let
   in”. When very many names have been taken, a new one waits for the game master too, so made-up names push nobody out.
+- Two players at one browser, each in a tab of their own: a tab stays with the player it was opened for, also after a reload and
+  a change of scene. Both used to become the one who had come in last. When the game master changed both the player's name and
+  the personal link, an old tab does not find the new link by itself: open the new link in it.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now.
   In a home network the open pages get theirs by themselves; on a table open to the internet the game master sends every link.
 - The game master's link holds the key after `#`, so it stays in no log of a tunnel or a proxy. The old link works too.

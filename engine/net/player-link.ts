@@ -11,8 +11,7 @@ import type { SessionSocket } from './protocol.ts';
 import { forgetTyped } from '../shell/lang-link.ts';
 import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
-import { KEY_STORE, keepKey, onLinkOpened, PAGE_STORE, useKey } from './player-key.ts';
-import { isPlayerKey } from '../../shared/validate/players.ts';
+import { keep, keepKey, kept, KEY_OF_STORE, keyOf, laterKey, onLinkOpened, PAGE_STORE, TAB_STORE, useKey } from './player-key.ts';
 import { PROTOCOL } from './protocol.ts';
 import { SILENT_TEXT, watchSilence } from './silence.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
@@ -20,20 +19,15 @@ import { t } from '../../shared/i18n.ts';
 
 const NAME_KEY = 'dnd3d-player-name';
 
-/** The name kept on this device; '' without one. */
+/** The name of this tab, else the last one of this browser; '' without one. The tab keeps it from then on (player-key.ts). */
 export function loadName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) ?? '';
-  } catch {
-    return '';
-  }
+  const own = kept(TAB_STORE, NAME_KEY);
+  const name = own ?? kept(PAGE_STORE, NAME_KEY) ?? '';
+  if (own === null && name !== '') keep(TAB_STORE, NAME_KEY, name);
+  return name;
 }
 function saveName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name);
-  } catch {
-    /* private mode: asked again next time */
-  }
+  for (const store of [TAB_STORE, PAGE_STORE]) keep(store, NAME_KEY, name);
 }
 
 /** The player's name: the one kept on this device, none with a personal link (the server names it), else asked. */
@@ -142,7 +136,11 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   let played = false;
   /** By another link this name answers: a page of somebody else begins anew. */
   let cutAs: string | null = null;
-  const keyNeeded = (): void => showKeyNeeded(comeBackBy, key ? 'link' : null, played);
+  const keyNeeded = (): void => {
+    const later = laterKey();
+    if (later !== null) comeBackBy(later);
+    else showKeyNeeded(comeBackBy, key ? 'link' : null, played);
+  };
   /** The new link in place of the one the GM changed; a page that has shown nothing yet begins anew by it. */
   function comeBackBy(fresh: string): void {
     if (!played) return useKey(fresh);
@@ -166,14 +164,16 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     }
     comeBackBy(fresh);
   });
-  // the new link was opened beside this page: it comes back as well
+  // the new link of this player was opened beside this page: it comes back as well
   globalThis.addEventListener?.('storage', (e) => {
-    if (held === 'key' && e.key === KEY_STORE && isPlayerKey(e.newValue) && e.newValue !== key) comeBackBy(e.newValue);
+    const later = held === 'key' && e.key === KEY_OF_STORE ? laterKey() : null;
+    if (later !== null) comeBackBy(later);
   });
   /** A page opened anew, a link that was lost: the page comes back by this name. */
   const comeBackAs = (name: string): void => {
     if (key) return;
-    saveName(name);
+    // another tab may have another player of this browser: his name stays the last one
+    if (loadName() !== name) saveName(name);
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name };
   };
   socket.on('snapshot', ({ you, waiting }) => {
@@ -182,6 +182,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     // somebody else's link: the page begins anew, once the words that were lost with the name are read
     if (cutAs !== null && you.name !== cutAs) return table.whenRead(() => location.reload());
     cutAs = null;
+    if (key && you.role === 'player') keyOf(you.name);
     // the name it waits for too: with the old one a reload would take the request away from the GM
     if (waiting) comeBackAs(waiting.name);
     else if (you.role === 'player') comeBackAs(you.name);

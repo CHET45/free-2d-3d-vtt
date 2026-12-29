@@ -167,7 +167,7 @@ syncBuiltinESMExports();
     await nap(300);
   });
   const site = `http://127.0.0.1:${port}`;
-  const served = async () => fetch(`${site}/scene.json`).then(async (r) => (await r.json()).id, () => null);
+  const served = async () => fetch(`${site}/scene.json`).then(async (r) => (await r.json()).id).catch(() => null);
   const on = (scene) => until(async () => (await served()) === scene, () => `${scene} is not served:\n${out}`);
   await on(A);
   const key = readFileSync(join(data, 'gm-key'), 'utf8').trim();

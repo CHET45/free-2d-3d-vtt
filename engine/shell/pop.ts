@@ -8,7 +8,7 @@
 import { nothing, render, type TemplateResult } from 'lit-html';
 import { OVER_MODE } from '../input-core.ts';
 import { tabbables, typed } from './focus.ts';
-import { isPhone } from './phone.ts';
+import { isPhone, isSideways } from './phone.ts';
 import { panelBox } from './ui-scale.ts';
 
 /** The order of the popover's Escape binding (app/clicks.ts): asked before the tool mode and every other binding. */
@@ -59,13 +59,25 @@ const BELOW_GAP = 8;
  * Where the box stands inside the stage, in px from the stage's left edge and from its top or bottom edge: centred on
  * the anchor and kept 8 px inside the stage; above the anchor when there is more room than under it, under it otherwise.
  * `maxHeight` is the room on that side, so a tall box scrolls instead of running past the stage's far edge.
+ * `beside`: a box that fits on neither side stands to the right or to the left of the anchor with the whole height, where
+ * there is the width for it.
  */
-export function placePop(anchor: Rect, pop: Size, stage: Rect): { left: number; top?: number; bottom?: number; maxHeight: number } {
+export function placePop(anchor: Rect, pop: Size, stage: Rect, beside = false): { left: number; top?: number; bottom?: number; maxHeight: number } {
   const left = Math.max(EDGE, Math.min(stage.width - pop.width - EDGE, anchor.left - stage.left + anchor.width / 2 - pop.width / 2));
   // an anchor in a list (a line of the journal) may be scrolled past the stage's edge: the box stays inside
   // the room and not the anchor's own top: the panel of a phone at the largest size begins over the middle of the screen
   const above = anchor.top - stage.top;
-  if (above > stage.height - above - anchor.height) {
+  const under = stage.height - above - anchor.height;
+  if (beside && pop.height > Math.max(above - ABOVE_GAP, under - BELOW_GAP) - EDGE) {
+    const from = anchor.left - stage.left;
+    const right = from + anchor.width + BELOW_GAP;
+    const at = right + pop.width + EDGE <= stage.width ? right : from - BELOW_GAP - pop.width;
+    if (at >= EDGE) {
+      const maxHeight = Math.max(0, stage.height - 2 * EDGE);
+      return { left: at, top: Math.max(EDGE, Math.min(above, stage.height - EDGE - pop.height)), maxHeight };
+    }
+  }
+  if (above > under) {
     const bottom = Math.max(EDGE, stage.top + stage.height - anchor.top + ABOVE_GAP);
     return { left, bottom, maxHeight: Math.max(0, stage.height - bottom - EDGE) };
   }
@@ -94,6 +106,7 @@ export function createPop(host: HTMLElement): Pop {
       close();
       return;
     }
+    // scrollHeight below: the box still has the maxHeight of the place before.
     // Measured at the corner: a box left near the right edge would shrink to the room it has there
     box.style.left = '0px';
     box.style.top = '0px';
@@ -102,7 +115,9 @@ export function createPop(host: HTMLElement): Pop {
     const row = panelBox(anchor);
     const panel = isPhone() ? anchor.closest('.sh-hud') : null;
     const { top, height } = panel === null ? row : panelBox(panel);
-    const at = placePop({ left: row.left, width: row.width, top, height }, { width: box.offsetWidth, height: box.offsetHeight }, panelBox(host));
+    const at = placePop({ left: row.left, width: row.width, top, height }, { width: box.offsetWidth, height: box.scrollHeight }, panelBox(host),
+      // a phone on its side: half its height shows three rows of the menu of a figure
+      panel === null && isSideways());
     box.style.left = `${Math.round(at.left)}px`;
     box.style.top = at.top === undefined ? 'auto' : `${Math.round(at.top)}px`;
     box.style.bottom = at.bottom === undefined ? 'auto' : `${Math.round(at.bottom)}px`;

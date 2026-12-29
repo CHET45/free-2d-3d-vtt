@@ -15,7 +15,7 @@ export interface TvCard { title: string; text: string }
 
 export const TV_KEY_LINES = (): TvCard => ({
   title: t('Ссылка этого экрана не работает'),
-  text: t('Ведущий заменил её или выключил. Откройте здесь новую ссылку: она в разделе «Игроки».'),
+  text: t`Ведущий заменил её или выключил. Откройте здесь ${`${location.host}/tv`}: на экране будет код, который ведущий впишет у себя.`,
 });
 
 /** The card over a page without a scene. */

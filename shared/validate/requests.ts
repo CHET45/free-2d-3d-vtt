@@ -104,6 +104,8 @@ export const askWhat = tagged<AskWhat>('kind', {
 });
 
 const soundChannel = oneOf('music', 'ambient');
+/** The four figures a television shows. */
+const tvCode: Read<string> = (v, path, out) => (typeof v === 'string' && /^\d{4}$/.test(v) ? v : refuse(out, path, 'format', 'ожидались четыре цифры с экрана телевизора')); // lang: gm
 const soundAsset: Read<AssetId> = (v, path, out) => (isAssetId(v) && assetKind(v) === 'sound' ? v : refuse(out, path, 'format', 'ожидался звук кампании')); // lang: gm
 
 function request<T>(shape: Shape<T>): (raw: unknown) => Result<T> {
@@ -135,6 +137,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       op: { read: tagged<PlayersOp>('kind', { add: { ...BY_NAME, also: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true }, hand: { read: listOf(playerName, { min: 1, max: LIMITS.players }), optional: true } }, rekey: BY_NAME, remove: { ...BY_NAME, name: { read: listedName } }, helps: { ...BY_NAME, helps: { read: helpList } } }) },
     }),
     'tv:set': request<Req<'tv:set'>>({ op: { read: tagged<TvOp>('kind', { new: BARE, off: BARE, sound: { ...BARE, on: { read: flag } } }) } }),
+    'tv:connect': request<Req<'tv:connect'>>({ code: { read: tvCode } }),
     'player:admit': request<Req<'player:admit'>>({ id: { read: entityId }, ok: { read: flag } }),
     'char:create': request<Req<'char:create'>>({
       kind: { read: oneOf('pc', 'npc') },

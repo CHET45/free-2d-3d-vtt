@@ -3,6 +3,8 @@
 // new scene (scene-follow.ts) begins with the same screen. The curtain goes without a reload when the scene before comes
 // back, because the new one did not start, and when nobody answers for too long: then the line about the lost link speaks.
 // A server that was stopped or fell says nothing, so there is no curtain.
+// A page that was cut off when the server left hears nothing of it, and comes back to the next scene: the curtain is over it
+// at once, before the figurines of that scene stand on the map of this one (protocol.ts).
 
 import { mountLoadingScreen, dropLoadingScreen, type LoadingScreen, type VeilStep } from '../loading/screen.ts';
 import { t } from '../../shared/i18n.ts';
@@ -14,8 +16,8 @@ export const CURTAIN_MS = 40_000;
 const SHUT_MS = 500;
 
 export interface Curtain {
-  /** The server leaves for another scene, or for another campaign. */
-  raise(title?: string, what?: 'campaign'): void;
+  /** The server leaves for another scene, or for another campaign. `atOnce`: it has left, and nothing may show through. */
+  raise(title?: string, what?: 'campaign', atOnce?: boolean): void;
   up(): boolean;
   /** Nothing of the page is seen behind it: what draws the scene may rest, as in a hidden tab. */
   hides(): boolean;
@@ -40,18 +42,18 @@ export function curtainStep({ cut, ms }: CurtainAt, what?: 'campaign'): VeilStep
 }
 
 /** When the curtain is up; `draw` puts it over the page and gives back what takes it off. */
-export function createCurtain(env: { now(): number; draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt): () => void; changed?(up: boolean): void }): Curtain {
+export function createCurtain(env: { now(): number; draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt, atOnce: boolean): () => void; changed?(up: boolean): void }): Curtain {
   let off: (() => void) | null = null;
   let since = 0;
   /** The link went down since: whoever answers now is no longer the server that leaves. */
   let cut = false;
   let link = true;
   return {
-    raise(title, what) {
+    raise(title, what, atOnce = false) {
       if (off !== null) return;
       since = env.now();
-      [cut, link] = [false, true];
-      off = env.draw(title, what, () => ({ cut, ms: env.now() - since }));
+      [cut, link] = [atOnce, true];
+      off = env.draw(title, what, () => ({ cut, ms: env.now() - since }), atOnce);
       env.changed?.(true);
     },
     up: () => off !== null,
@@ -69,7 +71,7 @@ export function createCurtain(env: { now(): number; draw(title: string | undefin
   };
 }
 
-function draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt): () => void {
+function draw(title: string | undefined, what: 'campaign' | undefined, at: () => CurtainAt, atOnce: boolean): () => void {
   // a field that still holds an edit sends it now, while the server listens, and a phone puts its keyboard away
   (document.activeElement as HTMLElement | null)?.blur?.();
   // a page still loading has the screen of its own: it would go, and leave a scene that is gone
@@ -77,6 +79,7 @@ function draw(title: string | undefined, what: 'campaign' | undefined, at: () =>
   const screen: LoadingScreen = mountLoadingScreen({ state: () => ({ progress: 0, stage: 'build', loaded: 0, total: 0, done: false }) }, () => {}, {
     title: what === 'campaign' ? t('Открывается другая кампания') : title ? t`Открывается сцена «${starter.title(title)}»` : t('Ведущий открывает новую сцену'),
     now: () => curtainStep(at(), what),
+    atOnce,
   });
   return screen.close;
 }

@@ -77,6 +77,9 @@ button.sh-chip:hover { background: var(--bg3); }
 .sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
 .sh-options[hidden] { display: none; }
 .sh-opt { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
+/* a dock that covers the scene of a phone (shell.ts): the strip would lie over what is typed there, and its tool has nothing
+   to work on until the dock closes. One that is answered in the dock itself stays */
+.hud.sh-covered > .sh-above > .sh-options:not(.sh-in-dock), .hud.sh-covered > .sh-above:not(:has(> .sh-in-dock:not([hidden]))) > .hint-chip { display: none; }
 /* The regions over the scene take no clicks themselves, so an empty stretch of one and the gaps between what it holds
    pass the press to the scene. Everything put straight into a region takes clicks: a control can never be left
    without them by a rule it forgot. What only tells (a toast, a notice, the aim row) opts out with sh-pass. */
@@ -198,14 +201,23 @@ button.sh-chip:hover { background: var(--bg3); }
   .hud .sh-vitals { max-width: 100%; justify-content: center; }
   .hud .sh-slots, .hud .sh-sep, .hud .sh-hz { display: none; }
   .hud .sh-buttons { display: flex; flex-wrap: wrap; justify-content: center; }
+  /* seven of them, the GM's console with them, stand in one row of 390 px */
+  .hud .sh-buttons:has(> :nth-child(7)) .sh-btn { min-width: 44px; }
   .sh-pop { max-width: calc(100% - 16px); }
+  /* a message over a tall strip of a tool would stand over the top edge: the strip gives up the height and scrolls */
+  .hud > .sh-above { max-height: calc(100% - var(--sh-hh) - 30px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); align-content: flex-end; }
+  .hud > .sh-above > * { flex-shrink: 0; }
+  .hud > .sh-above > .sh-options { flex-shrink: 1; min-height: 0; max-width: 100%; box-sizing: border-box; overflow-y: auto; }
 }
-/* A phone on its side is about 360 high: the dock takes the whole screen, over the bottom panel too */
+/* A phone on its side is about 360 high: the dock has the whole height, and the bottom panel waits for it to close. From 760 px
+   of width on the scene shows left of it; a narrower one it covers whole (layout.ts sidewaysDock) */
 @media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  /* !important: dock.ts writes the width on the element */
-  .sh-dock, .sh-dock.sh-lift { left: calc(10px + env(safe-area-inset-left, 0px)); width: auto !important; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .sh-dock, .sh-dock.sh-lift { max-width: calc(100% - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .sh-dock > .sh-rz { display: none; }
+  .hud:has(> .sh-dock:not([hidden])) > .sh-hud { visibility: hidden; }
+  .hud:has(> .sh-dock:not([hidden])) > .sh-above { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .hud:has(> .sh-dock:not([hidden])) > .sh-above > .sh-wait { display: none; }
+  .hud:has(> .sh-dock:not([hidden])) > .sh-above { max-height: calc(100% - 18px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 }
 /* a finger, on a phone held either way and on a tablet */
 @media (pointer: coarse) {

@@ -675,23 +675,56 @@ describe('a thing on its way between two files', () => {
     for (const x of [given, step]) assert.deepEqual(fs.readdirSync(path.join(x.dir, '.runtime')).filter((f) => /handover/.test(f)), []);
   });
 
-  for (const [who, name] of [['a player, sent back by the GM', 'gift-full-back'], ['the GM, taken back by Ctrl+Z', 'gift-full-undo']] as const) {
-    test(`there and back while the disk is full, given by ${who}: once it takes writes again the files are as the table`, async () => {
-      const { t, start, gm, anya, stored } = await room(name);
-      await sleep(300);
-      await diskFull(async () => {
-        await ok(name === 'gift-full-back' ? anya : gm, 'item:give', give('rope', 2));
-        if (name === 'gift-full-back') await sendBack(gm);
-        else await press(gm);
-        await sleep(4_000);
-      });
+  test('there and back while the disk is full, by a player and the GM’s journal and by the GM and his Ctrl+Z: once it takes writes again the files are as the table', async () => {
+    const [a, b] = [await room('gift-full-back'), await room('gift-full-undo')];
+    await sleep(300);
+    await diskFull(async () => {
+      await ok(a.anya, 'item:give', give('rope', 2));
+      await sendBack(a.gm);
+      await ok(b.gm, 'item:give', give('rope', 2));
+      await press(b.gm);
       await sleep(4_000);
-      await t.close();
-      assert.deepEqual([stored('rin')[0]!.qty, short(stored('grom'))], [3, ['Своё 1']]);
-      const next = await start();
+    });
+    await sleep(4_000);
+    for (const [r, what] of [[a, 'sent back'], [b, 'Ctrl+Z']] as const) {
+      await r.t.close();
+      assert.deepEqual([r.stored('rin')[0]!.qty, short(r.stored('grom'))], [3, ['Своё 1']], what);
+      const next = await r.start();
       open.push(() => next.close());
       const rin = (await connectClient(next.url, { role: 'player', name: 'Аня', protocol: PROTOCOL })).snapshot.table.chars.find((c) => c.id === 'rin') as Character;
-      assert.equal(rin.records.inventory.items[0]!.qty, 3);
+      assert.equal(rin.records.inventory.items[0]!.qty, 3, what);
+    }
+  });
+
+  test('the table is closed while the receiver’s file takes no write: the GM takes the unsaved edits at the next start, and the thing leaves its giver', async () => {
+    const r = await room('gift-unsaved');
+    await diskFull(async () => {
+      await ok(r.anya, 'item:give', give('rope', 2));
+      await sleep(200);
+      // the last writes go another way than those of the play: the file is held by another program
+      const { renameSync } = fs;
+      fs.renameSync = ((from: string, to: string) => {
+        if (path.basename(to) === 'grom.json') throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+        renameSync(from, to);
+      }) as typeof renameSync;
+      syncBuiltinESMExports();
+      try {
+        await r.t.close();
+      } finally {
+        fs.renameSync = renameSync;
+        syncBuiltinESMExports();
+      }
     });
-  }
+    assert.deepEqual([short(r.stored('rin'))[0], short(r.stored('grom'))], ['rope 3', ['Своё 1']]);
+    const next = await r.start();
+    open.push(() => next.close());
+    const gm = await connectClient(next.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    await ok(gm, 'char:patch', { id: 'rin', set: { vitals: { hp: 5 } } } as never);
+    await ok(gm, 'file:resolve', { file: 'characters/grom.json', action: 'take-unsaved' });
+    for (let i = 0; i < 100 && r.stored('rin')[0]!.qty !== 1; i++) await sleep(50);
+    assert.deepEqual([short(r.stored('rin'))[0], short(r.stored('grom'))], ['rope 1', ['Своё 1', 'Верёвка 2']]);
+    await sleep(300);
+    const rin = (await connectClient(next.url, { role: 'player', name: 'Аня', protocol: PROTOCOL })).snapshot.table.chars.find((c) => c.id === 'rin') as Character;
+    assert.deepEqual([rin.vitals.hp, rin.records.inventory.items[0]!.qty], [5, 1], 'what was changed meanwhile stays');
+  });
 });

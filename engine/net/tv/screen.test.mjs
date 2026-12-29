@@ -42,6 +42,30 @@ test('the round, who goes and who goes after him stand over the scene', () => {
   assert.equal(b.hud.querySelector('.tv-next'), null, 'no order of turns, nobody after him');
 });
 
+test('over a shown picture one narrow row says the round, whose turn it is and the pause, and the picture makes room for it', () => {
+  const list = ['rin', 'ogr', 'grom'].map((id) => ({ token: `t-${id}` }));
+  const b = screen({ round: 2, queue: { at: 't-rin', list } });
+  const row = () => { const e = document.querySelector('.tv-strip'); return e === null ? null : text(e).replace(/\s+/g, ' ').trim(); };
+  const room = () => document.documentElement.classList.contains('tv-told');
+  const pause = (paused) => { b.socket.fire('settings', { ...b.table.store.settings(), paused }); dom.flush(); };
+  assert.deepEqual([row(), room()], [null, false], 'the big words are enough while nothing lies over them');
+  b.socket.fire('picture', { id: 's1', asset: `${'a'.repeat(20)}.png`, title: 'Мост' });
+  assert.deepEqual([row(), room()], ['Раунд 2Ходит: Рин', true]);
+  assert.equal(document.querySelector('.tv-strip').closest('.hud'), null, 'the panels lie under the picture');
+  b.delta({ turn: { round: 3, queue: { at: 't-ogr', list } } });
+  pause(true);
+  assert.deepEqual(row(), 'Пауза Раунд 3Ходит: Огр');
+  // out of a fight the pause alone; with neither, the picture has the whole screen
+  b.delta({ turn: { round: 1 } });
+  assert.deepEqual(row(), 'Пауза');
+  pause(false);
+  assert.deepEqual([row(), room()], [null, false]);
+  b.delta({ turn: { round: 2, queue: { at: 't-rin', list } } });
+  assert.equal(room(), true);
+  b.socket.fire('picture', null);
+  assert.deepEqual([row(), room()], [null, false]);
+});
+
 test('a television that wakes asks at once whether its link lives, and makes it anew when nobody answers', async () => {
   const b = screen({ round: 1 });
   const wake = async () => {

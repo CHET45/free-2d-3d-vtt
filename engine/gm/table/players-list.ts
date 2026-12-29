@@ -6,7 +6,8 @@
 // on the roster, and the first one closes the table to typed names (campaign/players.json, requests `players:set`): the GM
 // is asked first, and gives links at once to everybody who plays. He reads there whose open pages get the link by
 // themselves and play on (`RosterEntry.hand`, server/identity.ts), and whom he sends it to. Under them the link of the
-// screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses. Every link has
+// screen for a television (`tv:set`): it shows what the players' characters see, and takes no presses; a television that
+// opened `/tv` gets it once the GM types the code on its screen here (`tv:connect`, server/tv-door.ts). Every link has
 // «Показать код» (link-code.ts). «Помогает вести» lets a player of the roster turn the music or the turns for the GM
 // (shared/permissions.ts `mayHelp`), for as long as he has that link; «Скопировать все личные ссылки» gives them as lines «имя — ссылка» with today's address.
 
@@ -83,6 +84,11 @@ export function allLinks(site: string, keys: readonly PlayerKey[]): string {
   return [...keys].sort((a, b) => collator.compare(a.name, b.name)).map((k) => `${k.name} — ${personalLink(site, k.key)}`).join('\n');
 }
 
+/** What is typed on a television by its remote: the shortest that opens the page of the code. */
+export function tvAddress(site: string): string {
+  return `${site.replace(/\/+$/, '').replace(/^http:\/\//i, '')}/tv`;
+}
+
 const pageOrigin = (): string => {
   try {
     return typeof location.origin === 'string' ? location.origin : '';
@@ -107,12 +113,15 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
   let tv: TvLink | null = null;
   /** The site players open (tunnel or public address); null without one. */
   let site: string | null = null;
+  /** This computer in the home network, while the link leads through the internet. */
+  let home: string | null = null;
   /** The link works for anybody on the internet. */
   let web = false;
   /** The link for the internet is on its way: the address of now is the home network's. */
   let soon = false;
   const setSite = (link: PlayersLink | null): void => {
     site = link?.url ?? null;
+    home = link?.home ?? null;
     web = link?.reach === 'web';
     soon = link?.reach === 'soon';
   };
@@ -209,6 +218,34 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     if (r.ok) table.toast(done);
     else note = t`Не получилось: ${r.code === 'conflict' && r.msg ? heard(r.msg) : errorText(r)}`;
     view.refresh();
+  };
+
+  /** Why the television was not connected: under the field of its code. */
+  let tvNote: string | null = null;
+  /** Said in sight: with the keyboard of a phone held sideways the line would be below the edge. */
+  const refuseTv = (why: string): void => {
+    tvNote = why;
+    view.refresh();
+    requestAnimationFrame(() => host.querySelector('.gm-tv .gm-error')?.scrollIntoView?.({ block: 'nearest' }));
+  };
+  const connectTv = async (): Promise<void> => {
+    const input = host.querySelector<HTMLInputElement>('.gm-tv-code');
+    if (!input) return;
+    const code = input.value.replace(/\s/g, '');
+    if (!/^\d{4}$/.test(code)) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return refuseTv(t('В коде четыре цифры: впишите те, что на экране телевизора.'));
+    }
+    input.removeAttribute('aria-invalid');
+    tvNote = null;
+    const r = await wire.request('tv:connect', { code });
+    if (r.ok) {
+      const now = host.querySelector<HTMLInputElement>('.gm-tv-code');
+      if (now) now.value = '';
+      table.toast(t('Код принят: телевизор сейчас откроет сцену. Если на нём снова код, впишите новый'));
+      view.refresh();
+    } else refuseTv(t`Не получилось: ${(r.code === 'conflict' || r.code === 'not-found') && r.msg ? heard(r.msg) : errorText(r)}`);
   };
 
   const addName = (): void => {
@@ -391,12 +428,26 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
       ${has.includes('music') && marks === 0 ? html`<p class="gm-hint">${t('Отметьте для помощника дорожки в разделе «Музыка»: пока ни одной.')}</p>` : nothing}`;
   };
 
-  /** The screen for a television: off until the GM makes its link. */
+  /** A television opens the short address by hand, and the GM types here the code it shows. */
+  const connectRow = (off: boolean): Tpl => {
+    const at = home ?? site ?? pageOrigin();
+    return html`<p class="gm-hint gm-tv-how">${t('Откройте на телевизоре этот адрес, на экране будет код из четырёх цифр:')} <b class="gm-tv-address">${tvAddress(at)}</b>${ownOnly(at) ? html` ${t('Он открывается только на этом компьютере.')}` : nothing}</p>
+      <div class="gm-player-new gm-tv-connect">
+        <label class="gm-field"><span>${t('Код с телевизора')}</span>
+          <input class="inp gm-tv-code" type="text" inputmode="numeric" autocomplete="off" maxlength="8" ?disabled=${off}
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); void connectTv(); } }}></label>
+        <button class="btn gm-tv-connect-go" type="button" ?disabled=${off} @click=${() => void connectTv()}>${t('Подключить телевизор')}</button>
+      </div>
+      ${tvNote ? html`<p class="gm-error" role="alert">${tvNote}</p>` : nothing}`;
+  };
+
+  /** The screen for a television: off until the GM connects one or makes its link. */
   const tvBlock = (off: boolean): Tpl => {
     const title = html`<b class="gm-player-name">${t('Экран для телевизора')}</b>`;
     if (tv === null) {
       return html`<div class="gm-item gm-tv"><div class="gm-item-t">${title}</div>
         <p class="gm-hint">${t('Отдельная ссылка для большого экрана в комнате: сцена на весь экран, как её видят все персонажи игроков вместе. Управлять столом с него нельзя.')}</p>
+        ${connectRow(off)}
         <button class="btn gm-tv-new" type="button" ?disabled=${off} @click=${() => void sendTv({ kind: 'new' }, t('Ссылка для телевизора готова'))}>${t('Сделать ссылку')}</button></div>`;
     }
     const link = tvLink(site ?? pageOrigin(), tv.key);
@@ -406,6 +457,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     return html`<div class="gm-item gm-tv" data-state=${tv.screens > 0 ? 'online' : 'offline'}>
       <div class="gm-item-t"><span class="net-dot"></span>${title}
         <span class="gm-player-state">${tv.screens > 1 ? t`включён · экранов: ${tv.screens}` : tv.screens === 1 ? t('включён') : t('никто не открыл')}</span></div>
+      ${connectRow(off)}
       <div class="gm-player-link">
         <input class="inp" readonly aria-label=${t('Ссылка для телевизора')} .value=${link}>
         <button class="btn gm-tv-copy" type="button"

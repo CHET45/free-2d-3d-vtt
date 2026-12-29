@@ -73,6 +73,8 @@ const LINES: { [E in Event]: Line[] } = {
     [() => ({ op: { kind: 'remove', name: 'Гром' } }), NOTHING],
   ],
   'tv:set': [[() => ({ op: { kind: 'sound', on: true } }), { tv: 'tv:sound' }]],
+  // no screen waits with this one: what a right code does is in tv-session.test.ts
+  'tv:connect': [[() => ({ code: '0000' }), NOTHING, 'not-found']],
   'player:admit': [[() => ({ id: 'k-1', ok: true }), NOTHING, 'not-found']],
   'char:create': [[() => ({ kind: 'npc', name: `${SECRET}новый` }), NOTHING]],
   'char:patch': [

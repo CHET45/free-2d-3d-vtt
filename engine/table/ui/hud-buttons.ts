@@ -26,6 +26,8 @@ export interface ToolDef {
   options?(): TemplateResult;
   /** `false`: no row in the menu, a strip alone; it shows while no other tool in the hand has a strip of its own. */
   row?: false;
+  /** It waits for something in the dock: its strip stays over a dock that covers the scene, where the others wait. */
+  inDock?(): boolean;
   /** What the button that ends the tool says; «Готово» without it. */
   done?(): string;
 }
@@ -219,6 +221,7 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
         paint();
       }}>${tool.done?.() ?? t('Готово')}</button></div>`)}`, options);
     options.hidden = chosen.length === 0;
+    options.classList.toggle('sh-in-dock', chosen.some((tool) => tool.inDock?.() === true));
     if (ours()) pop.refresh();
     shell.relayout();
   }

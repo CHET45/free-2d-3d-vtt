@@ -14,3 +14,7 @@
   .floors-go { padding: 9px 12px; }
   .floors-open { width: 38px; }
 }
+/* a phone on its side: with a notice under the turn bar they would go down onto the bottom panel */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .floors { top: min(max(64px + env(safe-area-inset-top, 0px), var(--sh-tb, 0px) + 8px), 100% - var(--sh-hh, 0px) - 132px); }
+}

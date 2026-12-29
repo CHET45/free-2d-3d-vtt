@@ -1,4 +1,4 @@
-// The GM's page on a tablet: the switches that hold Shift and Alt, the strip of a mode, the rows of the figurine's menu and
+// The GM's page on a tablet and on a phone: the switches that hold Shift and Alt, the strip of a mode, the rows of the figurine's menu and
 // the dock that steps aside. The real table, panel and input arbiter on a fake socket.
 
 import { dom, click } from '../table/ui/fake-html.mjs';
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 const { createInputCore } = await import('../input-core.ts');
 const { chosenOf, createFigureGroup } = await import('./table/figure-group.ts');
 const { mountTouch } = await import('./touch.ts');
+const { choosePlace, takePlace } = await import('./table/place-here.ts');
 
 const TABLET = { finger: true, phone: false };
 const before = globalThis.matchMedia;
@@ -59,30 +60,58 @@ function bench(cells = ['place-token', 'ruler']) {
   return b;
 }
 
-test('neither a page with a mouse nor a phone gets the switches or the rows', () => {
-  for (const d of [{ finger: false, phone: false }, { finger: true, phone: true }]) {
+test('a page with a mouse gets neither the switches nor the rows, a narrow window of a computer with it', () => {
+  for (const phone of [false, true]) {
     dom.reset();
-    device = d;
+    device = { finger: false, phone };
     const b = bench();
     assert.doesNotMatch(b.rows().labels.join(), /Несколько|Мимо/);
     assert.doesNotMatch(b.menu('a').text, /Повернуть|Выбрать ещё/);
+    b.dock.show('console');
     b.input.enter({ id: 'place-token' });
     assert.deepEqual(b.strip(), []);
+    assert.equal(b.dock.current(), 'console');
   }
 });
 
-test('on a phone the console leaves the scene to the tools of a level, and to nothing else', () => {
+test('on a phone the console covers the scene, so it leaves it to every tool, and there is a way out of each', () => {
   device = { finger: true, phone: true };
   const b = bench();
-  b.dock.show('console');
-  b.input.enter({ id: 'place-token' });
-  assert.equal(b.dock.current(), 'console');
-  b.input.enter({ id: 'level-entry' });
-  assert.equal(b.dock.current(), null);
-  assert.deepEqual(b.strip(), ['Отмена'], 'there is no Esc on a phone');
-  b.press('Отмена');
-  assert.equal(b.input.mode(), null);
-  assert.equal(b.dock.current(), 'console');
+  assert.match(b.rows().labels.join(), /Несколько/);
+  assert.match(b.menu('a').text, /Повернуть/);
+  for (const [id, out] of [['place-token', 'Отмена'], ['level-entry', 'Отмена'], ['fog', 'Готово'], ['ruler', 'Готово'], ['map-wall', 'Готово']]) {
+    b.dock.show('console');
+    b.input.enter({ id });
+    assert.equal(b.dock.current(), null, id);
+    assert.equal(b.strip().at(-1), out, `${id}: there is no Esc on a phone`);
+    b.press(out);
+    assert.equal(b.input.mode(), null, id);
+    assert.equal(b.dock.current(), 'console', id);
+  }
+});
+
+test('a spot chosen on the map waits for a pick in the console: it stays open, and the way out is «Отмена»', () => {
+  for (const phone of [false, true]) {
+    dom.reset();
+    device = { finger: true, phone };
+    const b = bench();
+    const said = [];
+    b.app.ctx.ui.flashHint = (x) => said.push(x);
+    choosePlace(b.table, [1, 0, 1], () => () => {});
+    b.dock.show('console');
+    assert.equal(b.dock.current(), 'console');
+    assert.deepEqual(b.strip(), ['Отмена']);
+    assert.doesNotMatch(said.join(), /Esc/);
+    assert.ok(b.hud.querySelector('.sh-options').classList.contains('sh-in-dock'), 'it stays over a dock that covers the scene');
+    b.press('Отмена');
+    assert.equal(takePlace(b.table), undefined);
+    assert.equal(b.dock.current(), phone ? null : 'console', 'on a phone the map shows again');
+    // opened before the spot was chosen, it stays
+    b.dock.show('console');
+    choosePlace(b.table, [1, 0, 1], () => () => {});
+    assert.deepEqual(takePlace(b.table), [1, 0, 1]);
+    assert.equal(b.dock.current(), 'console');
+  }
 });
 
 test('«Несколько фигурок» holds the Shift, counts, and lets it go with «Готово»; the dock steps aside meanwhile', () => {
@@ -94,6 +123,7 @@ test('«Несколько фигурок» holds the Shift, counts, and lets it
   assert.deepEqual(b.strip(), ['Готово']);
   b.group.add(['a', 'b']);
   assert.deepEqual(b.strip(), ['Действия', 'Готово']);
+  assert.ok(!b.hud.querySelector('.sh-options').classList.contains('sh-in-dock'));
   assert.match(b.hud.querySelector('.sh-options').textContent, /Выбрано фигурок: 2/);
   b.press('Готово');
   assert.equal(b.input.kept('shift'), false);

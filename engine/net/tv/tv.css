@@ -60,6 +60,17 @@ body > .tv-over { zoom: var(--ui, 1); }
 html.tv .shown-picture { z-index: 56; padding: 3vh 3vw; gap: 2vh; background: rgba(8, 10, 12, .9); }
 html.tv .sp-box img { width: auto; height: 82vh; max-width: 94vw; border-radius: 1vh; }
 html.tv .sp-title { font-size: 3.4vh; }
+/* the round, whose turn it is and the pause above it, in the room it leaves for them */
+html.tv.tv-told .shown-picture { padding-top: 9vh; }
+html.tv.tv-told .sp-box img { height: 77vh; }
+/* wider for the height it gave up: the longest text keeps its letters */
+html.tv.tv-told .sp-text { width: min(86vw, 146vh); }
+html.tv.tv-told .tv-top { visibility: hidden; }
+.tv-strip { position: fixed; z-index: 57; top: 2.4vh; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2vh; box-sizing: border-box; height: 5vh; max-width: 92vw; padding: 0 2.4vh;
+  font-size: 2.8vh; line-height: 1; white-space: nowrap; color: var(--tx, #ece9e2); background: rgba(14, 16, 20, .9); border: 1px solid rgba(255, 255, 255, .16); border-radius: 1.2vh; }
+.tv-strip > * { flex: none; line-height: 1.3; }
+.tv-strip > .tv-turn { flex: 0 1 auto; }
+.tv-strip-pause { padding: 0 1.4vh; border-radius: .8vh; color: #1d1a14; background: #e6b45a; }
 /* --sp-size: smaller for a long text, which must fit (shown-picture.ts) */
 html.tv .sp-text { width: min(76vw, 130vh); padding: 3vh 3vw; overflow: hidden; }
 html.tv .sp-text h2 { font-size: 4.2vh; }

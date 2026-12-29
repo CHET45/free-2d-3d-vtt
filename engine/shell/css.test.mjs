@@ -164,20 +164,22 @@ function inMedia(css, query) {
 }
 
 test('what a finger presses in a fight, on the sheet and in the journal is 40 px', () => {
-  const TABLET = '(pointer: coarse) and (min-width: 761px) and (min-height: 501px)';
   const COARSE = '(pointer: coarse)';
   const px = (list, selector, prop) => Number(list.filter(([s]) => s.join(', ').split(/,(?![^(]*\))/).some((x) => x.trim() === selector))
     .map(([, body]) => new RegExp(`(?:^|[;\\s])${prop}:\\s*(\\d+)px`).exec(body)?.[1]).filter(Boolean).at(-1));
   for (const [file, query, selector, prop, least = 40] of [
-    ['gm/touch.css', TABLET, '.sh-strip .turn-edit', 'min-height'],
-    ['gm/touch.css', TABLET, '.sh-strip .turn-end', 'min-height'],
-    ['gm/touch.css', TABLET, '.sh-strip .turn-p .avatar', 'width'],
-    ['gm/touch.css', TABLET, '.sh-pop :is(.sh-btn, .inp, button.sh-chip)', 'min-height'],
-    ['gm/touch.css', TABLET, '.sh-pop :is(.sh-ib, .gm-swatch)', 'height'],
-    ['gm/touch.css', TABLET, '.sh-options :is(.btn, .inp)', 'min-height'],
-    ['gm/touch.css', TABLET, '.gm-play-dialog .btn', 'min-height'],
-    ['gm/touch.css', TABLET, '.gm-console .pt-char', 'min-height'],
-    ['gm/touch.css', TABLET, '.gm-console .gm-pick', 'min-height'],
+    ['gm/touch.css', COARSE, '.sh-strip .turn-edit', 'min-height'],
+    ['gm/touch.css', COARSE, '.sh-strip .turn-end', 'min-height'],
+    ['gm/touch.css', COARSE, '.sh-strip .turn-p .avatar', 'width'],
+    ['gm/touch.css', COARSE, '.sh-pop :is(.sh-btn, .inp, button.sh-chip)', 'min-height'],
+    ['gm/touch.css', COARSE, '.sh-pop :is(.sh-ib, .gm-swatch)', 'height'],
+    ['gm/touch.css', COARSE, '.sh-options :is(.btn, .inp)', 'min-height'],
+    ['gm/touch.css', COARSE, '.gm-play-dialog .btn', 'min-height'],
+    ['gm/touch.css', COARSE, '.gm-console .pt-char', 'min-height'],
+    ['gm/touch.css', COARSE, '.gm-console .gm-pick', 'min-height'],
+    ['gm/touch.css', COARSE, '.gm-console .ab-assign-row .ab-tick', 'min-height'],
+    ['gm/touch.css', COARSE, '.gm-console .gm-player-take', 'min-width'],
+    ['gm/touch.css', COARSE, '.gm-console .gm-player-take', 'min-height'],
     ['table/table.css', COARSE, '.sh-vitals .bar .pm', 'width', 38],
     // the panel has no room for more
     ['table/table.css', COARSE, '.sh-vitals .bar', 'height', 32],
@@ -185,6 +187,36 @@ test('what a finger presses in a fight, on the sheet and in the journal is 40 px
     ['table/table.css', COARSE, '.sheet-body :is(button.sh-chip, .sh-btn, .inp)', 'min-height'],
     ['table/ui/journal.css', COARSE, '.jr-bar :is(button, .sh-chip)', 'min-height'],
   ]) assert.ok(px(inMedia(read(join(engine, file)), query), selector, prop) >= least, `${file}: ${selector}`);
+});
+
+test('up to 760 px the console keeps all its sections: the rail stands in rows over the one shown', () => {
+  const narrow = inMedia(read(join(engine, 'gm', 'gm.css')), '(max-width: 760px)');
+  const of = (sel) => narrow.filter(([s]) => s.includes(sel)).map(([, body]) => body).join('');
+  assert.match(of('.gm-console'), /flex-direction: column/);
+  assert.match(of('.gm-rail'), /flex-flow: row wrap/);
+  assert.deepEqual(narrow.filter(([s, body]) => /display: none/.test(body) && s.some((x) => /^\.gm-(rail|page)/.test(x))), []);
+});
+
+test('a choice opened from the strip of a mode lies over the strip, and closed it leaves the order alone', () => {
+  const lifted = inMedia(read(join(engine, 'gm', 'touch.css')), '(pointer: coarse)').filter(([s]) => s.some((x) => x.startsWith('.hud > .sh-pops')));
+  assert.deepEqual(lifted.map(([s]) => s.join()), ['.hud > .sh-pops:has(> .sh-pop:not([hidden]))']);
+  assert.match(lifted[0][1], /z-index: 41/);
+});
+
+test('on a phone held sideways the dock has the height of the bottom panel too, a strip gives way to a message, and the log keeps its rows to one line each', () => {
+  const low = '(pointer: coarse) and (max-height: 500px) and (max-width: 1000px)';
+  const dock = inMedia(shell, low);
+  assert.match(dock.find(([s]) => s.join() === '.hud:has(> .sh-dock:not([hidden])) > .sh-hud')?.[1] ?? '', /visibility: hidden/);
+  assert.match(dock.find(([s]) => s.includes('.sh-dock'))?.[1] ?? '', /max-width: calc\(100% - 20px/);
+  // a message over a tall strip of a tool stays on the screen: the strip gives up the height
+  const phone = inMedia(shell, `(max-width: 760px), ${low}`);
+  assert.match(phone.find(([s]) => s.join() === '.hud > .sh-above')?.[1] ?? '', /max-height: calc\(100% - var\(--sh-hh\).*safe-area-inset-top/);
+  assert.match(phone.find(([s]) => s.join() === '.hud > .sh-above > .sh-options')?.[1] ?? '', /flex-shrink: 1;.*overflow-y: auto/);
+  // the panel of a player has six buttons and keeps their size: only the seven of the GM are narrower
+  assert.deepEqual(phone.filter(([, body]) => body.includes('min-width: 44px')).map(([s]) => s.join()), ['.hud .sh-buttons:has(> :nth-child(7)) .sh-btn']);
+  const log = inMedia(read(join(engine, 'table', 'ui', 'journal.css')), low);
+  assert.match(log.find(([s]) => s.includes('.jr-bar') && s.includes('.jr .say .jr-to'))?.[1] ?? '', /flex-wrap: nowrap/);
+  assert.match(log.find(([s]) => s.join() === '.jr-bar')?.[1] ?? '', /overflow-x: auto/);
 });
 
 test('⊕ «На панель» of a row of the sheet stands without hovering where nothing can hover', () => {

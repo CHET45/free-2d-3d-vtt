@@ -63,11 +63,16 @@ body.gm-mode .caption {
 .gm-tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(179, 18, 58, 0.8); color: #fff; }
 .gm-tag.egg { background: rgba(255, 200, 61, 0.22); color: #ffd877; }
 
+.gm-on-phone { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .gm-on-phone { display: block; }
+}
 @media (max-width: 760px) {
-  /* The table's sections need a larger screen: «Сцена» only */
-  .gm-rail { display: none; }
-  .gm-page.on { display: none; }
-  .gm-page[data-tab='scene'] { display: flex; flex-direction: column; gap: 8px; }
+  /* a phone upright: the sections stand in rows over the one shown, which has the whole width */
+  .gm-console { flex-direction: column; }
+  .gm-rail { width: auto; flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--line, rgba(255, 255, 255, .13)); overflow: visible; }
+  .gm-rail .gm-rail-item { width: auto; flex: 1 0 auto; justify-content: center; padding-inline: 8px; }
+  .gm-pages { min-height: 0; }
   .caption, body.gm-mode .caption { right: var(--gutter); width: calc(100% - 2 * var(--gutter)); }
 }
 

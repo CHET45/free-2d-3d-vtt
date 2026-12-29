@@ -37,6 +37,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
   'rename': { roles: ['player', 'spectator'], rate: 'rename', durable: true },
   'players:set': { roles: GM, rate: 'edit', durable: true },
   'tv:set': { roles: GM, rate: 'edit', durable: true },
+  'tv:connect': { roles: GM, rate: 'edit', durable: true },
   'player:admit': { roles: GM, rate: 'edit', durable: false },
   'char:create': { roles: TABLE, rate: 'edit', durable: true },
   'char:patch': { roles: TABLE, rate: 'edit', durable: true },
@@ -122,7 +123,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
  * drag ends; the rest change nothing of the table, or change it from disk.
  */
 export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
-  'session:control', 'players:set', 'tv:set', 'player:admit',
+  'session:control', 'players:set', 'tv:set', 'tv:connect', 'player:admit',
   // a deleted character is read off its copy first; the handler reads its line itself, as the next ones do
   'char:removed', 'char:restore',
   // the journal says that a thing goes back before the sheets do

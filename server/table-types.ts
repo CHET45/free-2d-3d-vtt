@@ -22,6 +22,7 @@ import type { RateClass } from './request-spec.ts';
 import type { RollListener, Timers } from './rolls.ts';
 import type { SightStore } from './sight.ts';
 import type { LockProbe } from './store/lock.ts';
+import type { TvAnswer } from './tv-door.ts';
 import type { WallMap } from './walls.ts';
 
 export interface SocketData {
@@ -71,6 +72,8 @@ export interface TableServer {
   lang(): Lang;
   /** Whether a player's key or its digest (`passHex`) admits to the table; anybody while no personal links are given. */
   admits(by: { key?: unknown; passHex?: unknown }): boolean;
+  /** A television's page at `/tv` asks for its code, or whether the GM typed it (tv-door.ts); null: a page of another site. */
+  tvAsk(req: IncomingMessage, body: unknown): TvAnswer | null;
   /** The pictures and models of the campaign, and their removal (server/storage.ts). */
   readonly assets: Pick<Assets, 'list' | 'drop' | 'ingest'>;
   /** Earlier arrangements of the scene on the table. */

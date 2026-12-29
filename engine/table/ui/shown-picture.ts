@@ -17,6 +17,10 @@ export interface PictureView {
   open(p: Picture): void;
   close(): void;
   current(): Picture | null;
+  /** After it was opened, changed or closed. */
+  onChange(fn: () => void): void;
+  /** The room for it is another now: a text on a television is laid out anew. */
+  refit(): void;
 }
 
 /** The id of the last one the GM showed on this tab: a reload, or a restart of the server, does not open it again. */
@@ -31,6 +35,7 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
   let given = false;
   let full = false;
   let failed = false;
+  const watchers: Array<() => void> = [];
 
   const zoom = (): void => {
     full = !full;
@@ -83,6 +88,7 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
     given = false;
     full = failed = false;
     paint();
+    for (const fn of watchers) fn();
     // the window itself takes the focus, so Tab goes on to its controls; not from a field being typed in, which would lose
     // (and save) what is half typed: there Tab comes in on the next press
     const box = host.querySelector<HTMLElement>('.shown-picture');
@@ -94,6 +100,7 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
     shown = null;
     removeEventListener('resize', fit);
     paint();
+    for (const fn of watchers) fn();
     back?.();
     back = null;
   }
@@ -118,5 +125,5 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
     given = true;
   });
 
-  return { open, close, current: () => shown };
+  return { open, close, current: () => shown, onChange: (fn) => void watchers.push(fn), refit: fit };
 }

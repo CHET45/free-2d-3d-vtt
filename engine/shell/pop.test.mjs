@@ -48,6 +48,19 @@ test('the box is never taller than the room on its side of the anchor: the top s
   assert.equal(offset.maxHeight, 600 - 34 - 10 - 8);
 });
 
+test('on a low screen a box that fits neither over nor under a figure stands beside it with the whole height', () => {
+  const low = { left: 0, top: 0, width: 844, height: 390 };
+  const at = (left, top, size) => placePop({ left, top, width: 0, height: 0 }, size, low, true);
+  const menu = { width: 290, height: 700 };
+  assert.deepEqual(at(400, 200, menu), { left: 408, top: 8, maxHeight: 374 });
+  assert.deepEqual(at(700, 200, menu), { left: 700 - 8 - 290, top: 8, maxHeight: 374 }, 'no width to the right');
+  // a box a little too tall for either side keeps near the finger
+  assert.deepEqual(at(400, 200, { width: 290, height: 250 }), { left: 408, top: 390 - 8 - 250, maxHeight: 374 });
+  // one that fits, and one too wide for either side, stand as everywhere
+  assert.equal(at(400, 300, { width: 290, height: 150 }).bottom, 390 - 300 + 10);
+  assert.equal(at(400, 300, { width: 500, height: 700 }).bottom, 390 - 300 + 10);
+});
+
 function bench() {
   const hud = document.createElement('div');
   hud.className = 'hud';

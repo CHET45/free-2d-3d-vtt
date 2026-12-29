@@ -48,6 +48,8 @@ export interface PlayerKeys {
   holdsTv(pass: Pass): boolean;
   /** The GM's change of it, with the answers of `apply`; 'not-found' for the sound of a link that is not there. */
   applyTv(op: TvOp): { ok: true; wait: Promise<'saved' | 'parked'> } | { ok: false; code: ErrCode; msg?: string };
+  /** A link just made whose write was parked goes again, while it is still the one: its GM was told that nothing came of it. */
+  undoTv(made: TvKey | null): void;
   /**
    * The GM's change; `wait` is the write, 'parked' when the file changed meanwhile and the change did not reach it.
    * Refused ('conflict') while the file has an edit from outside not taken in, is broken or has a problem for the GM:
@@ -111,6 +113,10 @@ export async function openPlayerKeys(env: StoreEnv): Promise<PlayerKeys> {
       const { sound: heard, ...held } = was ?? { key: '' };
       const sound = op.kind === 'sound' ? op.on : heard === true;
       return { ok: true, wait: store.put(ID, { ...rest, tv: { ...held, ...(op.kind === 'new' ? { key: newPlayerKey() } : {}), ...(sound ? { sound: true as const } : {}) } }) };
+    },
+    undoTv(made) {
+      const { tv: now, ...rest } = store.get(ID) ?? { players: [] };
+      if (made !== null && now?.key === made.key) void store.put(ID, rest);
     },
     apply(op) {
       if (!store.settled(ID)) return { ok: false, code: 'conflict', msg: ROSTER_UNSETTLED };
