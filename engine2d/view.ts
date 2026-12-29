@@ -41,6 +41,8 @@ export function toMap(v: View, s: Size, px: number, py: number): [number, number
 
 /** With less room than this beside the docked panel (a phone, where the sheet takes the screen) «Вся карта» goes under it, CSS pixels. */
 export const MIN_BESIDE = 240;
+/** Beside the panel one spot still shows with this much room, CSS pixels. */
+const MIN_SPOT = 100;
 
 /** What «Вся карта» leaves free of the screen now. */
 export interface FitRoom {
@@ -48,6 +50,8 @@ export interface FitRoom {
   fit(): Inset;
   /** What the limits of the zoom go by: beside a panel that is open one may zoom out until the whole map stands beside it. */
   limits(): Inset;
+  /** Where one spot is shown in the middle: beside the panel that is open, though the whole map may have no room there. */
+  spot(): Inset;
   /** «Вся карта» is pressed: from here on the map keeps clear of the panel as it is now. */
   ask(): void;
   /** The screen changed its size: a panel that has closed or narrowed since is no longer kept clear of. */
@@ -64,13 +68,14 @@ export function createFitRoom(o: { top: number; bottom: number; dock(): number; 
   let aside = 0;
   let covered = 0;
   const bottom = (): number => Math.max(o.bottom, covered);
-  const beside = (): number => {
+  const beside = (least = MIN_BESIDE): number => {
     const px = o.dock();
-    return o.width() - px >= MIN_BESIDE ? px : 0;
+    return o.width() - px >= least ? px : 0;
   };
   return {
     fit: () => ({ top: o.top, bottom: bottom(), right: aside }),
     limits: () => ({ top: o.top, bottom: bottom(), right: Math.max(aside, beside()) }),
+    spot: () => ({ top: o.top, bottom: bottom(), right: beside(MIN_SPOT) }),
     ask() {
       aside = beside();
     },
@@ -79,6 +84,29 @@ export function createFitRoom(o: { top: number; bottom: number; dock(): number; 
     },
     over(px) {
       covered = px;
+    },
+  };
+}
+
+/**
+ * While the GM sets the map up the docked panel does move it: the whole map is fitted beside the panel at the start and
+ * each time the panel opens, widens or closes, as long as no hand moved the view (`whole`). The end leaves it where it is.
+ */
+export function createBeside(o: { dock(): number; whole(): boolean; fit(): void }): { set(on: boolean): void; changed(): void } {
+  let on = false;
+  let was = 0;
+  return {
+    set(now) {
+      if (on === now) return;
+      on = now;
+      was = o.dock();
+      if (on) o.fit();
+    },
+    changed() {
+      const px = o.dock();
+      if (!on || px === was) return;
+      was = px;
+      if (o.whole()) o.fit();
     },
   };
 }
@@ -140,9 +168,10 @@ export function zoomAt(v: View, s: Size, map: Size, px: number, py: number, fact
   return clampView(next, s, map, inset);
 }
 
-/** A view on a point at a given scale (a place, a figurine), limits applied. */
-export function lookAt(s: Size, map: Size, x: number, z: number, scale: number): View {
-  return clampView({ x, z, scale }, s, map);
+/** A view on a point at a given scale (a place, a figurine), limits applied; `inset`: in the middle of what the panels leave free. */
+export function lookAt(s: Size, map: Size, x: number, z: number, scale: number, inset: Inset = {}): View {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = inset;
+  return clampView({ x: x - (left - right) / 2 / scale, z: z - (top - bottom) / 2 / scale, scale }, s, map, inset);
 }
 
 /** Between two views, `t` from 0 to 1: the scale on a log curve, so a zoom feels even. */

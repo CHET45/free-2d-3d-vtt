@@ -89,11 +89,12 @@ export function openStorage(o: StorageOptions): StorageApi {
     return { all: await sizes(all.flatMap((s) => s.files)), sessions: all.length, old, oldFiles: await sizes(old.flatMap((s) => s.files)) };
   }
 
-  async function look(): Promise<StorageLook> {
+  /** `quick`: the sizes, without the search for unused pictures. */
+  async function look(quick = false): Promise<StorageLook> {
     const shelf = o.shelf.removed();
     const expired = new Set(old().map((s) => s.id));
     const [all, copies, bin, sizes, recorded] = await Promise.all([
-      o.pictures.all(), filesUnder(path.join(o.campaignDir, 'backups')).then(sized), o.pictures.bin(), Promise.all(shelf.map((s) => weigh(s.dir))), records(),
+      o.pictures.all(!quick), filesUnder(path.join(o.campaignDir, 'backups')).then(sized), o.pictures.bin(), Promise.all(shelf.map((s) => weigh(s.dir))), records(),
     ]);
     const removed = shelf.map((s, i) => ({ id: s.id, title: s.title, bytes: sizes[i].bytes }));
     const gone = removed.filter((s) => expired.has(s.id));
@@ -104,6 +105,7 @@ export function openStorage(o: StorageOptions): StorageApi {
       sounds: sum(all.filter((p) => p.sound)),
       copies: sum(copies.filter((f) => !elsewhere.some((d) => f.file.startsWith(d)))),
       unused: sum(all.filter((p) => p.idle)),
+      ...(quick ? { searching: true as const } : {}),
       bin: sum(bin),
       removed,
       old: { files: gone.length, bytes: gone.reduce((n, s) => n + s.bytes, 0) },
@@ -116,13 +118,14 @@ export function openStorage(o: StorageOptions): StorageApi {
 
   return {
     async handle(method, at) {
-      const get = method === 'GET' && at === '/gm/api/storage';
+      const quick = at === '/gm/api/storage/sizes';
+      const get = method === 'GET' && (at === '/gm/api/storage' || quick);
       const post = method === 'POST' && (at === '/gm/api/storage/pictures' || at === '/gm/api/storage/scenes' || at === '/gm/api/storage/records');
       if (!get && !post) return null;
       try {
         // a file somebody holds goes the next time
         await emptyRecords().catch((e: unknown) => o.log(`«Место на диске»: ${e instanceof Error ? e.message : String(e)}`));
-        if (get) return { code: 200, body: { ...await look() } };
+        if (get) return { code: 200, body: { ...await look(quick) } };
         if (at.endsWith('/records')) {
           // counted anew now: a session that began meanwhile pushes another one past the newest
           const { old } = await records();

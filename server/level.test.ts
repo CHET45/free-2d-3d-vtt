@@ -299,6 +299,48 @@ test('a level is copied, removed, returned and removed for good with all the cam
   assert.equal((await r.ask('switch', { to: other })).code, 200);
 });
 
+test('what the browser found in the file goes with it; the sky comes back when the GM says so, and no other part goes', async (t) => {
+  const said = { sky: { nodes: ['n4'], sure: true }, scale: { rooms: 2 }, entry: [1, 0, 1] };
+  let guess: unknown = said;
+  const maker = shelf('level-said');
+  const port = await serve(t, (req) => maker.api.createLevel(req, { title: 'Дом', source: '', guess }));
+  const file = Buffer.from(levelGlb([...HOUSE.map((p) => ({ ...p, name: 'part' })), { name: 'Sky', blocks: [[[-50, -50, -50], [50, 50, 50]]] }]));
+  const { id } = (await post(port, file)).body;
+  const dir = path.join(maker.scenesDir, id);
+  const was = read(dir, 'level.json');
+  assert.deepEqual([was.hidden, was.scale, was.entry, was.box.max], [['n4'], 1, [1, 0, 1], [12.2, 3.2, 6.2]]);
+  assert.deepEqual(was.guessed, { scale: { file: 1, rooms: 2 }, sky: { nodes: ['n4'], inner: was.box, whole: { min: [-50, -50, -50], max: [50, 50, 50] }, scales: [1, 1] }, dry: { at: [1, 0, 1] } });
+
+  const level = openLevelData({ dir, id, build: async () => 'b', log() {} });
+  const now = await level.forGm();
+  const open = await level.forPlayers();
+  assert.deepEqual([now?.guessed, open?.level.hidden], [was.guessed, ['n4']]);
+  assert.doesNotMatch(JSON.stringify(open), /guessed|dry|scales/);
+  const api = openScenes({
+    scenesDir: maker.scenesDir, campaignDir: maker.campaignDir, tmpDir: path.join(maker.root, 'tmp'), backups: openBackups(path.join(maker.campaignDir, 'backups'), () => 1_700_000_000_000),
+    current: id, data: null, level, list: () => [id], kind: () => 'level', settle() {}, fit() {}, floorTaken: () => false, resizing: (run) => run(), saved() {},
+    canSwitch: true, prepare: async () => null, levelsBuilt: () => true, leave() {}, log() {},
+  });
+  let base = now!.rev;
+  const save = async (more: object): Promise<any> => {
+    const a = await api.handle('POST', '/gm/api/scenes/level-setup', { id, base, title: 'Дом', scale: 2, turn: 0, light: 'day', doors: [], ...more });
+    assert.equal(a?.code, 200, JSON.stringify(a?.body));
+    base = a!.body.rev as string;
+    return read(dir, 'level.json');
+  };
+  const back = await save({});
+  assert.deepEqual([back.hidden, back.box, back.guessed], [undefined, was.guessed.sky.whole, was.guessed]);
+  const tipped = await save({ hidden: ['n0', 'n1'], tip: 1 });
+  assert.deepEqual([tipped.hidden, Math.round((tipped.box.max[2] - tipped.box.min[2]) * 10)], [['n4'], 34], 'the walls stay whatever the page says');
+  assert.deepEqual((await save({ hidden: ['n4'] })).box, was.box);
+
+  for (const odd of ['x', { sky: { nodes: ['n0', 'n1', 'n2', 'n3', 'n4', 'n5'], sure: true }, scale: { rooms: -1 }, tip: { times: 2 }, entry: ['a'] }, { sky: { nodes: ['n77'], sure: true }, entry: [900, 0, 0] }]) {
+    guess = odd;
+    const made = read(path.join(maker.scenesDir, (await post(port, file)).body.id), 'level.json');
+    assert.deepEqual([made.hidden, made.guessed, made.entry, made.tip], [undefined, undefined, undefined, undefined], JSON.stringify(odd));
+  }
+});
+
 test('«Настроить уровень» writes what the GM may set, over the state it was made from, and moves what stands there', async (t) => {
   const maker = shelf('level-setup');
   const port = await serve(t, (req) => maker.api.createLevel(req, { title: 'Дом', source: 'house.glb' }));

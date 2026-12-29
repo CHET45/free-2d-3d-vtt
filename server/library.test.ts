@@ -8,7 +8,7 @@ import { LIMITS } from '../shared/limits.ts';
 import type { LibraryItem, ObjectsFile } from '../shared/model.ts';
 import { printLibraryItem } from '../shared/objects/library.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
-import type { Ack } from '../shared/protocol.ts';
+import type { Ack, UndoHead } from '../shared/protocol.ts';
 import { printObjects } from '../shared/stable-json.ts';
 import type { Actor } from '../shared/view.ts';
 import { checkCampaign, formatFiles } from './check.ts';
@@ -350,6 +350,42 @@ describe('object:lib through the table server', () => {
         assert.deepEqual(r.issues.map((i) => i.path), ['/body/shape/outline']);
       } finally {
         player.close();
+        gm.close();
+      }
+    } finally {
+      await t.close();
+    }
+  });
+});
+
+describe('a large library', () => {
+  test("nobody's request waits while the game master's list is read off the disk", async () => {
+    const campaignDir = copyFixture('good');
+    const dir = path.join(campaignDir, 'library');
+    fs.mkdirSync(dir);
+    const crate = fs.readFileSync(path.join(LIB_FIXTURES, 'crate.json'), 'utf8');
+    for (let i = 0; i < LIMITS.library; i++) fs.writeFileSync(path.join(dir, `crate-${i}.json`), crate.replaceAll('"crate"', `"crate-${i}"`));
+    const t = await startTable({ campaignDir });
+    try {
+      const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      try {
+        const done: string[] = [];
+        const list = gm.request('object:lib', { op: LIST }).then((r) => {
+          done.push('list');
+          return r;
+        });
+        const removed = gm.request('char:removed', {}).then(() => done.push('removed'));
+        const turn = await gm.request('turn:set', { op: { kind: 'next' } });
+        assert.ok(turn.ok, JSON.stringify(turn));
+        assert.ok(!done.includes('list'), 'the round did not wait for the library');
+        const r = await list;
+        await removed;
+        assert.ok(r.ok && r.items.length === LIMITS.library);
+        // the list of removed things is no step of the game master's: Ctrl+Z takes back the round
+        assert.equal((await gm.request('undo:step', { n: (gm.events.filter((e) => e.event === 'undo').at(-1)!.args[0] as UndoHead).back!.n })).ok, true);
+        await gm.sync();
+        assert.equal(gm.events.some((e) => e.event === 'delta' && (e.args[0] as { turn?: { round: number } }).turn?.round === 1), true);
+      } finally {
         gm.close();
       }
     } finally {

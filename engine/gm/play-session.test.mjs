@@ -104,6 +104,61 @@ test('the evening of a table already known begins with one line: the scene, who 
   }
 });
 
+test('a fight that begins with nothing recorded offers the session once a day, and takes the line back when it ends', () => {
+  const begin = (status = initial, turn = null) => {
+    const b = tableBench({ role: 'gm', name: '' });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = mountPlaySession(host, b.table, { open() {} });
+    const snap = snapshot({ you: { role: 'gm', name: '' } });
+    b.connect({ ...snap, table: { ...snap.table, turn }, playSession: status });
+    view.campaign('mine', true);
+    const turnTo = (next) => (b.socket.fire('delta', { turn: next }), dom.flush());
+    dom.flush();
+    return { ...b, view, turnTo, line: () => document.querySelector('.gm-evening') };
+  };
+  const queue = { at: null, list: [] };
+  const next = (b) => (b.view.dispose(), localStorage.clear());
+  localStorage.clear();
+
+  let b = begin();
+  assert.equal(b.line(), null);
+  b.turnTo({ round: 1, queue });
+  assert.match(text(b.line()), /^Бой начался, а сессия не записывается\s/);
+  click(byText(b.line(), 'button', 'Начать сессию'));
+  assert.match(text(document.querySelector('.gm-play-dialog')), /Начать сессию\?/);
+  b.turnTo({ round: 1 });
+  assert.equal(b.line(), null, 'the fight is over');
+  b.turnTo({ round: 1, queue });
+  assert.equal(b.line(), null, 'said once today');
+  next(b);
+
+  for (const [status, turn, why] of [
+    [active, null, 'it is recorded'],
+    [{ ...active, active: false, stoppedAt: Date.now() }, null, 'the GM stopped it himself today'],
+    [initial, { round: 2, queue }, 'the fight was there when the page opened'],
+  ]) {
+    b = begin(status, turn);
+    b.turnTo({ round: 3, queue });
+    assert.equal(b.line(), null, why);
+    next(b);
+  }
+});
+
+test('«Пауза стола» stands beside the session and turns over with it or without it', () => {
+  const b = setup();
+  b.socket.answer('settings', () => ({ ok: true }));
+  const pause = () => b.button('Пауза стола');
+  assert.equal(pause().getAttribute('aria-pressed'), 'false');
+  click(pause());
+  assert.deepEqual(b.socket.sent.filter((m) => m.event === 'settings').map((m) => m.req), [{ paused: true }]);
+  b.socket.fire('settings', { ...b.table.store.settings(), paused: true });
+  dom.flush();
+  assert.equal(pause().getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(b.requests(), [], 'the recording is another matter');
+  b.view.dispose();
+});
+
 test('only a return to the start says what leaves the journal and where it stays', () => {
   for (const [state, label, says] of [[initial, 'Начать сессию', false], [active, 'Вернуть к началу', true], [active, 'Остановить сессию', false]]) {
     const b = setup(state);

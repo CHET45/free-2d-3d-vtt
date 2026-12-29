@@ -236,7 +236,7 @@ test('second samples: up to two more test points per cell, in its voxel, apart f
       const e = extraOf(t, i, k);
       assert.ok(Math.hypot(e[0] - c[0], e[1] - c[1], e[2] - c[2]) > 0.05, `extra ${k} of ${i} apart from the centre`);
       // the extra's surface point lies in the cell's voxel (its test point is nudged off by the nudge at most)
-      const nrm: Vec3 = [t.normal[i * 3], t.normal[i * 3 + 1], t.normal[i * 3 + 2]];
+      const nrm = [...t.extraNormal.subarray(i * 6 + k * 3, i * 6 + k * 3 + 3)];
       const s: Vec3 = [e[0] - nrm[0] * t.nudge, e[1] - nrm[1] * t.nudge, e[2] - nrm[2] * t.nudge];
       assert.deepEqual([voxelOf(s[0], 0.5), voxelOf(s[1], 0.5), voxelOf(s[2], 0.5)], [ix, iy, iz]);
       assert.equal(segmentBlocker(index, c[0], c[1], c[2], e[0], e[1], e[2], -1), -1, 'an extra reaches the centre past the geometry');

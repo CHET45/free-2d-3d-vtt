@@ -41,6 +41,8 @@ export interface SocketData {
   bound?: string;
   /** The name this page waits for the GM under (server/name-door.ts). */
   want?: Want;
+  /** While it waits it asked to watch (`door:watch`), or it watched before it asked for the name: it is told what a watcher is. */
+  watches?: true;
   /** A page older than PROTOCOL_REFUSAL: it gets its snapshot, which turns it stale, and every packet it sends is refused. */
   outdated?: boolean;
   /** The GM showed this page something and has not taken it off: it may be up there though the page took another name since. */

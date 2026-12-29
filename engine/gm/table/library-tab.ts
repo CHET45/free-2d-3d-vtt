@@ -10,13 +10,14 @@ import type { RemovedItem, RosterEntry } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
 import { parseText } from '../../table/state/parse.ts';
 import type { Table } from '../../table/table.ts';
-import { finds, SEARCH_FROM } from '../../table/state/find.ts';
+import { finds } from '../../table/state/find.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { avatar, twoStep } from '../../table/ui/parts.ts';
 import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { removedList } from '../removed-list.ts';
+import { heroesBlock } from './heroes.ts';
 import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -128,14 +129,19 @@ export function assignList(table: Table, char: CharView, done: () => void, off: 
   </div>`;
 }
 
-export function mountLibraryTab(tab: GmTab, table: Table): View {
+/** What is typed in the search over the section «Фигурки»: it finds the figurines of the scene and the characters. */
+export interface FigureFind {
+  text(): string;
+  set(text: string): void;
+}
+
+export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): View {
   const { store, ctx } = table;
   let visible = false;
   /** The row whose «⋯» is open, and what it shows. */
   let menu: { id: Id; view: 'menu' | 'assign' } | null = null;
   /** How many figurines of a template «Поставить» places. */
   const counts = new Map<Id, number>();
-  let find = '';
 
   let removed: RemovedItem[] = [];
   /** The characters the list of the deleted was asked for beside: another set asks again. */
@@ -145,7 +151,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   /** A new one is not among the found: the search ends, or it would seem that nothing was made. */
   const make = (kind: 'pc' | 'npc'): void => {
     void createNew(table, kind, () => {
-      find = '';
+      find.set('');
       view.refresh();
     });
   };
@@ -169,7 +175,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     view.refresh();
     const res = await store.restoreChar(r);
     returning = false;
-    if (res.ok) find = '';
+    if (res.ok) find.set('');
     table.toast(res.ok ? t`Персонаж «${r.name}» снова в списке.` : t`Не получилось: ${errorText(res)}`);
     await loadRemoved();
     view.refresh();
@@ -236,21 +242,25 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
     </li>`;
   };
 
+  const heroes = heroesBlock(table, {
+    host: tab.body,
+    assign: (c, done, off) => assignList(table, c, done, off),
+    place,
+    chips: (c) => charChips(c, store.tokensOf(c.id).length),
+  }, () => view.refresh());
+
   const template = (): Tpl => {
     const off = store.phase() !== 'ready';
     const chars = playersFirst(store.chars());
     if (menu && !store.char(menu.id)) menu = null;
     follow(chars);
-    const long = chars.length >= SEARCH_FROM;
-    const found = long ? chars.filter((c) => finds(find, [c.name, c.subtitle, c.owner])) : chars;
-    return html`<div class="gm-lib-top"><h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
+    const found = chars.filter((c) => finds(find.text(), [c.name, c.subtitle, c.owner]));
+    return html`${heroes.template(off)}<div class="gm-lib-top"><h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
         ${hiddenBox(off, t('Игроки не увидят фигурки, пока вы их не покажете. Персонажи игроков и их спутники всегда на виду'))}</div>
       <div class="gm-lib-head">
         <button class="btn" type="button" ?disabled=${off} @click=${() => make('pc')}>${t('+ Персонаж')}</button>
         <button class="btn" type="button" ?disabled=${off} @click=${() => make('npc')}>${t('+ Шаблон')}</button>
       </div>
-      ${long ? html`<input class="inp gm-lib-find" type="search" autocomplete="off" placeholder=${t('Найти: имя, подпись, игрок')} aria-label=${t('Найти персонажа')} .value=${find}
-        @input=${(e: Event) => { find = (e.currentTarget as HTMLInputElement).value; view.refresh(); }}>` : nothing}
       ${chars.length === 0
         ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.')}</p>`
         : found.length === 0 ? html`<p class="gm-empty">${t('Ничего не нашлось.')}</p>`
@@ -265,6 +275,7 @@ export function mountLibraryTab(tab: GmTab, table: Table): View {
   tab.onShow(() => {
     visible = true;
     askedFor = null;
+    heroes.shown();
     view.refresh();
   });
   tab.onHide(() => {

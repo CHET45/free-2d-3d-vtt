@@ -50,6 +50,8 @@
 }
 .net-toast {
   max-width: min(560px, calc(100vw / var(--ui, 1) - 2 * var(--gutter)));
+  /* what the server lists line by line (a half-written action) stays a list */
+  white-space: pre-line;
   padding: 9px 16px;
   font-size: 14px;
   color: #fff;

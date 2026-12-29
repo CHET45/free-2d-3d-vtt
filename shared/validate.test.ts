@@ -750,6 +750,7 @@ const VALID: { [E in Event]: Requests[E]['req'] } = {
   'undo:step': { n: 'p1', again: true },
   'session:control': { action: 'start', rev: 1 },
   'rename': { to: 'Катя', carry: true },
+  'door:watch': {},
   'players:set': { op: { kind: 'add', name: 'Катя' } },
   'player:admit': { id: 'k1', ok: true },
   'tv:set': { op: { kind: 'sound', on: true } },

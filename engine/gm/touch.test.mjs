@@ -74,6 +74,26 @@ test('a page with a mouse gets neither the switches nor the rows, a narrow windo
   }
 });
 
+test('a tool of several presses says over the panel what it waits for: with the keys on a page with a mouse, without them under a finger', () => {
+  for (const finger of [false, true]) {
+    dom.reset();
+    device = { finger, phone: false };
+    const b = bench();
+    let said = 'Первый: край двери';
+    b.input.enter({ id: 'map-door', step: () => ({ text: said, keys: 'Esc — убрать точку' }) });
+    assert.deepEqual(b.strip(), ['Готово'], 'one way out, not two');
+    const words = () => (dom.flush(), b.hud.querySelector('.sh-options').textContent);
+    assert.match(words(), /Первый: край двери/);
+    assert.equal(/Esc/.test(words()), !finger);
+    said = 'Второй: другой край двери';
+    b.table.hudButtons.refresh();
+    assert.match(words(), /Второй: другой край двери/);
+    b.press('Готово');
+    assert.equal(b.input.mode(), null);
+    assert.deepEqual(b.strip(), []);
+  }
+});
+
 test('on a phone the console covers the scene, so it leaves it to every tool, and there is a way out of each', () => {
   device = { finger: true, phone: true };
   const b = bench();

@@ -57,12 +57,36 @@ test('the block says what is not needed and removes it on the second click', asy
   assert.ok(host.querySelector('.gm-storage-block .ts-confirm'));
   const button = byText(host, 'button', 'Убрать ненужные картинки');
   click(button);
-  assert.equal(asked.length, 1);
+  assert.equal(asked.length, 2);
   click(button);
   await flush();
-  assert.equal(asked[1], 'POST /gm/api/storage/pictures');
+  assert.equal(asked[2], 'POST /gm/api/storage/pictures');
   assert.match(text(host), /Убрано в корзину: 3 картинки/);
   assert.match(text(host), /Ненужных картинок нет/);
+});
+
+test('the sizes stand while the search for unused pictures still goes', async () => {
+  dom.reset();
+  const host = document.createElement('div');
+  document.body.append(host);
+  let found;
+  globalThis.fetch = async (url) => {
+    if (UNASKED.includes(url)) return { ok: false, status: 404 };
+    if (url.endsWith('/sizes')) return { ok: true, status: 200, json: async () => ({ ...LOOK, unused: { files: 0, bytes: 0 }, searching: true }) };
+    return { ok: true, status: 200, json: () => new Promise((done) => { found = () => done(LOOK); }) };
+  };
+  mountStorage(host);
+  const block = host.querySelector('details');
+  block.open = true;
+  block.dispatchEvent(new FakeEvent('toggle'));
+  await flush();
+  assert.match(text(host), /Картинки\s*12 файлов\s*34 МБ/);
+  assert.match(text(host), /Ищу ненужные картинки/);
+  assert.doesNotMatch(text(host), /Ненужных картинок нет/);
+  found();
+  await flush();
+  assert.match(text(host), /Не нужны: 3 картинки/);
+  assert.doesNotMatch(text(host), /Ищу ненужные картинки/);
 });
 
 test('a campaign that cannot be archived says so instead of a broken download', async () => {

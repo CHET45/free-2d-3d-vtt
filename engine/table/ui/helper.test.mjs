@@ -43,7 +43,7 @@ test('the turns: by the order the page shows, else by rounds; a press names the 
   await settle();
   click(b.bar().querySelector('.turn-back'));
   await settle();
-  assert.deepEqual(b.socket.requests('turn:set').map((r) => r.op), [{ kind: 'pass', round: 2, at: 't1' }, { kind: 'back' }]);
+  assert.deepEqual(b.socket.requests('turn:set').map((r) => r.op), [{ kind: 'pass', round: 2, at: 't1' }, { kind: 'back', round: 2, at: 't1' }]);
   // one goes whom he does not see: the press says that his page showed it, and nobody is marked
   b.socket.fire('delta', { turn: { round: 2, queue: { ...queue('t1').queue, unseen: true } } });
   dom.flush();

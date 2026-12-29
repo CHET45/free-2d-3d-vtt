@@ -126,7 +126,7 @@ export function catalogView(d: CatalogDeps): Tpl {
   return html`<section class="ab-catalog" role="dialog" aria-label=${t('Каталог способностей')}>
     <header class="cat-top">
       <h3>${t('Каталог способностей')} <small>${d.entries.length}</small></h3>
-      <input class="inp cat-search" type="search" placeholder=${t('Поиск: название, стоимость, источник')} .value=${d.query}
+      <input class="inp cat-search" type="search" placeholder=${t('Найти: имя, стоимость, источник')} .value=${d.query}
         @input=${(e: Event) => d.setQuery((e.target as HTMLInputElement).value)}>
       <button type="button" class="cat-row" aria-pressed=${d.row ? 'true' : 'false'} ?disabled=${!d.row && playable.length === 0}
         title=${t('Показать все найденные по очереди')} @click=${() => d.playRow(playable)}>${d.row ? t('■ Стоп') : t('▶ Подряд')}</button>

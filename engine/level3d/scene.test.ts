@@ -14,6 +14,7 @@ import type { LevelPage, LevelSetup } from '../../shared/level.ts';
 import { readLevelFile } from '../../shared/level-file.ts';
 import { HOUSE, levelGlb, scaled, TWO_STOREYS } from '../../shared/level-testkit.ts';
 import type { Block } from '../../shared/level-testkit.ts';
+import { sightParts } from '../sight.ts';
 import { sceneOfLevel } from './scene.ts';
 
 /** The page of a file as the server would answer it (server/level.ts), and the scene it builds. */
@@ -32,7 +33,7 @@ async function built(data: Uint8Array, change: Partial<LevelSetup> = {}) {
   const scene = finish();
   root.updateMatrixWorld(true);
   const things = [...scene.pieces.values()].flatMap((p) => p.def ?? []);
-  return { def, scene, things };
+  return { def, scene, things, sight: sightParts(root, scene) };
 }
 const round = (v: THREE.Vector3): number[] => v.toArray().map((x) => Math.round(x * 100) / 100 + 0);
 const boxOf = (o: THREE.Object3D): number[][] => {
@@ -152,7 +153,9 @@ test('a file of one door, and one of nothing under the cut, are scenes too', asy
 
 test('the storeys the GM named are levels: the floor of each with what stands on it, its ceiling with the next, the roof apart', async () => {
   const floors = [{ id: 'hall', y: 0, name: 'Зал' }, { id: 'loft', y: 3.2 }];
-  const { def, scene, things } = await built(levelGlb(TWO_STOREYS), { floors });
+  const { def, scene, things, sight } = await built(levelGlb(TWO_STOREYS), { floors });
+  // what hides the view is known by the part of the file it came from, the pieces of one cut too (engine/sight.ts names the heavy ones)
+  assert.ok(sight.length > 0 && sight.every((p) => /^n\d+$/.test(p.name)), sight.map((p) => p.name).join());
   assert.equal(def.storeys, true);
   assert.deepEqual(def.levels?.map((l) => [l.id, l.name, Math.round(l.y * 100) / 100]), [['hall', 'Зал', 0.2], ['loft', 'Этаж 2', 3.4]]);
   const [hall, loft] = scene.levels.map((l) => boxOf(l.group));

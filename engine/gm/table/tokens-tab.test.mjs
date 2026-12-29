@@ -251,7 +251,7 @@ function section(o = {}) {
 
 test("the characters' list stands in «Фигурки» under the figurines, headed «Поставить из персонажей»", () => {
   const { tab } = section();
-  const [figs, chars] = tab.body.children;
+  const [, figs, chars] = tab.body.children;
   assert.ok(figs.classList.contains('gm-figs'));
   assert.ok(chars.classList.contains('gm-from-chars'));
   assert.ok(figs.querySelector('[data-token="g1"]'), 'the figurine in the upper part');
@@ -263,7 +263,7 @@ test("the characters' list stands in «Фигурки» under the figurines, hea
 test("the portraits of «Фигурки» come from the table's own assetUrl (the workshop has no /media/ of a server)", () => {
   const pic = '831d34c74e9b029ccf34.png';
   const { tab } = section({ assetUrl: (id) => 'blob:workshop/' + id, portrait: pic });
-  const [figs, chars] = tab.body.children;
+  const [, figs, chars] = tab.body.children;
   const srcs = (root) => root.querySelectorAll('img').map((i) => i.getAttribute('src'));
   assert.deepEqual(srcs(figs), ['blob:workshop/' + pic], 'the figurine row');
   assert.deepEqual(srcs(chars), ['blob:workshop/' + pic], "the characters' list");
@@ -271,13 +271,13 @@ test("the portraits of «Фигурки» come from the table's own assetUrl (th
 
 test('a long list of characters has a search by name, line under it and player; a short one has none', async () => {
   const { tab } = section();
-  assert.equal(tab.body.querySelector('.gm-lib-find'), null);
+  assert.equal(tab.body.querySelector('.gm-seek input'), null);
   const many = section({ chars: Array.from({ length: 150 }, (_, i) => bench.gm(`foe-${i}`, `Страж ${i}`, { subtitle: i === 7 ? 'Хозяйка ёлки' : '', owner: i === 8 ? 'Мио' : null, kind: i === 8 ? 'pc' : 'npc' })) });
-  const chars = many.tab.body.children[1];
+  const [seek, , chars] = many.tab.body.children;
   const names = () => chars.querySelectorAll('.gm-lrow-name').map((n) => text(n));
   assert.equal(names().length, 152);
   const find = (query) => {
-    type(chars.querySelector('.gm-lib-find'), query);
+    type(seek.querySelector('input'), query);
     dom.flush();
     return names();
   };
@@ -297,8 +297,42 @@ test('a long list of characters has a search by name, line under it and player; 
     // the sheet of the new one opens in place of the console: back to the list
     many.b.app.ctx.ui.shell.dock.show('gm');
     dom.flush();
-    assert.deepEqual([chars.querySelector('.gm-lib-find').value, names().length], [left, left === '' ? 152 : 1]);
+    assert.deepEqual([seek.querySelector('input').value, names().length], [left, left === '' ? 152 : 1]);
   }
+});
+
+test('the search on the top of «Фигурки» finds the figurines of the scene too, and what makes new ones steps aside', () => {
+  dom.reset();
+  const b = bench.tableBench({ role: 'gm', name: '' });
+  b.connect(bench.snapshot({
+    you: { role: 'gm', name: '' },
+    chars: [bench.gm('goblin', 'Гоблин', { unique: false }), bench.gm('ogre', 'Огр', { unique: false, subtitle: 'сторож моста' }), bench.gm('rin', 'Рин', { kind: 'pc', owner: 'Аня' })],
+    tokens: [...Array.from({ length: 20 }, (_, i) => bench.token(`g${i + 1}`, 'goblin')), bench.token('o1', 'ogre'), bench.token('r1', 'rin')],
+  }));
+  const shell = createConsole(b.app.ctx.ui.shell.dock, b.app.ctx);
+  const tab = shell.addTab({ id: 'tokens', label: 'Фигурки' });
+  const view = mountFigurines(tab, b.table);
+  b.app.ctx.ui.shell.dock.show('gm');
+  dom.flush();
+  const [seek, figs, chars] = tab.body.children;
+  assert.ok(seek.classList.contains('gm-seek'), 'before everything else of the section');
+  const input = seek.querySelector('input');
+  const found = (query) => {
+    type(input, query);
+    dom.flush();
+    return [figs.querySelectorAll('[data-token]').map((x) => x.dataset.token), chars.querySelectorAll('.gm-lrow-name').map((n) => text(n))];
+  };
+  const name = figs.querySelector('[name="npc-name"]');
+  name.value = 'Гром';
+  assert.deepEqual(found('мост'), [['o1'], ['Огр']], 'by the line under the name');
+  assert.ok(tab.body.classList.contains('gm-finding'));
+  assert.deepEqual(found('аня'), [['r1'], ['Рин']], 'by the player');
+  assert.equal(found('гоблин')[0].length, 20);
+  assert.deepEqual(found('нет такого'), [[], []]);
+  assert.equal(found('')[0].length, 22);
+  assert.ok(!tab.body.classList.contains('gm-finding'));
+  assert.equal(figs.querySelector('[name="npc-name"]').value, 'Гром', 'the name begun in the form of a quick NPC is there still');
+  view.dispose();
 });
 
 test('a portrait of a long list is fetched when its row comes near the screen', () => {
@@ -310,7 +344,7 @@ test('a portrait of a long list is fetched when its row comes near the screen', 
 
 test("the characters' list keeps every function it had as a section: create, place, sheet, more", () => {
   const { tab } = section();
-  const chars = tab.body.children[1];
+  const chars = tab.body.children[2];
   const labels = chars.querySelectorAll('button').map((x) => text(x));
   for (const l of ['+ Персонаж', '+ Шаблон', 'Поставить', 'Лист']) assert.ok(labels.includes(l), l);
   assert.ok(chars.querySelector('.gm-more'), '«⋯»: give to a player, delete');

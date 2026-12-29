@@ -453,6 +453,31 @@ test('a name played from another device: the page waits for the GM, says when he
   assert.match(text(lobby()), /Аня, выберите персонажа/);
 });
 
+test('a page that waits shows nothing of the scene; «Смотреть без персонажа» asks the server for a watcher\'s view, once a link', () => {
+  const door = { you: { role: 'spectator', name: '' }, waiting: { name: 'Аня', state: 'asked' } };
+  const b = open([], door);
+  assert.ok(document.body.classList.contains('at-door'));
+  assert.deepEqual(b.socket.requests('door:watch'), []);
+  click(button('Смотреть без персонажа'));
+  dom.flush();
+  assert.deepEqual(b.socket.requests('door:watch'), [{}]);
+  assert.ok(!document.body.classList.contains('at-door'));
+  // the answer is the snapshot of a watcher, and it still waits: nothing is asked twice
+  b.socket.fire('snapshot', snapshot({ chars: [card('yuli', 'Юлий', { owner: 'Аня' })], ...door }));
+  dom.flush();
+  assert.equal(b.socket.requests('door:watch').length, 1);
+  // the link was lost: the server knows nothing of the choice, the page says it again
+  b.drop();
+  b.connect(snapshot({ chars: [], ...door }));
+  dom.flush();
+  assert.equal(b.socket.requests('door:watch').length, 2);
+  assert.ok(!document.body.classList.contains('at-door'));
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий')], you: { role: 'player', name: 'Аня' } }));
+  dom.flush();
+  assert.equal(b.socket.requests('door:watch').length, 2);
+  assert.ok(!document.body.classList.contains('at-door'));
+});
+
 test('the lobby keeps Tab inside and, closed, gives the focus back to the button that opened it', async () => {
   const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
   click(button('Смотреть без персонажа'));

@@ -4,21 +4,26 @@ import { nameKey } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { PlayerRequests } from '../../shared/protocol.ts';
 import { NO_PRINT } from '../name-binds.ts';
+import { atDoor } from '../name-door.ts';
 import { emptyTouched, renameOwner } from '../ops.ts';
 import { ROSTER_UNSETTLED } from '../player-keys.ts';
 import type { Family, TableDeps } from './context.ts';
 
 export const playerHandlers = ({
-  w, keys, journal, fan, deliver, durableNow, record, door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut,
+  w, keys, greet, journal, fan, deliver, durableNow, record, door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut,
   forgetViewer, evictScreens, tellWalls, rollAsks,
 }: TableDeps): Family<PlayerRequests> => ({
   'rename': async (s, req, after) => {
     const locked = lockedOut(s);
     if (locked) return locked;
     const a = s.data.actor;
+    // a page at the door knows nothing yet: a name that is free seats it as one that has just come
+    const dark = atDoor(s);
     const fromKey = a.role === 'player' ? a.key : '';
     const toKey = nameKey(req.to);
     if (door.shut(req.to, s.data.print ?? NO_PRINT)) {
+      // a watcher who asks for a name goes on watching while he waits for it
+      if (a.role === 'spectator' && s.data.want === undefined) s.data.watches = true;
       door.ask(s, req.to);
       door.settle();
       return { ok: false, code: 'waiting' };
@@ -26,6 +31,7 @@ export const playerHandlers = ({
     // a watcher who takes a name takes a player's place
     if (a.role !== 'player' && players().filter((x) => x.data.actor.role === 'player').length >= LIMITS.sockets) return { ok: false, code: 'limit', msg: 'за столом больше нет места' };
     delete s.data.want;
+    delete s.data.watches;
     let carried = 0;
     let touched = emptyTouched();
     const othersUse = players().some((x) => x !== s && x.data.actor.role === 'player' && x.data.actor.key === toKey);
@@ -45,14 +51,22 @@ export const playerHandlers = ({
     // a permission that moved with the name is saved and told as a change of the settings is
     deliver(touched);
     tellWalls();
-    fan.resync(s, s.data.actor);
-    // another name may know other lines: its own hidden rolls and messages
-    journal.sendHistory(s);
+    if (dark) greet(s);
+    else {
+      fan.resync(s, s.data.actor);
+      // another name may know other lines: its own hidden rolls and messages
+      journal.sendHistory(s);
+    }
     rollAsks.renamed(s, a, !players().some((x) => x.data.actor.role === 'player' && x.data.actor.key === fromKey));
     announceRoster();
     door.settle();
     after.wait = durableNow();
     return { ok: true, name: req.to, carried };
+  },
+  // the same answer whether it waited or not: a page asks it again after every loss of the link
+  'door:watch': async (s) => {
+    door.see(s);
+    return { ok: true };
   },
   // the write is waited for here, not in `after`: a hand edit that won the race turns the answer into a refusal
   'players:set': async (s, req) => {

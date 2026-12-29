@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { readVtt } from '../../engine/gm/uvtt.ts';
 import { MAP_WALLS } from '../../shared/map2d.ts';
 import type { MapWall } from '../../shared/map2d.ts';
-import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, secretDoor, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
+import { blocking, clearWay } from '../../shared/walls.ts';
+import { addRoom, addWall, asDoor, asLow, cellMiddle, cutDoor, dropWall, keptDoor, secretDoor, slits, wallAt, wallEnd, wholeWall } from './walls-draft.ts';
 
 const grid = { step: 1.5, offset: [0, 0] as [number, number], show: true, snap: true };
 const at = (walls: MapWall[], x: number, z: number, free = false) => wallEnd(walls, [], [x, z], { grid, w: 30, h: 15, reach: 0.4, free });
@@ -21,6 +24,67 @@ test('an end is pulled only from near by, each way by itself: straight on from t
   assert.deepEqual(by([], [], 2.65, 4.45), [2.65, 4.5]);
   assert.deepEqual(by([], [[2.6, 1]], 2.65, 4.68), [2.6, 4.68]);
   assert.deepEqual(by([{ a: [2.6, 1], b: [7.1, 1] }], [], 7.05, 4.68), [7.1, 4.68]);
+});
+
+test('a slit is where a wall ends just short of another: sight goes through it; a window, a way through and walls that meet are none', () => {
+  const room = addRoom([], [3, 3], [9, 9])!;
+  const wall = (a: [number, number], b: [number, number]): MapWall => ({ a, b });
+  assert.deepEqual(slits(room), []);
+  assert.deepEqual(slits(cutDoor(room, 0, [5, 3], [6, 3])!.walls), []);
+  // a wall down to the room that stops 20 cm over it
+  const short = [...room, wall([6, 0], [6, 2.8])];
+  assert.deepEqual(slits(short), [[6, 2.8]]);
+  assert.equal(clearWay(blocking(short, new Set()), 5, 2.9, 7, 2.9), true, 'one sees along the room into the next one');
+  assert.deepEqual(slits([wall([0, 3], [5, 3]), wall([5.2, 3], [9, 3])]), [[5, 3]], 'two ends that miss each other are one');
+  for (const [walls, why] of [
+    [[...room, wall([6, 0], [6, 3])], 'it stands on the wall'],
+    [[...room, wall([6, 0], [6, 3.2])], 'it sticks out past it'],
+    [[wall([0, 3], [5, 3]), wall([5.6, 3], [9, 3])], 'a window'],
+    [[wall([0, 3], [5, 3])], 'a fence by itself'],
+    [[...room, { ...wall([6, 0], [6, 2.8]), low: true as const }], 'one sees over a low wall'],
+  ] as const) assert.deepEqual(slits(walls), [], why);
+});
+
+test('a map file read into walls has no slits: its things, doors a little aside of their walls, caves of many points', () => {
+  const step = 1.5;
+  const wallsOf = (text: string): MapWall[] => {
+    const read = readVtt(text, step);
+    assert.ok(read.ok);
+    return read.value.walls;
+  };
+  assert.deepEqual(slits(wallsOf(readFileSync(new URL('../../fixtures/vtt/sample.dd2vtt', import.meta.url), 'utf8'))), []);
+
+  let seed = 7;
+  const chance = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  type P = [number, number];
+  const mapOf = (lines: P[][], doors: Array<[P, P]> = []): string => {
+    const pts = (l: P[]) => l.map(([x, y]) => ({ x, y }));
+    return JSON.stringify({ resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 40, y: 40 }, pixels_per_grid: 70 }, line_of_sight: lines.map(pts), portals: doors.map((d) => ({ bounds: pts(d), closed: true })) });
+  };
+  for (const off of [0, 0.01, 0.03]) {
+    const aside = ([x, y]: P): P => [x + (chance() - 0.5) * 2 * off, y + (chance() - 0.5) * 2 * off];
+    const lines: P[][] = [];
+    const doors: Array<[P, P]> = [];
+    for (let i = 0; i < 36; i++) {
+      const [x, y] = [4 + (i % 6) * 6, 4 + Math.floor(i / 6) * 6];
+      const [d, e]: P[] = [[x - 0.5, y - 2], [x + 0.5, y - 2]];
+      lines.push([d, [x - 2, y - 2], [x - 2, y + 2], [x + 2, y + 2], [x + 2, y - 2], e]);
+      doors.push([aside(d), aside(e)]);
+    }
+    assert.deepEqual(slits(wallsOf(mapOf(lines, doors))), [], `doors ${off} of a cell aside`);
+  }
+  const lines: P[][] = [];
+  for (let i = 0; i < 5; i++) {
+    const cave = Array.from({ length: 81 }, (_, k): P => [5 + i * 7 + 0.6 * Math.sin(k / 9 + chance() * 0.05), k / 2]);
+    lines.push(cave);
+    for (let n = 0; n < 4; n++) {
+      const [x, y] = cave[5 + Math.floor(chance() * 70)];
+      lines.push([[x, y], [x + 3, y]]);
+    }
+  }
+  const caves = wallsOf(mapOf(lines));
+  assert.deepEqual(slits(caves), []);
+  assert.equal(slits([...caves, { a: [1, 1], b: [3, 1] }, { a: [3.1, 1], b: [5, 1] }]).length, 1, 'one left by hand is still found');
 });
 
 test('a wall is added once, and not for a double click', () => {

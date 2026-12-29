@@ -6,9 +6,10 @@ import { isPlainObject } from './checkers.ts';
 import { COMPONENT_BYTES, ELEMENT_NUMBERS, GLB_EXTENSIONS, factsOf, GLB_LEVEL, glbProblem, openGlb } from './glb.ts';
 import type { GlbCaps } from './hooks.ts';
 import { afterColon } from './i18n.ts';
-import { doorsOf, isDoor, isEntry, near } from './level-doors.ts';
+import { doorsOf, isDoor, isEntry, near, tippedTree } from './level-doors.ts';
 import type { Seen } from './level-doors.ts';
-import { insideOf, sizeRefusal } from './level.ts';
+import type { LevelGuessed, LevelSaid } from './level-guess.ts';
+import { insideOf, sizeRefusal, tippedBox } from './level.ts';
 import type { Box3, LevelDoor, LevelNode } from './level.ts';
 import { LIMITS } from './limits.ts';
 import type { Vec3 } from './model.ts';
@@ -25,6 +26,11 @@ export interface LevelFile {
   /** Every node with something to draw and its name. */
   nodes: LevelNode[];
   credits?: string;
+  tip?: 1 | 3;
+  hidden?: string[];
+  guessed?: LevelGuessed;
+  /** The nodes as they lie in the file. */
+  tree: Seen[];
 }
 
 /** What the GM is told of a file before it is sent. */
@@ -33,6 +39,10 @@ export interface LevelFacts {
   size: [w: number, d: number];
   /** Doors found by their names. */
   doors: number;
+  /** What the shapes say of the file, for the server. */
+  said: LevelSaid;
+  /** What of it the level is made by. */
+  done: { tip: boolean; sky: boolean; dry: boolean };
 }
 
 export type LevelFileRead = { ok: true; value: LevelFile } | { ok: false; msg: string };
@@ -321,20 +331,35 @@ const flat = (nodes: Seen[]): Seen[] => nodes.flatMap((n) => [n, ...flat(n.child
 
 // ── What is guessed ──────────────────────────────────────────────────────────
 
+const rounded = ({ min, max }: Box3): Box3 => ({ min: min.map(near) as Vec3, max: max.map(near) as Vec3 });
 const sizeOf = ({ min, max }: Box3): Vec3 => [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
 
+/** The model stood up by `tip` quarter turns, `without` some of its nodes, and metres in a unit of it; null: nothing is left. */
+export function sizedBy(tree: readonly Seen[], tip: number, without: readonly string[]): { box: Box3; tree: Seen[]; scale: number; byDoor: boolean } | null {
+  const left = (nodes: readonly Seen[]): Seen[] => nodes.filter((n) => !without.includes(`n${n.i}`)).map((n) => {
+    const children = left(n.children);
+    return children.length === n.children.length ? { ...n, children } : { ...n, children, box: children.reduce<Box3 | null>((b, c) => union(b, c.box), null) };
+  });
+  const stood = tippedTree(without.length > 0 ? left(tree) : tree, tip);
+  const box = stood.reduce<Box3 | null>((b, n) => union(b, n.box), null);
+  return box && { box, tree: stood, ...guessScale(box, flat(stood).filter((n) => n.box && isDoor(n.name))) };
+}
+
 /** Metres in a unit nobody named: metres by the format, but many a file is in centimetres, millimetres, inches or feet. */
-function guessScale(box: Box3, doors: Seen[]): number {
+function guessScale(box: Box3, doors: Seen[]): { scale: number; byDoor: boolean } {
   // a door says it best: a person goes through it
   const heights = doors.map((d) => sizeOf(d.box!)[1]).sort((a, b) => a - b);
   const door = heights[heights.length >> 1] ?? 0;
   const byDoor = [1, 0.01, 0.001, 0.0254, 0.3048].find((m) => door * m >= 1.6 && door * m <= 3.5);
-  if (byDoor !== undefined) return byDoor;
+  if (byDoor !== undefined) return { scale: byDoor, byDoor: true };
   const [w, , d] = sizeOf(box);
   const side = Math.max(w, d);
-  if (side < 2) return side > 0 ? Number((10 / side).toPrecision(3)) : 1;
-  if (side <= 400) return 1;
-  return [0.01, 0.001].find((m) => side * m <= 400) ?? Number((400 / side).toPrecision(3));
+  const bySide = (): number => {
+    if (side < 2) return side > 0 ? Number((10 / side).toPrecision(3)) : 1;
+    if (side <= 400) return 1;
+    return [0.01, 0.001].find((m) => side * m <= 400) ?? Number((400 / side).toPrecision(3));
+  };
+  return { scale: bySide(), byDoor: false };
 }
 
 /** Whose model it is: what Sketchfab and the editors write into a file. */
@@ -729,9 +754,10 @@ export const notMade = (why: string): string => `Уровень не сдела�
 
 /**
  * The file taken apart; `ok: false` with the reason in words. Never throws. The same answer in the GM's browser, before
- * the file is sent, and on the server.
+ * the file is sent, and on the server. `said`: what the browser found in it (engine/level3d/judge.ts); only what is sure
+ * is done, the rest is kept to be offered.
  */
-export function readLevelFile(data: Uint8Array): LevelFileRead {
+export function readLevelFile(data: Uint8Array, said: LevelSaid = {}): LevelFileRead {
   try {
     const { facts, json, end } = openGlb(data);
     // what the file is made of comes first: it says in more exact words what to export otherwise. Whether it draws
@@ -757,15 +783,32 @@ export function readLevelFile(data: Uint8Array): LevelFileRead {
     checkPlaces(copy);
     const tree = nodesOf(json, matrices(json, bin));
     const all = flat(tree);
-    const box = tree.reduce<Box3 | null>((b, n) => union(b, n.box), null);
-    if (!box) return { ok: false, msg: 'В модели нет геометрии' };
-    const named = all.filter((n) => n.box && isDoor(n.name));
-    const scale = guessScale(box, named);
-    const size = { scale, box: { min: box.min.map(near) as Vec3, max: box.max.map(near) as Vec3 } };
+    const whole = tree.reduce<Box3 | null>((b, n) => union(b, n.box), null);
+    if (!whole) return { ok: false, msg: 'В модели нет геометрии' };
+    // a sky with something of the level hung on it stays: they would go together
+    const above = (said.sky?.nodes ?? []).filter((x) => all.some((n) => `n${n.i}` === x && n.box !== null && n.children.every((c) => c.box === null)));
+    const inner = above.length > 0 ? sizedBy(tree, 0, above)?.box : undefined;
+    const tip = said.tip?.sure ? said.tip.times : undefined;
+    const hidden = inner && said.sky?.sure ? above : [];
+    const stood = sizedBy(tree, tip ?? 0, hidden)!;
+    const { scale } = stood;
+    // the size by the rooms is that of the level without its sky
+    const bare = sizedBy(tree, tip ?? 0, above)!.scale;
+    const sky: LevelGuessed['sky'] = inner && {
+      nodes: above, inner: rounded(inner), whole: rounded(whole),
+      scales: [bare, sizedBy(tree, tip ?? 0, [])!.scale],
+    };
+    const size = { scale, box: sky ? tippedBox(hidden.length > 0 ? sky.inner : sky.whole, tip ?? 0) : rounded(stood.box) };
     const wrong = sizeRefusal({ ...size, turn: 0 });
     if (wrong !== null) return { ok: false, msg: wrong };
     // one that stands away from the level was left behind by its author: the page finds a place
-    const entry = all.filter((n) => n.box === null && isEntry(n.name)).map((n) => n.at.map(near) as Vec3).find((at) => insideOf(size.box, at));
+    const named = flat(stood.tree).filter((n) => n.box === null && isEntry(n.name)).map((n) => n.at.map(near) as Vec3).find((at) => insideOf(size.box, at));
+    const dry = !named && said.entry && insideOf(size.box, said.entry) ? said.entry.map(near) as Vec3 : undefined;
+    const entry = named ?? dry;
+    const guessed: LevelGuessed = {
+      ...(said.tip ? { tip: said.tip.times } : {}), ...(said.scale && said.scale.rooms !== bare ? { scale: { file: bare, rooms: said.scale.rooms } } : {}),
+      ...(sky ? { sky } : {}), ...(dry ? { dry: { at: dry, ...(tip ? { tip } : {}) } } : {}),
+    };
     const credits = creditsOf(json);
     const pages = prune(copy, tree, bin);
     const parts = write(pages.json, pages.parts);
@@ -784,8 +827,9 @@ export function readLevelFile(data: Uint8Array): LevelFileRead {
     return {
       ok: true,
       value: {
-        parts, ...size,
-        doors: doorsOf(tree, scale),
+        parts, ...size, tree,
+        ...(tip ? { tip } : {}), ...(hidden.length > 0 ? { hidden } : {}), ...(Object.keys(guessed).length > 0 ? { guessed } : {}),
+        doors: doorsOf(stood.tree, scale),
         ...(entry ? { entry } : {}),
         nodes: all.filter((n) => n.box).map((n) => ({ node: `n${n.i}`, name: n.name })),
         ...(credits ? { credits } : {}),

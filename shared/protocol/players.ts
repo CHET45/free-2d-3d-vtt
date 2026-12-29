@@ -66,6 +66,12 @@ export interface HelpView { turns?: true; music?: HelpTrack[] }
 export interface PlayerRequests {
   /** Refused while the table admits players by their personal links: the name is the roster's. */
   'rename':         { req: { to: string; carry: boolean };                          res: { name: string; carried: number } };
+  /**
+   * A page that waits for the GM's word (`Waiting`) asks to watch meanwhile: it gets the snapshot of a viewer without a
+   * name and goes on waiting. Until then its snapshot is empty and no event of the table reaches it. Asked again after
+   * every loss of the link; from any other page it changes nothing.
+   */
+  'door:watch':     { req: {};                                                       res: {} };
   /** GM only: the roster of players and their keys; the list comes back as the event `players`. */
   'players:set':    { req: { op: PlayersOp };                                        res: {} };
   /** GM only: the link of the screen for a television; it comes back as the event `tv`. */

@@ -1,7 +1,7 @@
 // What a level's file says by the names of its parts: which of them are doors, and where one enters. The server guesses by
 // it as the file comes in (level-file.ts), the settings of the level once more when its size is another (engine/gm).
 
-import { doorEnds, doorSized } from './level.ts';
+import { doorEnds, doorSized, tipped, tippedBox } from './level.ts';
 import type { Box3, LevelDoor } from './level.ts';
 import { LIMITS } from './limits.ts';
 import type { Vec3 } from './model.ts';
@@ -17,6 +17,10 @@ export interface Seen {
   at: Vec3;
   children: Seen[];
 }
+
+/** The parts of a model that `times` more quarter turns stood up. */
+export const tippedTree = (tree: readonly Seen[], times: number): Seen[] =>
+  tree.map((n) => ({ ...n, box: n.box && tippedBox(n.box, times), at: tipped(n.at, times), children: tippedTree(n.children, times) }));
 
 const wordsOf = (name: string): string[] => name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
 const DOOR = /^(?:doors?|gates?|hatch(?:es)?|trapdoors?|дверь|двери|дверца|ворота|калитка|люк)$/;

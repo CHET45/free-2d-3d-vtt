@@ -52,7 +52,7 @@ export function turnPresses(store: Pick<TableStore, 'turn'>, send: (op: TurnOp) 
     const key = `${kind} ${round} ${at}`;
     if (sent.has(key)) return;
     sent.add(key);
-    void send(kind === 'back' ? { kind } : kind === 'next' ? { kind, round } : { kind, round, at, ...(turn?.queue?.unseen ? { unseen: true as const } : {}) }).finally(() => sent.delete(key));
+    void send(kind === 'next' ? { kind, round } : { kind, round, at, ...(kind === 'pass' && turn?.queue?.unseen ? { unseen: true as const } : {}) }).finally(() => sent.delete(key));
   };
 }
 

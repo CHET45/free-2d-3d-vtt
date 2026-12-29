@@ -34,6 +34,8 @@ export interface ScenesState { current: string; /** Which campaign it is: anothe
 export interface SceneEditor {
   /** Shows them in `host` until `close` is called; the draft lives as long. `fresh`: the scene has just been made, and they open by themselves. */
   open(host: HTMLElement, close: () => void, fresh?: boolean): void;
+  /** The section they stand in came on the screen, or left it with the console or for another section. */
+  seen?(on: boolean): void;
 }
 
 export interface ScenesTab {
@@ -166,6 +168,8 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
   const list = document.createElement('div');
   const editorHost = document.createElement('div');
   tab.body.append(list, editorHost);
+  tab.onShow(() => o.editor?.seen?.(true));
+  tab.onHide(() => o.editor?.seen?.(false));
   let state: ScenesState | null = null;
   let busy: string | null = null;
   let error = '';
@@ -514,7 +518,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
       <ol>
         <li>${mark(0)}<b>${t('Карта.')}</b> ${t('Подойдёт план, рисунок или фото с видом сверху. Уровень 3D из файла GLB — кнопкой ниже.')}
           <button class="btn" type="button" @click=${openForm}>${t('Сделать сцену')}</button></li>
-        <li>${mark(1)}<b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Поставить из персонажей», затем «+ Персонаж».')}
+        <li>${mark(1)}<b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Готовые герои» → «Взять» или свой, «+ Персонаж».')}
           <button class="btn" type="button" @click=${() => shell.show('tokens')}>${t('Открыть «Фигурки»')}</button></li>
         <li>${mark(2)}<b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
           <button class="btn" type="button" @click=${() => shell.show('players')}>${t('Открыть «Игроки»')}</button></li>

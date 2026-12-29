@@ -4,6 +4,7 @@
 
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { fewAtOnce } from '../few-at-once.ts';
 import { inPlaceSoon, makeFolder } from './atomic.ts';
 
 export interface FileStat { mtimeMs: number; size: number }
@@ -123,7 +124,7 @@ export function pollDir(
     const sorted = [...names].sort();
     touched = new Set();
     try {
-      const stats = await Promise.all(sorted.map(statOf));
+      const stats = await fewAtOnce(sorted, statOf);
       for (let i = 0; i < sorted.length && !closed; i++) {
         const now = stats[i];
         if (now !== undefined && !touched.has(sorted[i])) step(sorted[i], now);

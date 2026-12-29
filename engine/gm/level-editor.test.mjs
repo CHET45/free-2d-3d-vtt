@@ -21,11 +21,11 @@ const tick = async () => {
 globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} };
 
 /** The page of the house as it opens: its scene is built, its light and its input are pretended. */
-async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, blind = null, pieces = HOUSE, fresh = false } = {}) {
+async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], level: more = {}, guessed, blind = null, under = 0, pieces = HOUSE, fresh = false } = {}) {
   const read = readLevelFile(levelGlb([...pieces, { name: 'Shutter', blocks: [[[3, 0, 5.9], [4, 2, 5.98]]] }]));
   assert.ok(read.ok);
   const { parts, nodes, ...setup } = read.value;
-  const scene = { id: 'house', rev: 'r1', url: 'x.glb', meta: { title: 'Дом' }, nodes, source: 'house.glb', level: { ...playersLevel({ v: 1, file: '', turn: 0, ...setup }), ...more } };
+  const scene = { id: 'house', rev: 'r1', url: 'x.glb', meta: { title: 'Дом' }, nodes, source: 'house.glb', ...(guessed ? { guessed } : {}), level: { ...playersLevel({ v: 1, file: '', turn: 0, ...setup }), ...more } };
   let found;
   const def = sceneOfLevel(scene, (f) => { found = f; });
   const file = new Uint8Array(Buffer.concat(parts)).buffer;
@@ -74,7 +74,7 @@ async function page({ answer = [200, { ok: true, rev: 'r2' }], tokens = [], leve
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
   const store = { tokens: () => tokens, objects: () => [], settings: () => ({ light: 'dusk' }) };
-  createLevelEditor({ ctx, store }, scene, found, { reload: () => reloads++, blind: Promise.resolve(blind) }).open(host, () => closed++, fresh);
+  createLevelEditor({ ctx, store }, scene, found, { reload: () => reloads++, sight: Promise.resolve({ blind, under }) }).open(host, () => closed++, fresh);
   const p = {
     host, posts, ctx, times, flashed, hinted: () => chip.classList.contains('show'), found, scene, built, mode: () => mode, reloads: () => reloads, closed: () => closed,
     button: (t) => byText(host, 'button', t),
@@ -310,6 +310,29 @@ test('a door is told how it opens, taken off, and another part of the file becom
   assert.deepEqual([doors[1].id, doors[1].node, doors.length], ['door-n4', 'n4', 2]);
 });
 
+test('parts that look like doors and are not called so become doors by one press, and stop by one more', async () => {
+  const p = await page({ pieces: HOUSE.map((x, i) => ({ ...x, name: `Object_${i}` })) });
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 0);
+  await looked(() => /Похоже на двери, частей: 1\./.test(text(p.host)));
+  assert.doesNotMatch(text(p.host), /несохранённые изменения/, 'nothing is done without the GM');
+  click(p.button('Сделать дверями'));
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 1);
+  click(p.button('Убрать эти двери'));
+  assert.equal(p.host.querySelectorAll('[data-door]').length, 0);
+  assert.doesNotMatch(text(p.host), /несохранённые изменения/);
+  click(p.button('Сделать дверями'));
+  click(p.button('Дверь'));
+  click(byText(p.host, 'button', 'Это не дверь'));
+  assert.doesNotMatch(text(p.host), /похоже на двери|похожие на них/i, 'he said it is none');
+  const later = await page({ pieces: HOUSE.map((x, i) => ({ ...x, name: `Object_${i}` })), level: { doors: [{ id: 'door-x', node: 'n3', hinge: [6, 2.5], angle: 90, free: true }] } });
+  await looked(() => /Стол сделал дверями/.test(text(later.host)));
+  click(later.button('Убрать эти двери'));
+  assert.equal(later.host.querySelectorAll('[data-door]').length, 0, 'those of an earlier visit too');
+  const named = await page();
+  await new Promise((r) => setTimeout(r, 400));
+  assert.doesNotMatch(text(named.host), /Похоже на двери/);
+});
+
 test('a level somebody else saved since is the GM\'s choice; leaving with changes is asked about', async () => {
   const p = await page({ answer: [409, { error: 'Уровень уже изменили в другой вкладке.', rev: 'r5' }], tokens: [{}] });
   click(p.button('Повернуть на 90°'));
@@ -341,7 +364,10 @@ test('a level the fog cannot reckon with is told of for as long as it stands, wi
   assert.match(text(p.host), /Туман войны скроет на этом уровне всё\. Сцена слишком подробная \(800000 треугольников, 9 байт\)\. .*упростите/);
   const q = await page();
   await tick();
-  assert.doesNotMatch(text(q.host), /Туман войны скроет/);
+  assert.doesNotMatch(text(q.host), /Туман войны скроет|мелочь/);
+  const leafy = await page({ under: 30 });
+  await tick();
+  assert.match(text(leafy.host), /мелочь короче 30 см .*в тумане войны сквозь неё видно/);
 });
 
 test('Esc ends the tool in hand first, then the settings', async () => {
@@ -394,6 +420,49 @@ test('a turn and a level stood up are seen before they are saved, and leaving pu
   click(q.button('Отмена'));
   click(q.button('Не сохранять'));
   assert.deepEqual(q.drawn(), [[0, 0, 0], [12.4, 3.4, 6.4]]);
+});
+
+test('every guess of the table is told in words and taken back with one press, and made again', async () => {
+  const plain = await page();
+  assert.doesNotMatch(text(plain.host), /Что стол понял/);
+  const inner = plain.scene.level.box;
+  const whole = { min: [-20, -20, -20], max: [30, 30, 30] };
+  const p = await page({ level: { hidden: ['n4'] }, guessed: { tip: 1, scale: { file: 1, rooms: 2 }, sky: { nodes: ['n4'], inner, whole, scales: [1, 1] } } });
+  assert.match(text(p.host), /Что стол понял из файла.*Купол неба из файла стол убрал/s);
+  click(p.button('Вернуть купол'));
+  assert.equal(p.field('Ширина уровня').value, '50');
+  assert.match(text(p.host), /Купол на сцене изменится после сохранения/);
+  click(p.button('Убрать купол'));
+  assert.equal(p.field('Ширина уровня').value, '12,4');
+  assert.match(text(p.host), /По высоте стен ширина уровня вышла бы 24,8 м, а не 12,4/);
+  click(p.button('Сделать 24,8 м'));
+  assert.equal(p.field('Ширина уровня').value, '24,8');
+  click(p.button('Сделать 12,4 м'));
+  click(p.button('Поставить стоймя'));
+  assert.match(text(p.host), /Модель лежала на боку: стол поставил её стоймя/);
+  click(p.button('Положить, как в файле'));
+  await looked(() => p.host.querySelectorAll('input.num')[2]?.value === '3,2');
+  assert.doesNotMatch(text(p.host), /несохранённые изменения/);
+  click(p.button('Вернуть купол'));
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal('hidden' in p.posts[0][1], false);
+});
+
+test('the entrance the table put on dry ground goes back with one press, and again', async () => {
+  const at = [2, 0.2, 2];
+  const p = await page({ level: { entry: at }, guessed: { dry: { at } } });
+  assert.match(text(p.host), /Вход стол поставил на суше/);
+  click(p.button('Вернуть вход'));
+  assert.match(text(p.host), /Вход приходится на воду/);
+  click(p.button('Поставить на суше'));
+  assert.doesNotMatch(text(p.host), /несохранённые изменения/);
+  click(p.button('Вернуть вход'));
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal('entry' in p.posts[0][1], false);
+  const own = await page({ level: { entry: [3, 0.2, 3] }, guessed: { dry: { at } } });
+  assert.doesNotMatch(text(own.host), /на суше|на воду/, 'the GM has put it himself');
 });
 
 test('stood up four times it is the level that was, with its doors', async () => {

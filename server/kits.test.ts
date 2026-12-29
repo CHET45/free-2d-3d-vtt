@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { kitFiles, kitIds, kitsState, readKit, refreshCampaign, takeKit } from './kits.ts';
+import { giveAbilities, kitFiles, kitIds, kitsState, readKit, refreshCampaign, takeKit } from './kits.ts';
 import type { KitPlaces } from './kits.ts';
 
 const freshCampaign = (p: KitPlaces): boolean => kitsState(p).fresh;
@@ -120,6 +120,35 @@ test('a GM\'s own file of a kit\'s name is never written over', () => {
   writeFileSync(path.join(p.kits, '5e', 'abilities', 'magic-missile.json'), '{"m":2}');
   refreshCampaign(p);
   assert.equal(readFileSync(path.join(p.campaign, 'abilities', 'magic-missile.json'), 'utf8'), '{"m":"mine"}');
+});
+
+test('some abilities of a kit without the rest: only what lacks comes, the kit is not taken, a newer table renews them', () => {
+  const p = table('some');
+  const spell = path.join(p.campaign, 'abilities', 'magic-missile.json');
+  assert.deepEqual(giveAbilities(p, '5e', ['magic-missile', 'fireball']), { ok: true, added: 1, updated: 0, removed: 0, kept: 0, files: ['abilities/magic-missile.json'] });
+  assert.deepEqual(names(path.join(p.campaign, 'library')), ['barrel.json', 'school-desk.json'], 'none of its things');
+  assert.equal(kitsState(p).kits[0].taken, false);
+  // asked again: nothing to do, and one the GM changed stays his
+  assert.deepEqual(giveAbilities(p, '5e', ['magic-missile']), { ok: true, added: 0, updated: 0, removed: 0, kept: 0, files: [] });
+  writeFileSync(path.join(p.kits, '5e', 'abilities', 'magic-missile.json'), '{"m":2}');
+  assert.deepEqual(refreshCampaign(p), { added: 0, updated: 1 });
+  assert.equal(readFileSync(spell, 'utf8'), '{"m":2}');
+  writeFileSync(spell, '{"m":"mine"}');
+  const mine = giveAbilities(p, '5e', ['magic-missile']);
+  assert.deepEqual([mine.ok && mine.kept, readFileSync(spell, 'utf8')], [1, '{"m":"mine"}']);
+  // thrown away by the GM: a newer table leaves it so, the next hero who casts it brings it back
+  rmSync(spell);
+  refreshCampaign(p);
+  assert.equal(existsSync(spell), false);
+  assert.equal(giveAbilities(p, '5e', ['magic-missile']).ok, true);
+  assert.equal(existsSync(spell), true);
+  // the whole kit afterwards comes as ever
+  assert.deepEqual(takeKit(p, '5e'), { ok: true, added: 1, updated: 0, removed: 0, kept: 0, files: ['library/brazier.json'] });
+  // a name the kit has not: nothing at all is written
+  const before = lying(p);
+  assert.deepEqual(giveAbilities(p, '5e', ['magic-missile', '../../secret']), { ok: false, error: 'Таких способностей в наборе нет.' });
+  assert.deepEqual(giveAbilities(p, 'none', ['magic-missile']), { ok: false, error: 'Таких способностей в наборе нет.' });
+  assert.deepEqual(lying(p), before);
 });
 
 /** Every file of the campaign but the backups and the server's own, with its text. */

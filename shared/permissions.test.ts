@@ -47,6 +47,7 @@ const said = (v: Verdict): Expect => (v.ok ? 'ok' : v.code);
 const MATRIX: Array<[string, () => Verdict, Expect]> = [
   // char:create
   ['gm creates an npc from a copy', () => mayCreateChar(GM, { kind: 'npc', name: 'x', from: 'curse', init: { gmNotes: { base: '0000000000000000', text: '' } } }, LOCKED, 99), 'ok'],
+  ['player does not create a pc with a sheet of ops', () => mayCreateChar(OWNER, { kind: 'pc', name: 'x', init: { look: look(1.2), ops: [{ op: 'set', set: { level: 20 } }] } }, OPEN, 3), 'forbidden'],
   ['player creates a pc', () => mayCreateChar(OWNER, { kind: 'pc', name: 'x', init: { look: look(1.2) } }, OPEN, 3), 'ok'],
   ['player creates an npc', () => mayCreateChar(OWNER, { kind: 'npc', name: 'x' }, OPEN, 0), 'forbidden'],
   ['player copies a character', () => mayCreateChar(OWNER, { kind: 'pc', name: 'x', from: 'rin' }, OPEN, 0), 'forbidden'],

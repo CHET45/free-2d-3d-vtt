@@ -432,9 +432,13 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     view.refresh();
   });
 
+  // while the page waits and has not asked to watch, nothing of the table shows behind the words (style.css)
+  const shade = (): void => void document.body.classList.toggle('at-door', store.waiting() !== null && !store.watching());
+  shade();
   // the GM is asked: the page says so; let in, it asks whom to play as after any joining
   let waited = store.waiting() !== null;
   store.on('selection', () => {
+    shade();
     const waits = store.waiting() !== null;
     if (waits === waited) return;
     waited = waits;

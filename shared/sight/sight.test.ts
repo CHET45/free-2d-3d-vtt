@@ -173,13 +173,69 @@ test('slope cells are seen from the bottom of the slope; the far side of a hill 
     const near = seenWhere(sight, vis, (_p, n) => n[0] < -0.3 && n[1] > 0.5);
     const nearAll = [...Array(sight.cells.count).keys()].filter((i) => sight.cells.normal[i * 3] < -0.3 && sight.cells.normal[i * 3 + 1] > 0.5);
     assert.equal(near.length, nearAll.length, `every cell of the near slope from ${feet}`);
-    assert.deepEqual(seenWhere(sight, vis, (_p, n) => n[0] > 0.3 && n[1] > 0.5), [], 'the far slope');
+    // of the far slope only a cell lying over the ridge, whose other half is of the near one
+    const { extraNormal, extraCount } = sight.cells;
+    const over = (i: number): boolean => [0, 1].some((k) => k < extraCount[i] && extraNormal[i * 6 + k * 3] < -0.3);
+    assert.deepEqual(seenWhere(sight, vis, (_p, n) => n[0] > 0.3 && n[1] > 0.5).filter((i) => !over(i)), [], 'the far slope');
     assert.equal(seen(sight, vis, [10, 0, 2]), false, 'floor behind the hill');
     assert.equal(seen(sight, vis, [2, 0, -5]), true, 'floor beside the hill');
   }
   // From the ridge both slopes show
   const ridge = sight.visibleCells(eyePoint([4, 2, 2]));
   assert.ok(seenWhere(sight, ridge, (_p, n) => n[0] > 0.3 && n[1] > 0.5).length > 0);
+});
+
+test('uneven ground in plain view is not dark where the middle of a cell faces away', () => {
+  const height = (x: number, z: number): number => 0.8 * Math.sin(x / 2.2) * Math.cos(z / 2.6) + 0.12 * Math.sin(x * 2.1) * Math.sin(z * 1.7);
+  const at = (i: number, j: number): Vec3 => [i * 0.4, height(i * 0.4, j * 0.4), j * 0.4];
+  const quads: Vec3[][] = [];
+  for (let i = 0; i < 50; i++) for (let j = 0; j < 50; j++) quads.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+  const sight = build((k) => quads.forEach((q) => k.plane(q, UP)));
+  const { surface, normal } = sight.cells;
+  let plain = 0, dark = 0, away = 0;
+  for (const [x, z] of [[10, 10], [4, 7], [15, 3]]) {
+    const eye = sight.stand([x, height(x, z), z]).eye!;
+    const vis = new Set(sight.visibleCells(eye));
+    for (const i of vis) if ([0, 1, 2].reduce((d, k) => d + (eye[k] - surface[i * 3 + k]) * normal[i * 3 + k], 0) < 0) away++;
+    for (const q of quads) {
+      const p = [0, 1, 2].map((k) => (q[0][k] + q[1][k] + q[2][k]) / 3) as Vec3;
+      const [u, v] = [1, 2].map((n) => q[n].map((c, k) => c - q[0][k]));
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as Vec3;
+      const up = Math.sign(n[1]) / Math.hypot(...n);
+      if (!sight.clear(eye, p.map((c, k) => c + n[k] * up * 0.003) as Vec3)) continue;
+      plain++;
+      if (!vis.has(sight.cellOf(p, n.map((c) => c * up) as Vec3))) dark++;
+    }
+  }
+  assert.ok(plain > 3000 && away > 50, `${plain} spots in plain view, ${away} cells seen past a middle that faces away`);
+  assert.ok(dark < plain * 0.05, `${dark} of ${plain} spots in plain view are dark`);
+});
+
+test('a thin wall, flat or uneven, never shows the side turned away from the eye', () => {
+  for (const bump of [0, 0.12]) {
+    const at = (i: number, j: number, side: number): Vec3 => [bump * Math.sin(i * 0.9) * Math.sin(j * 1.3) + side * 0.03, j * 0.25, i * 0.25];
+    const sight = build((k) => {
+      k.box([-6, -0.2, -2], [6, 0, 22], 0.5);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 80; i++) {
+          for (let j = 0; j < 12; j++) {
+            k.plane([at(i, j, side), at(i + 1, j, side), at(i + 1, j + 1, side)], [side, 0, 0]);
+            k.plane([at(i, j, side), at(i + 1, j + 1, side), at(i, j + 1, side)], [side, 0, 0]);
+          }
+        }
+      }
+      for (let i = 0; i < 80; i++) k.plane([at(i, 12, -1), at(i + 1, 12, -1), at(i + 1, 12, 1), at(i, 12, 1)], UP);
+      for (const [i, d] of [[0, -1], [80, 1]]) for (let j = 0; j < 12; j++) k.plane([at(i, j, -1), at(i, j, 1), at(i, j + 1, 1), at(i, j + 1, -1)], [0, 0, d]);
+    });
+    for (const feet of [[-3, 0, 10], [-0.6, 0, 4], [-1, 0, 19], [0.7, 0, 12], [4, 0, 1]] as Vec3[]) {
+      const eye = sight.stand(feet).eye!;
+      const side = Math.sign(feet[0]);
+      const vis = sight.visibleCells(eye);
+      const onWall = (s: number): number => seenWhere(sight, vis, (p, n) => Math.abs(p[0]) < 0.3 && p[1] > 0.05 && n[0] * s > 0.5).length;
+      assert.ok(onWall(side) > 100, `the near side from ${feet}`);
+      assert.equal(onWall(-side), 0, `the far side from ${feet}, bumps of ${bump} m`);
+    }
+  }
 });
 
 test('targets: a token behind a wall is hidden, one in view or with its head over a low wall is seen', () => {
@@ -215,7 +271,7 @@ test('an object is seen by its corners; a door object is not hidden by its own o
   assert.equal(sight.sees(eye, [DOOR.center], 'door'), true);
 });
 
-test('visible ids are sorted and unique, and every visible cell faces the eye', () => {
+test('visible ids are sorted and unique, and every visible cell of flat surfaces faces the eye', () => {
   const sight = build(stairwell);
   const eye = eyePoint([4.2, 1.8, 1]);
   const vis = sight.visibleCells(eye);
@@ -229,7 +285,7 @@ test('visible ids are sorted and unique, and every visible cell faces the eye', 
 });
 
 test('visibleCells gives exactly the cells a plain segment test per cell gives', () => {
-  // Random crates and walls in a room, with a door box: the direction map of blockers must not change any answer
+  // Random crates, walls and mounds in a room, with a door box: the direction map of blockers must not change any answer
   let seed = 11;
   const rnd = (): number => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const sight = build((k) => {
@@ -239,17 +295,24 @@ test('visibleCells gives exactly the cells a plain segment test per cell gives',
       const x = rnd() * 18 - 9, z = rnd() * 18 - 9, s = 0.3 + rnd() * 1.5;
       k.box([x, 0, z], [x + s, s * (0.5 + rnd() * 2), z + s], 0.5);
     }
+    for (let i = 0; i < 12; i++) {
+      const x = rnd() * 16 - 8, z = rnd() * 16 - 8, top: Vec3 = [x + 0.7, 0.2 + rnd() * 0.3, z + 0.6];
+      const rim: Vec3[] = [[x, 0, z], [x + 1.3, 0, z], [x + 1.3, 0, z + 1.3], [x, 0, z + 1.3]];
+      rim.forEach((p, n) => k.plane([p, rim[(n + 1) % 4], top], UP));
+    }
     k.box([-0.1, 0, -10], [0.1, 4, -1], 1);
     k.box([-0.1, 0, 1], [0.1, 4, 10], 1);
   }, [{ id: 'door', center: [0, 1, 0.5], half: [0.05, 1, 0.5] }]);
-  const { count, surface, point, normal, extra, extraCount } = sight.cells;
+  const { count, surface, point, normal, extra, extraNormal, extraCount } = sight.cells;
   for (const feet of [[-5, 0, -5], [5, 0, 3], [0.5, 0, 0], [-8, 2, 8]] as Vec3[]) {
     const eye = eyePoint(feet);
     const want: number[] = [];
     for (let i = 0; i < count; i++) {
       const o = i * 3;
-      const facing = (eye[0] - surface[o]) * normal[o] + (eye[1] - surface[o + 1]) * normal[o + 1] + (eye[2] - surface[o + 2]) * normal[o + 2];
-      if (!(facing > 1e-9 && sight.clear(eye, [point[o], point[o + 1], point[o + 2]]))) continue;
+      const before = (p: ArrayLike<number>, n: ArrayLike<number>, at: number): boolean =>
+        (eye[0] - p[at]) * n[at] + (eye[1] - p[at + 1]) * n[at + 1] + (eye[2] - p[at + 2]) * n[at + 2] > 1e-9;
+      const facing = before(surface, normal, o) || Array.from({ length: extraCount[i] }, (_, k) => i * 6 + k * 3).some((e) => before(extra, extraNormal, e));
+      if (!(facing && sight.clear(eye, [point[o], point[o + 1], point[o + 2]]))) continue;
       // the centre and at least one more sample, when the cell has any
       const more = Array.from({ length: extraCount[i] }, (_, k): Vec3 => [extra[i * 6 + k * 3], extra[i * 6 + k * 3 + 1], extra[i * 6 + k * 3 + 2]]);
       if (more.length === 0 || more.some((p) => sight.clear(eye, p))) want.push(i);

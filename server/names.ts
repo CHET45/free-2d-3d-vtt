@@ -2,6 +2,7 @@
 // pieces, and once: what it names is remembered until the file changes.
 
 import { createReadStream } from 'node:fs';
+import { fewAtOnce } from './few-at-once.ts';
 import { absent } from './store/atomic.ts';
 
 /** A picture or a sound of campaign/assets/, and a picture the console put beside map.json (scenes.ts). */
@@ -10,7 +11,9 @@ const NAMED_RE = /map-[0-9a-f]{8}\.(?:png|jpg|webp)|[0-9a-f]{20}\.(?:png|jpg|web
 const LONGEST = 24;
 /** A file of the last seconds may change once more within the step of its clock: it is read every time. */
 const SETTLED_MS = 2_000;
-const AT_ONCE = 32;
+/** So much is read and searched in one go, and by so many files at a time: more holds the table while the GM looks. */
+const PIECE = 1 << 18;
+const AT_ONCE = 4;
 
 export interface TextFile { file: string; size: number; at: number }
 
@@ -23,7 +26,7 @@ async function read(file: string): Promise<ReadonlySet<string>> {
   const names = new Set<string>();
   let tail = '';
   try {
-    for await (const piece of createReadStream(file, { encoding: 'latin1', highWaterMark: 1 << 20 }) as AsyncIterable<string>) {
+    for await (const piece of createReadStream(file, { encoding: 'latin1', highWaterMark: PIECE }) as AsyncIterable<string>) {
       const text = tail + piece;
       for (const m of text.matchAll(NAMED_RE)) names.add(m[0]);
       tail = text.slice(-LONGEST);
@@ -40,14 +43,12 @@ export function openNames(clock: () => number = Date.now): Names {
     async of(files) {
       const next: typeof known = new Map();
       const out = new Map<string, ReadonlySet<string>>();
-      for (let i = 0; i < files.length; i += AT_ONCE) {
-        await Promise.all(files.slice(i, i + AT_ONCE).map(async ({ file, size, at }) => {
-          const had = known.get(file);
-          const names = had && had.size === size && had.at === at ? had.names : await read(file);
-          out.set(file, names);
-          if (clock() - at > SETTLED_MS) next.set(file, { size, at, names });
-        }));
-      }
+      await fewAtOnce(files, async ({ file, size, at }) => {
+        const had = known.get(file);
+        const names = had && had.size === size && had.at === at ? had.names : await read(file);
+        out.set(file, names);
+        if (clock() - at > SETTLED_MS) next.set(file, { size, at, names });
+      }, AT_ONCE);
       known = next;
       return out;
     },

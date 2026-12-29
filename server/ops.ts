@@ -230,10 +230,10 @@ function applyCounters(list: Counter[], ops: CounterOp[], env: OpEnv, path: stri
     const op = ops[i];
     if (op.op === 'add') {
       if (out.length >= LIMITS.counters) return fail('limit');
-      let id = env.newId();
+      let id = op.id ?? env.newId();
       while (out.some((c) => c.id === id)) id = env.newId();
-      // a new counter is on the panel, as every counter was before version 2, and resets only by hand
-      out.push({ id, name: op.name, cur: op.cur, max: op.max, reset: 'none', pinned: true });
+      // a new counter is on the panel, as every counter was before version 2, and resets only by hand unless it says when
+      out.push({ id, name: op.name, cur: op.cur, max: op.max, reset: op.reset ?? 'none', pinned: true });
     } else if (op.op === 'set') {
       const at = out.findIndex((c) => c.id === op.id);
       if (at < 0) return fail('not-found');
@@ -423,8 +423,13 @@ export function charCreate(w: World, a: Actor, req: CharCreateReq, env: OpEnv): 
   } else {
     base = defaultCharacter(id, req.kind, req.name, a.role === 'player' ? a.name : null, defaultLook(env.hooks));
   }
+  // a sheet given at once obeys what one written later does: nothing private of the GM's, no more open text than the party may be sent
+  const refused = req.init?.ops ? sheetOpsRefusal(null, req.init.ops, w.settings.lockSheets) : null;
+  if (refused !== null) return fail(refused);
   const made = req.init ? applyPatch(w, base, req.init, env, '/init') : { ok: true as const, next: base };
   if (!made.ok) return made;
+  const loud = req.init?.ops ? partyFull(made.next, base) : null;
+  if (loud !== null) return loud;
   w.putChar(made.next);
   if (a.role === 'player') madeIn(w).set(id, a.key);
   return done({ id }, touching({ chars: [id], access: true }));
@@ -1314,11 +1319,12 @@ function turnAfter(w: World, a: Actor, op: Exclude<TurnOp, { kind: 'end' }>, env
   const t = w.turn;
   const over = stepsOver(w, a);
   const open = shownIn(w);
+  // pressed for another turn: somebody was faster, and the table is where the press wanted it
+  if (isTurnStep(op) && ((op.round ?? roundOf(t)) !== roundOf(t) || (op.kind !== 'next' && op.at !== undefined && op.at !== (t?.queue?.at ?? null)))) return t;
   switch (op.kind) {
-    case 'next': return op.round !== undefined && op.round !== roundOf(t) ? t : nextRound(t, over);
+    case 'next': return nextRound(t, over);
     case 'back': return backRound(t, over, open) ?? t;
-    // pressed for another turn: somebody was faster, and the table is where the press wanted it
-    case 'pass': return (op.round ?? roundOf(t)) !== roundOf(t) || (op.at !== undefined && op.at !== (t?.queue?.at ?? null)) ? t : passTurn(t, over);
+    case 'pass': return passTurn(t, over);
     case 'done': return op.round !== roundOf(t) || op.at !== (t?.queue?.at ?? null) ? t : passTurn(t, over);
     case 'queue': return op.on ? queueBegun(w) : queueOn(t, false, []);
     case 'at': return turnAt(t, op.token, open);
@@ -1362,7 +1368,8 @@ export const isTurnStep = (op: TurnOp): op is TurnStep => op.kind === 'next' || 
 /** The same for the helper, by what his page shows: a press for another turn than the one there does nothing. */
 function turnSeen(w: World, a: Actor, op: TurnStep): TurnState | null {
   const { round, queue } = viewTurn(w, a);
-  if ((op.kind !== 'back' && op.round !== undefined && op.round !== round) || (op.kind === 'pass' && op.at !== undefined && (op.at !== (queue?.at ?? null) || op.unseen !== queue?.unseen))) return w.turn;
+  if (op.round !== undefined && op.round !== round) return w.turn;
+  if (op.kind !== 'next' && op.at !== undefined && (op.at !== (queue?.at ?? null) || (op.kind === 'pass' && op.unseen !== queue?.unseen))) return w.turn;
   const stops = turnStops(w, a);
   return stepSeen(w.turn, op.kind, { stops, from: turnFrom(w, a, stops), over: stepsOver(w, a), open: shownIn(w) });
 }

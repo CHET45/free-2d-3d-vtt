@@ -313,7 +313,8 @@ export function openGlb(data: Uint8Array): GlbOpen {
 export const describeGlb = (data: Uint8Array): GlbFacts => openGlb(data).facts;
 
 /** 82 000: the groups of digits a Russian reader expects, joined by no-break spaces. */
-const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u{a0}');
+/** A number with its thousands apart: 973 200. */
+export const grouped = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u{a0}');
 
 /** Megabytes with one decimal; `up` rounds up, so a file just over a cap never reads as the cap itself. */
 function megabytes(bytes: number, up = false): string {

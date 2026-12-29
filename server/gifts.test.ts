@@ -233,11 +233,9 @@ describe('item:give', () => {
     const { t, anya, mio, katya } = await room('gift-flood');
     await ok(mio, 'say', { text: 'только ведущему', to: 'gm' });
     await ok(katya, 'say', { text: 'и моё', to: 'gm' });
-    const codes: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      const r = await anya.request('item:give', i % 2 === 0 ? give('rope') : give('sword', 9));
-      codes.push(r.ok ? 'ok' : r.code);
-    }
+    // all at once: one after another, a busy computer spreads them over seconds in which the gate rightly opens again
+    const codes = (await Promise.all(Array.from({ length: 12 }, (_, i) => anya.request('item:give', i % 2 === 0 ? give('rope') : give('sword', 9)))))
+      .map((r) => (r.ok ? 'ok' : r.code));
     assert.ok(codes.filter((c) => c === 'rate').length >= 5, codes.join());
     const again = await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
     assert.ok(again.snapshot.journal.some((e) => e.kind === 'say' && e.text === 'только ведущему'));

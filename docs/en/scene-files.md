@@ -127,6 +127,9 @@ point on the floor, `name` has up to 80 characters, `note` is what a character s
 `"gm": true` is yours alone: it is not in the players' file. An older version of the program loses `places` just as it loses `floors`,
 when **Set up the level** is saved in it.
 
+`hidden` are the parts of the model the table does not show: a dome of sky drawn in the file. In `guessed` the table keeps its guesses
+of the file, so that **Set up the level** can take them back; it is for your eyes alone and is not edited by hand.
+
 The `.glb` here is not the one you uploaded: the table has written it anew without the names of the parts, the author's notes
 and whatever is not drawn. It does not keep the original, so keep it yourself. If you edit `level.json` by hand and make a
 mistake, the level before it stays on the table, and the window of the server says what is wrong. Each save puts

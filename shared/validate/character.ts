@@ -411,7 +411,10 @@ const COUNTER_NAME = text(LIMITS.counterName, { min: 1 });
 const COUNTER_VALUE = int(LIMITS.counter);
 
 const COUNTER_OPS: { [K in CounterOp['op']]: Shape<Extract<CounterOp, { op: K }>> } = {
-  add: { op: { read: exactly('add') }, name: { read: COUNTER_NAME }, cur: { read: COUNTER_VALUE }, max: { read: nullable(COUNTER_VALUE) } },
+  add: {
+    op: { read: exactly('add') }, name: { read: COUNTER_NAME }, cur: { read: COUNTER_VALUE }, max: { read: nullable(COUNTER_VALUE) },
+    id: { read: entityId, optional: true }, reset: { read: oneOf<CounterReset>('none', 'short', 'long'), optional: true },
+  },
   set: {
     op: { read: exactly('set') },
     id: { read: entityId },

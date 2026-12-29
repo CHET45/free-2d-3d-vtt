@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { AppContext } from '../app.ts';
 import { floorsOf } from '../level3d/plan.ts';
 import type { Hit, Storey } from '../level3d/plan.ts';
-import { levelMatrix, tipMatrix } from '../level3d/scene.ts';
+import { levelMatrix, tipMatrix } from '../level3d/model.ts';
 import type { LevelFound } from '../level3d/scene.ts';
 import { doorEnds, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
 import type { Box3, LevelFloor, LevelSetup } from '../../shared/level.ts';

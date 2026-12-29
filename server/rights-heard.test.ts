@@ -67,6 +67,8 @@ const aim = (targets: Id[] = []) => ({ token: null, point: FAR, targets, dest: n
 const LINES: { [E in Event]: Line[] } = {
   // refused at a table of personal links; that a name was changed is heard by nobody at the other one either (rights.test.ts)
   'rename': [[() => ({ to: 'Гром', carry: true }), NOTHING, 'forbidden']],
+  // nobody waits at a table of personal links; what a page at the door hears is in name-door.test.ts
+  'door:watch': [[() => ({}), NOTHING, 'forbidden']],
   'players:set': [
     [() => ({ op: { kind: 'add', name: 'Гром' } }), NOTHING],
     [() => ({ op: { kind: 'helps', name: 'Гром', helps: ['turns'] } }), NOTHING],
@@ -211,6 +213,7 @@ type Ask = [ask: (id: string) => unknown, secret: string[], who?: Who];
 /** A line for every request a player may send; none where it names nothing that may be hidden from him. */
 const ASKS: Partial<Record<Event, Ask[]>> = {
   'rename': [],
+  'door:watch': [],
   'char:create': [[(id) => ({ kind: 'pc', name: 'Моя', from: id }), ['shade']]],
   'char:patch': [
     [(id) => ({ id, set: { name: 'x' } }), ['shade', 'spare']],

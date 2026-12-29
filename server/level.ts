@@ -9,6 +9,7 @@ import type { Issue } from '../shared/issue.ts';
 import { LEVEL_FILE, LEVEL_MODEL_PATH, LEVEL_MODEL_RE, placeLevel, playersLevel, readLevel } from '../shared/level.ts';
 import type { Level, LevelGmPage, LevelPage, LevelRead } from '../shared/level.ts';
 import { notMade, readLevelFile } from '../shared/level-file.ts';
+import type { LevelSaid } from '../shared/level-guess.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Vec3 } from '../shared/model.ts';
 import type { FileProblem } from '../shared/protocol.ts';
@@ -68,14 +69,14 @@ export async function receiveModel(req: IncomingMessage, file: string, { most = 
   return req.complete && !(size < declared) ? null : { code: 400, error: 'Файл пришёл не целиком. Загрузите его ещё раз.' };
 }
 
-/** Takes the uploaded file apart and writes the model the pages get beside it, into the folder of the new scene. */
-export async function levelOf(file: string, dir: string, source: string): Promise<ReceivedLevel> {
+/** Takes the uploaded file apart and writes the model the pages get beside it, into the folder of the new scene. `said`: what the GM's browser found in it. */
+export async function levelOf(file: string, dir: string, source: string, said: LevelSaid = {}): Promise<ReceivedLevel> {
   const no = (why: string): ReceivedLevel => ({ ok: false, code: 400, error: notMade(why) });
   const read = await readCapped(file, LIMITS.sceneModel.upload);
   if (read.state !== 'ok') throw new Error(`${file}: ${read.state}`);
-  const model = readLevelFile(read.bytes);
+  const model = readLevelFile(read.bytes, said);
   if (!model.ok) return no(model.msg);
-  const { parts, credits, ...setup } = model.value;
+  const { parts, credits, tree: _, ...setup } = model.value;
   const name = `level-${(await hashOf(parts)).slice(0, 8)}.glb`;
   // what is written is what will be read
   const level = readLevel({ v: 1, file: name, turn: 0, ...setup, ...(source ? { source } : {}), ...(credits ? { credits } : {}) });
@@ -159,11 +160,11 @@ export function openLevelData(o: { dir: string; id: string; build(): Promise<str
     async forGm() {
       const now = await refresh();
       if (!now) return null;
-      const { nodes, source, credits } = now.level;
+      const { nodes, source, credits, guessed } = now.level;
       const open = await page(now);
       // the names of the storeys the players do not read and the places they do not know of are the GM's to set
       const { floors, places } = now.level;
-      return { ...open, level: { ...open.level, ...(floors ? { floors } : {}), ...(places ? { places } : {}) }, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}) };
+      return { ...open, level: { ...open.level, ...(floors ? { floors } : {}), ...(places ? { places } : {}) }, rev: hash(open.rev, now.all).slice(0, 12), build: stamp(now, await build().catch(() => built)), nodes, ...(source ? { source } : {}), ...(credits ? { credits } : {}), ...(guessed ? { guessed } : {}) };
     },
     async forPlayers() {
       const now = await refresh();

@@ -21,6 +21,8 @@ export interface BatchPart {
   round: boolean;
   /** It blocks sight: the fog of war takes its triangles (`Kit.sight` was on when it was added). */
   sight: boolean;
+  /** What the mesh of a model is called (`Kit.model`), empty for everything else. */
+  name: string;
 }
 
 interface Pending {
@@ -30,6 +32,7 @@ interface Pending {
   matrix: THREE.Matrix4;
   round: boolean;
   sight: boolean;
+  name: string;
   seq: number;
 }
 
@@ -108,7 +111,7 @@ export class StaticBatch {
   }
 
   /** add() in steps: a model of a level may be one mesh of a million triangles. */
-  *addSteps(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, tag: string | null, sight: boolean): Generator<void, void, void> {
+  *addSteps(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, tag: string | null, sight: boolean, name = ''): Generator<void, void, void> {
     // its place among the calls is that of the call, however long its steps take
     const seq = calls++;
     const g = geometry.index ? yield* unindexSteps(geometry) : geometry.clone();
@@ -128,7 +131,7 @@ export class StaticBatch {
     yield* transformSteps(g, matrix);
     let list = this.buckets.get(material);
     if (!list) this.buckets.set(material, (list = []));
-    list.push({ g, tag, local, matrix: matrix.clone(), round, sight, seq });
+    list.push({ g, tag, local, matrix: matrix.clone(), round, sight, name, seq });
   }
 
   /**
@@ -227,7 +230,7 @@ export class StaticBatch {
         const part: BatchPart = {
           tag: p.tag, mesh, start, count, faceStart, faceCount,
           box: yield* boxSteps(position),
-          local: p.local, matrix: p.matrix, round: p.round, sight: p.sight,
+          local: p.local, matrix: p.matrix, round: p.round, sight: p.sight, name: p.name,
         };
         callOrder.set(part, p.seq);
         this.parts.push(part);
@@ -372,7 +375,7 @@ export class Kit {
       whole.decompose(p, q, s);
       const rigid = new THREE.Matrix4().compose(p, q.normalize(), s.set(1, 1, 1));
       yield* transformSteps(g, rigid.clone().invert().multiply(whole));
-      yield* batch.addSteps(g, material, base.clone().multiply(rigid), tag, sight);
+      yield* batch.addSteps(g, material, base.clone().multiply(rigid), tag, sight, o.name);
       g.dispose();
       yield;
     }

@@ -5,6 +5,8 @@ import { isPlainObject } from './checkers.ts';
 import { isId } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import { FLOOR_GAP, MAP_PLACES, PLACE_NAME, PLACE_NOTE } from './map2d.ts';
+import { readGuessed } from './level-guess.ts';
+import type { LevelGuessed } from './level-guess.ts';
 import type { Id, Vec3 } from './model.ts';
 
 export const LEVEL_FILE = 'level.json';
@@ -65,8 +67,10 @@ export interface LevelSetup {
   turn: number;
   /** Quarter turns that stood the model up from its side: a program with Z up exports it lying. The places below are those of the model stood up. */
   tip?: 1 | 2 | 3;
-  /** All the file draws. */
+  /** All the file draws but what is `hidden`. */
   box: Box3;
+  /** Nodes nobody draws: a sky the author built about the level. */
+  hidden?: string[];
   /** The roof, taken off with the cutaway, begins at this height; null: there is none. Absent: the page finds it. */
   cut?: number | null;
   /** Where figurines enter. Absent: the page finds a place. */
@@ -90,6 +94,8 @@ export interface Level extends LevelSetup {
   source?: string;
   /** Whose model it is, as the file says. */
   credits?: string;
+  /** What the table guessed by the shapes of the file. */
+  guessed?: LevelGuessed;
 }
 
 export interface LevelPage {
@@ -109,6 +115,7 @@ export interface LevelGmPage extends LevelPage {
   nodes: LevelNode[];
   source?: string;
   credits?: string;
+  guessed?: LevelGuessed;
 }
 
 /** What of the storeys a player's page gets: all of the model goes there, but not a name the GM keeps to himself. */
@@ -122,6 +129,7 @@ const playersPlaces = (places: readonly LevelPlace[] = []): LevelPlace[] => plac
 export function playersLevel(l: Level): LevelSetup {
   return {
     scale: l.scale, turn: l.turn, ...(l.tip ? { tip: l.tip } : {}), box: { min: l.box.min, max: l.box.max },
+    ...(l.hidden ? { hidden: l.hidden } : {}),
     ...(l.cut === undefined ? {} : { cut: l.cut }),
     ...(l.entry ? { entry: l.entry } : {}),
     ...(l.light ? { light: l.light } : {}),
@@ -220,7 +228,7 @@ const line = (v: unknown, max: number): v is string => typeof v === 'string' && 
 export function readLevel(raw: unknown): LevelRead {
   const no = (msg: string): LevelRead => ({ ok: false, msg: `${LEVEL_FILE}: ${msg}` });
   if (!isPlainObject(raw) || raw.v !== 1) return no('это не описание уровня');
-  const { file, scale, turn, tip, box, cut, entry, light, floors, places, doors, nodes, source, credits } = raw;
+  const { file, scale, turn, tip, box, cut, entry, light, floors, places, doors, nodes, source, credits, hidden, guessed } = raw;
   if (typeof file !== 'string' || !LEVEL_MODEL_RE.test(file)) return no('в поле file нет имени модели');
   if (!num(scale, ...SCALES)) return no('масштаб scale должен быть больше нуля');
   if (!num(turn, -360, 360)) return no('поворот turn — градусы от -360 до 360');
@@ -261,6 +269,9 @@ export function readLevel(raw: unknown): LevelRead {
   if (!Array.isArray(doors) || doors.length > LIMITS.sceneModel.doors) return no(`doors — список не длиннее ${LIMITS.sceneModel.doors}`);
   const names = (Array.isArray(nodes) ? nodes : []).filter((n): n is LevelNode => isPlainObject(n) && typeof n.node === 'string' && typeof n.name === 'string');
   const known = new Set(names.map((n) => n.node));
+  const aside = hidden ?? [];
+  if (!Array.isArray(aside) || !aside.every((x) => typeof x === 'string' && known.has(x))) return no('hidden — список частей модели, которые не показывать');
+  const guess = readGuessed(guessed);
   const read: LevelDoor[] = [];
   for (const [i, d] of doors.entries()) {
     const sound = isPlainObject(d) && isId(d.id) && typeof d.node === 'string' && NODE_RE.test(d.node) && (d.name === undefined || line(d.name, LIMITS.title))
@@ -280,6 +291,7 @@ export function readLevel(raw: unknown): LevelRead {
       ...(storeys.length > 0 ? { floors: storeys } : {}),
       ...(spots.length > 0 ? { places: spots } : {}),
       ...(line(source, 200) ? { source } : {}), ...(line(credits, 500) ? { credits } : {}),
+      ...(aside.length > 0 ? { hidden: aside as string[] } : {}), ...(guess ? { guessed: guess } : {}),
     },
   };
 }

@@ -120,7 +120,7 @@ export async function openRelay(o: {
   stateFile: string; io: TableIo; getSettings(): Settings; applySettings(patch: Partial<Settings>): void; env: StoreEnv;
   /** Every mark, reveal, hide, trap, scene action, camera turn and switch goes into it as a line. */
   chronicle?: Pick<Chronicle, 'append' | 'place'> | null;
-  /** Whether a viewer may hear of a spot: a mark on a floor he does not know of tells him there is one. */
+  /** Whether a viewer may hear of a spot: a mark on a floor he does not know of tells him there is one, and one where a watcher without eyes sees nothing tells him of the spot. */
   knows?(a: Actor, p: Vec3): boolean;
   /** A spot a player names, at a height he may know of. */
   settle?(a: Actor, p: Vec3): Vec3;

@@ -179,6 +179,7 @@ export function createInput(host: InputHost): Input & { frame(): boolean } {
     enter: core.enter,
     leave: core.leave,
     mode: core.mode,
+    step: core.step,
     onMode: core.onMode,
     dragging: core.dragging,
     layer: core.layer,

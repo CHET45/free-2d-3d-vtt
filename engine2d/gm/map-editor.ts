@@ -6,7 +6,7 @@
 
 import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import type { Gesture, InputMode, Pointer } from '../../engine/input-core.ts';
+import type { Gesture, InputMode, Pointer, Step } from '../../engine/input-core.ts';
 import { openMap, pictureButtons, type PictureSource } from '../../engine/gm/picture-file.ts';
 import { holdScene, sceneLeaving } from '../../engine/net/scene-follow.ts';
 import { markSetUp, postScenes, type SceneEditor } from '../../engine/gm/scenes-tab.ts';
@@ -17,7 +17,7 @@ import { DARK_FEET, ownRange } from '../../shared/dark.ts';
 import { assetUrl } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Darkness } from '../../shared/model.ts';
-import { MAP_FLOORS, MAP_LAMPS, PLACE_NAME, PLACE_NOTE, sameShape, type MapPlace, type MapVersion, type ScenePage } from '../../shared/map2d.ts';
+import { MAP_FLOORS, MAP_LAMPS, PLACE_NAME, PLACE_NOTE, sameShape, type MapPlace, type MapVersion, type MapWall, type ScenePage } from '../../shared/map2d.ts';
 import { feetToMetres, metresToFeet, shownFeet, shownMetres } from '../../shared/units.ts';
 import type { App2d } from '../app.ts';
 import { drawGrid } from '../grid.ts';
@@ -27,6 +27,8 @@ import {
   floorsOf, movePlace, movesPicture, otherShape, sameDraft, setCells, setDark, setFloorY, setLamp, setOffset, setPicture, setSight, setStairs, setWallHeight, setStep, setVersion, setWidth, stairsEnd, toFloor, type MapDraft,
 } from './map-draft.ts';
 import { createWallEditor, type WallTool } from './map-walls.ts';
+import { slits } from './walls-draft.ts';
+import { keepView } from './view-keep.ts';
 import { touchPage } from '../../engine/gm/touch-page.ts';
 import { decimal, locale, t } from '../../shared/i18n.ts';
 
@@ -35,6 +37,8 @@ const INPUT_ORDER = 200;
 /** How close to a place's mark a press takes it, CSS pixels. */
 const GRAB_PX = 14;
 const COLOR = '#ffd166';
+/** Round a slit between walls. */
+const SLIT_COLOR = '#ff4d5e';
 /** A place of the GM's own, as its label on the map has it. */
 const GM_COLOR = '#e0486c';
 
@@ -46,26 +50,25 @@ const DARK: ReadonlyArray<readonly [Darkness['when'], string]> = [['never', t('�
 
 type Tool = 'cell' | 'grid' | 'place' | 'lamp' | WallTool;
 const isWallTool = (t: Tool | null): t is WallTool => t === 'wall' || t === 'room' || t === 'door' || t === 'entry';
-const HINT: Record<Tool, string> = {
-  cell: t('Щёлкните по двум противоположным углам квадрата на картинке. Esc — отмена'),
-  grid: t('Тяните сетку по карте. Esc — готово'),
-  place: t('Щёлкните по карте, где это место. Esc — отмена'),
-  lamp: t('Щёлкайте там, где на картинке лампа, очаг или костёр. Esc — готово'),
-  wall: t('Стены: щёлкайте по углам, щелчок по последней точке или Esc — закончить линию, Backspace или Z — убрать отрезок, Alt — не по сетке'),
-  room: t('Комната: нажмите на два противоположных угла. Z — отменить, Alt — не по сетке, Esc — готово'),
-  entry: t('Щёлкните, где появляются новые фигурки игроков. Esc — отмена'),
-  door: t('Дверь: нажмите на два края проёма на стене. Esc — готово'),
-};
-const HINT_TOUCH: Record<Tool, string> = {
-  cell: t('Коснитесь двух противоположных углов квадрата на картинке'),
-  grid: t('Тяните сетку по карте'),
-  place: t('Коснитесь карты там, где это место'),
-  lamp: t('Касайтесь мест, где на картинке лампа, очаг или костёр'),
-  wall: t('Стены: касайтесь углов. Касание последней точки заканчивает линию'),
-  room: t('Комната: коснитесь двух противоположных углов'),
-  entry: t('Коснитесь места, где появляются новые фигурки игроков'),
-  door: t('Дверь: коснитесь двух краёв проёма на стене'),
-};
+/** What the next press of each tool does; `begun`: the first of two has been made. A finger touches, a mouse clicks. */
+function stepOf(tool: Tool, begun: boolean): Step {
+  const finger = touchPage();
+  const first = finger ? t('Первое касание') : t('Первый щелчок');
+  const second = finger ? t('Второе касание') : t('Второй щелчок');
+  const off = t('Alt — не по сетке');
+  const drop = t('Esc — убрать точку');
+  switch (tool) {
+    case 'cell': return begun ? { text: t`${second}: противоположный угол того же квадрата`, keys: t('Esc — отмена') } : { text: t`${first}: угол клетки, которая нарисована на картинке`, keys: t('Esc — отмена') };
+    case 'grid': return { text: t('Тяните сетку, пока она не ляжет на клетки картинки'), keys: t('Esc — готово') };
+    case 'place': return { text: finger ? t('Коснитесь карты там, где это место') : t('Щёлкните по карте, где это место'), keys: t('Esc — отмена') };
+    case 'lamp': return { text: finger ? t('Касайтесь мест, где на картинке лампа, очаг или костёр') : t('Щёлкайте там, где на картинке лампа, очаг или костёр'), keys: t('Esc — готово') };
+    case 'entry': return { text: finger ? t('Коснитесь места, где появляются новые фигурки игроков') : t('Щёлкните, где появляются новые фигурки игроков'), keys: t('Esc — отмена') };
+    case 'wall': return begun ? { text: finger ? t('Дальше: следующий угол. Касание последней точки заканчивает линию') : t('Дальше: следующий угол. Щелчок по последней точке заканчивает линию'), keys: `${t('Backspace — убрать отрезок')} · ${off}` }
+      : { text: t`${first}: начало стены`, keys: `${t('Z — отменить')} · ${off}` };
+    case 'room': return begun ? { text: t`${second}: противоположный угол комнаты`, keys: `${drop} · ${off}` } : { text: t`${first}: угол комнаты`, keys: `${t('Z — отменить')} · ${off}` };
+    case 'door': return begun ? { text: t`${second}: другой край двери`, keys: `${drop} · ${off}` } : { text: t`${first}: край двери, на стене`, keys: `${t('Z — отменить')} · ${off}` };
+  }
+}
 
 const when = (ms: number): string => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const number = (n: number): string => decimal(Math.round(n * 100) / 100);
@@ -82,6 +85,9 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
   const { ctx, store } = table;
 
   const keep = createDraftKeep(scene.id);
+  /** Whether the settings are on the screen, and whether what they hold is not saved. */
+  let visible = false;
+  let unsaved = (): boolean => false;
 
   function open(host: HTMLElement, close: () => void): void {
     const left = keep.left(draftOf(scene));
@@ -214,6 +220,14 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       g.save();
       wallEditor.draw(g, f);
       g.restore();
+      g.strokeStyle = SLIT_COLOR;
+      g.lineWidth = 2.5;
+      for (const at of slitsOf(draft.walls)) {
+        const [x, y] = f.toScreen(at[0] * s, at[1] * s);
+        g.beginPath();
+        g.arc(x, y, 12, 0, Math.PI * 2);
+        g.stroke();
+      }
       if (draft.sight !== null) {
         // round every player's figurine: how much of the map the dark leaves
         g.save();
@@ -366,16 +380,20 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       if (tool === next) return ctx.input.leave(modeId(next));
       corner = null;
       pointer = null;
-      const hint = (touchPage() ? HINT_TOUCH : HINT)[next];
       const mode: InputMode = {
         id: modeId(next),
         cursor: next === 'grid' ? 'move' : 'crosshair',
-        key: (key) => isWallTool(next) && wallEditor.mode(next).key(key),
+        step: () => stepOf(next, corner !== null || wallEditor.begun()),
+        key(key) {
+          const used = isWallTool(next) && wallEditor.mode(next).key(key);
+          table.hudButtons.refresh();
+          return used;
+        },
         hover(p) {
           if (isWallTool(next)) return wallEditor.mode(next).hover(p);
           pointer = ctx.toMap(p.x, p.y);
           if (corner) ctx.markDirty('tools');
-          return { cursor: next === 'grid' ? 'move' : 'crosshair' };
+          return { cursor: next === 'grid' ? 'move' : 'crosshair', ...(next === 'cell' ? { tip: corner ? t('Противоположный угол') : t('Угол клетки') } : {}) };
         },
         down(p) {
           if (next !== 'grid') return null;
@@ -393,6 +411,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           };
         },
         click(p) {
+          table.hudButtons.refresh();
           if (isWallTool(next)) return wallEditor.mode(next).click(p);
           const [x, z] = toDraft(p.x, p.y);
           if (next === 'place') {
@@ -439,9 +458,6 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           if (tool === next) tool = null;
           corner = null;
           wallEditor.stop();
-          // the chip would go on asking for a click that nothing hears any more
-          const chip = ctx.ui.hud.querySelector('.hint-chip');
-          if (chip && chip.textContent === hint) chip.classList.remove('show');
           ctx.markDirty('tools');
           paint();
         },
@@ -449,7 +465,6 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       // entering ends the tool before, whose exit clears `tool`
       ctx.input.enter(mode);
       tool = next;
-      ctx.ui.flashHint(hint);
       ctx.markDirty('tools');
       paint();
     }
@@ -562,6 +577,28 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       if (draft.floor !== floor) ctx.floors.show(0);
     }
 
+    /** Of every floor; the walls are asked once, a drag of the grid leaves them as they are. */
+    const found = new WeakMap<readonly MapWall[], ReturnType<typeof slits>>();
+    const slitsOf = (walls: readonly MapWall[]): ReturnType<typeof slits> => {
+      if (!found.has(walls)) found.set(walls, slits(walls));
+      return found.get(walls)!;
+    };
+    const gaps = (): Array<{ floor: string | null; at: readonly [number, number] }> => floorsOf(draft).flatMap((f) => slitsOf(f.walls).map((at) => ({ floor: f.floor, at })));
+    /** «Показать» goes from one to the next. */
+    let slit = -1;
+    function showSlit(): void {
+      const all = gaps();
+      slit = (slit + 1) % all.length;
+      const { floor, at } = all[slit];
+      if (floor !== draft.floor) lookAt(floor);
+      ctx.lookAt(at[0] / k(), at[1] / k());
+    }
+    const slitLine = (): Tpl | typeof nothing => {
+      const n = gaps().length;
+      return n === 0 ? nothing : html`<div class="gm-scenes-line" role="status"><span class="gm-map-warn">${t`Стены не сходятся, щелей: ${n}. Сквозь них игроки увидят соседнюю комнату.`}</span>
+        <button class="btn" type="button" @click=${showSlit}>${t('Показать')}</button></div>`;
+    };
+
     let over = false;
     function finish(): void {
       over = true;
@@ -572,15 +609,29 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       ctx.markDirty();
       close();
     }
+    unsaved = () => !over && !saving && !sameDraft(draft, saved);
     function cancel(): void {
       if (sameDraft(draft, saved)) return finish();
       asking = true;
       paint();
     }
+    /** Escape: asks about what is not saved, and pressed again goes back to it. */
+    function escape(): void {
+      if (saving) return;
+      if (!asking) return cancel();
+      asking = false;
+      paint();
+    }
+    // from the map as from the panel; else it would close the console over the settings (order 15, hud-buttons.ts)
+    offs.push(ctx.input.bindKey('Escape', () => {
+      if (visible) escape();
+      return visible;
+    }, 16));
     /** The page starts anew on the map as saved, and nothing of the draft is left. */
     function startAnew(): void {
       over = true;
       keep.drop();
+      keepView(scene.id, ctx);
       o.reload();
     }
     const leaving = (e: BeforeUnloadEvent): void => {
@@ -726,6 +777,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
 
     function paint(): void {
       if (over) return;
+      if (tool) table.hudButtons.refresh();
       const [ox, oz] = firstLine(draft);
       const changed = !sameDraft(draft, saved);
       const standing = store.tokens().length + store.objects().length > 0 || o.fogged();
@@ -734,10 +786,9 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
       render(html`<section class="gm-map" aria-label=${t('Настройка карты')} @keydown=${(e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
-        if (asking) {
-          asking = false;
-          paint();
-        } else cancel();
+        // a tool of the map goes first, as with the focus on the map: its button was pressed here a moment ago
+        if (ctx.input.mode() !== null) ctx.input.press('Escape');
+        else escape();
       }}>
         <div class="gm-item">
           <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
@@ -797,6 +848,7 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
           ${standing && movesPicture(draft, saved) ? html`<label class="gm-check"><input type="checkbox" .checked=${carry} ?disabled=${saving}
               @change=${(e: Event) => { carry = (e.target as HTMLInputElement).checked; paint(); }}>${t('Перенести фигурки, вещи и туман вместе с картинкой')}</label>
             ${carry ? nothing : html`<p class="gm-map-warn">${t('Всё останется на прежних метрах и сдвинется относительно картинки.')}</p>`}` : nothing}
+          ${slitLine()}
           ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
           ${newer !== null ? html`<div class="gm-item" role="alert"><b>${t('Карту изменили в другой вкладке')}</b>
               <p class="gm-note">${t('Ваши изменения ещё здесь. Если сохранить их, те изменения пропадут.')}</p>
@@ -824,5 +876,12 @@ export function createMapEditor(table: Table<App2d>, scene: ScenePage, o: { fogg
     });
   }
 
-  return { open };
+  return {
+    open,
+    seen(on) {
+      visible = on;
+      // for a tool in the hand the console steps aside by itself (touch.ts) and comes back after it
+      if (!on && ctx.input.mode() === null && unsaved()) ctx.ui.flashHint(t('Карта не сохранена. Её настройка ждёт в консоли, в разделе «Сцены».'));
+    },
+  };
 }

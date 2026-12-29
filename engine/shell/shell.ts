@@ -115,6 +115,8 @@ function gapOf(el: Element | null, fallback: number): number {
 const clampInt = (v: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, Math.round(v) || lo));
 /** Top of the turn bar on row 0, as the mockup's #turn, and its gap under the block on row 1. */
 const TOP = 10;
+/** With less of the scene left beside the dock the strip of a tool goes over it, px. */
+const SCENE_LEFT = 300;
 const ROW_GAP = 8;
 
 export interface ShellOptions {
@@ -317,6 +319,8 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     // and the row over the panel that stays there (.sh-wait, a request for a roll) has this much around the middle of the panel
     const right = out.lift ? stage : stage - taken;
     hud.style.setProperty('--sh-free', `${2 * Math.min(out.hudX, right - out.hudX)}px`);
+    // a strip of a tool ends before the dock wherever the scene shows left of it
+    hud.style.setProperty('--sh-right', `${stage - taken >= SCENE_LEFT ? stage - taken : stage}px`);
     placeBar(stage, dockW);
     // what stands under the top-left block (the switch of the floors) goes down while a notice shows in it, or while the
     // turn bar has the row under it

@@ -110,13 +110,31 @@ export async function archiveList(o: { campaignDir: string; stateDir: string; sc
   return parts.flat();
 }
 
+/** Files read ahead of the one that is written, and the bytes they may take: a campaign is over a thousand small files, and one after another they took half a minute. */
+const AHEAD = 16;
+const AHEAD_BYTES = 32_000_000;
+
+type Read = { bytes: Buffer | null } | { error: unknown };
+const readOne = (file: string): Promise<Read> => readFile(file).then((bytes) => ({ bytes }), (error: unknown) => (absent(error) ? { bytes: null } : { error }));
+
 /** The archive in pieces. A file that is gone by its turn is left out; `there` throws when that is because all of them are. */
 export async function* archiveBytes(files: ArchiveFile[], there: () => void = () => {}): AsyncGenerator<Uint8Array> {
   const zip = zipWriter();
   yield* zip.add(README_NAME, new TextEncoder().encode(README));
-  for (const f of files) {
-    const bytes = await readFile(f.file).catch((e: unknown) => { if (absent(e)) return null; throw e; });
-    if (bytes) yield* zip.add(f.name, bytes);
+  const ahead: Array<{ f: ArchiveFile; read: Promise<Read> }> = [];
+  let next = 0;
+  let held = 0;
+  while (next < files.length || ahead.length > 0) {
+    while (next < files.length && ahead.length < AHEAD && (ahead.length === 0 || held + files[next].size <= AHEAD_BYTES)) {
+      const f = files[next++];
+      held += f.size;
+      ahead.push({ f, read: readOne(f.file) });
+    }
+    const { f, read } = ahead.shift()!;
+    const got = await read;
+    if ('error' in got) throw got.error;
+    held -= f.size;
+    if (got.bytes) yield* zip.add(f.name, got.bytes);
     else there();
   }
   yield zip.end();

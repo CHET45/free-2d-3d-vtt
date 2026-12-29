@@ -1,7 +1,8 @@
 // The GM's «Фигурки» section: a quick NPC on top (name, HP, colour, count, then one click on the scene), the ready
 // opponents under it (kit.ts), every
 // figurine of the scene below, grouped, with HP, visibility, the camera, the sheet and removal at hand, and under them
-// «Поставить из персонажей», the characters' list that was the section «Персонажи» (library-tab.ts).
+// «Поставить из персонажей», the characters' list that was the section «Персонажи» (library-tab.ts). A long section has one
+// search on its very top: while something is typed there, only the found figurines and characters are shown.
 
 import { html, nothing } from 'lit-html';
 import { classMap } from 'lit-html/directives/class-map.js';
@@ -15,6 +16,7 @@ import { setHp } from '../../table/state/edits.ts';
 import { parseNumber, parseText } from '../../table/state/parse.ts';
 import type { TableStore, Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
+import { finds, SEARCH_FROM } from '../../table/state/find.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
 import { avatar, typedStep } from '../../table/ui/parts.ts';
@@ -24,6 +26,7 @@ import type { GmTab } from '../console.ts';
 import { clearFallen, fallenLabel, fallenOf, fallenTitle } from './fallen.ts';
 import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
+import type { FigureFind } from './library-tab.ts';
 import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { touchPage } from '../touch-page.ts';
@@ -138,7 +141,7 @@ const fieldOf = (f: HTMLFormElement, name: QuickField): HTMLInputElement | null 
 const read = (f: HTMLFormElement, name: QuickField): string => fieldOf(f, name)?.value ?? '';
 const BAD_FIELD: Record<'name' | 'hp' | 'count', QuickField> = { name: 'npc-name', hp: 'npc-hp', count: 'npc-count' };
 
-export function mountTokensTab(tab: GmTab, table: Table): View {
+export function mountTokensTab(tab: GmTab, table: Table, find: Pick<FigureFind, 'text'> = { text: () => '' }): View {
   const { store } = table;
   let visible = false;
   /** Index into NPC_COLORS of the colour picked for the next quick NPC. */
@@ -331,11 +334,14 @@ export function mountTokensTab(tab: GmTab, table: Table): View {
   const template = (): Tpl => {
     const off = store.phase() !== 'ready';
     const g = tokenGroups(store);
+    const query = find.text();
+    const found = (rows: TokenRow[]) => rows.filter((r) => finds(query, [r.name, r.char?.name, r.char?.subtitle, r.char?.owner]));
     const selected = store.selection();
     const fallen = fallenOf(table, g.others.map((r) => r.token.id));
     const empty = g.players.length + g.others.length === 0;
+    // the counts in the headings are of the scene; what is done to all of them waits for the whole list
     return html`${quick(off)}${kit(off)}
-      ${empty
+      ${query.trim() !== '' ? group(t('На сцене'), [...found(g.players), ...found(g.others)], off, selected) : empty
         ? html`<p class="gm-empty">${t('На сцене пока нет фигурок. Создайте быстрого NPC, возьмите готового противника, поставьте кого-то из персонажей ниже или подождите игроков.')}</p>`
         : html`${group(t`Игроки · ${g.players.length}`, g.players, off, selected)}
           ${group(t`Остальные · ${g.others.length}`, g.others, off, selected, fallen.length === 0 ? nothing : html`<button class="btn gm-fallen" type="button" ?disabled=${off} title=${fallenTitle()}
@@ -395,15 +401,41 @@ function part(tab: GmTab, cls: string, badge: boolean): GmTab {
 
 /** The whole section «Фигурки»: the figurines (with the section's badge), then the characters to place from. */
 export function mountFigurines(tab: GmTab, table: Table): View {
-  const figurines = mountTokensTab(part(tab, 'gm-figs', true), table);
-  const chars = mountLibraryTab(part(tab, 'gm-from-chars', false), table);
+  const { store } = table;
+  let text = '';
+  const find: FigureFind = {
+    text: () => text,
+    set(typed) {
+      text = typed;
+      tab.body.classList.toggle('gm-finding', typed.trim() !== '');
+      top.refresh();
+      figurines.refresh();
+      chars.refresh();
+    },
+  };
+  const seek = part(tab, 'gm-seek', false);
+  let shown = false;
+  const top = mountView(seek.body, store, ['chars', 'tokens'], () => (text !== '' || store.chars().length + store.tokens().length >= SEARCH_FROM
+    ? html`<input class="inp" type="search" autocomplete="off" placeholder=${t('Найти: имя, подпись, игрок')} aria-label=${t('Найти фигурку или персонажа')} .value=${text}
+        @input=${(e: Event) => find.set((e.currentTarget as HTMLInputElement).value)}>` : nothing), () => shown);
+  seek.onShow(() => {
+    shown = true;
+    top.refresh();
+  });
+  seek.onHide(() => {
+    shown = false;
+  });
+  const figurines = mountTokensTab(part(tab, 'gm-figs', true), table, find);
+  const chars = mountLibraryTab(part(tab, 'gm-from-chars', false), table, find);
   return {
     host: tab.body,
     refresh() {
+      top.refresh();
       figurines.refresh();
       chars.refresh();
     },
     dispose() {
+      top.dispose();
       figurines.dispose();
       chars.dispose();
     },

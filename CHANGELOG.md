@@ -39,7 +39,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 - The card “Where to begin” marks what is done and stays after the first scene of your own. When you sit down again, one line
   under the name of the scene says who is there and offers “Start the session”, once a day.
-- **A kit for 5e (SRD 5.1)**: 33 spells and class features with animations, and 41 things for dungeons, taverns and roads. A
+- **Ready heroes** for a first evening: “Figures” → “Ready heroes” → “Take” makes a fighter, a wizard or a bard of the 1st level by
+  the SRD 5.1 with the whole sheet, two or three attacks, an ability over an area and a portrait, and asks whom to give it to.
+  The abilities a hero casts come out of the 5e kit with the same press. The kit has a new one, “Fire Breath”.
+- **A kit for 5e (SRD 5.1)**: 34 spells and features with animations, and 41 things for dungeons, taverns and roads. A
   new table offers it instead of the starter set; later it can be added under “Abilities” → “Kits”.
 - **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, skills, saves, darkvision
   and features, found by name or by challenge. The attacks of an opponent lie on its bottom panel.
@@ -86,6 +89,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   on a door opens it also when a figure stands there, and a pinch that begins on a figure zooms the view and leaves the figure.
 - “Set up the map” offers back the changes you had not saved when the page was reloaded, counts the cells of a square after it
   is drawn, and puts a door at the end of a passage, where it used to answer “Too narrow”.
+- **Setting up a map is easier to follow.** The map stands whole beside the console while you do it, and the view stays where it
+  was after “Save”. A strip says what the next click of the tool does, the second one of a door too. Esc asks about what is not
+  saved in place of closing the console over it. Beside “Save” you read of slits where walls do not meet.
 - The name of a place steps aside for the name, the conditions and the open plate of a figure that stands under it.
 
 **3D scenes**
@@ -103,6 +109,14 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **What was explored on a 3D scene stays** when an update of the table, this one too, or a change of the level while the table
   was closed makes the walls or the cells of sight otherwise. If a part of it cannot be carried over, it is dark again until the
   characters look there, and a message tells the game master how many cells that was.
+- **Heavier downloaded levels work with the fog of war**: walls and ground made of single sheets may have about four times as many
+  triangles, flat walls many more. When a level is too heavy all the same, the message names its heaviest parts and says what to do.
+- **The table reads a downloaded level better.** A dome of sky the file calls so is left out, a model whose doors lie is stood
+  up, and nobody enters on the water. The table says what it did, and one button brings back what the file had. What it is not sure
+  of, such as a size no person fits in, it only offers. Parts that look like doors but are
+  called “Object_21” become doors at one press, and a house that stands in its yard is offered to be split into floors too. Levels already uploaded stay as they are.
+- **Hills and rough ground in plain view are no longer dotted with black squares** under the fog of war. What was explored
+  before stays.
 - **Darkness** under it (“It is dark here”: never, at night, always). In the dark a character sees as far as you set, and
   beyond that only what is lit. Light passes through neither walls nor closed doors.
 - **A move through a wall.** When a player leads a figure through one, the game master gets a line with “Restore” (the figure
@@ -135,6 +149,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Into the order of turns with one press**: “Add the visible and roll initiative” on the round bar, “Into the order of
   turns” in the menu of several figures. The table rolls for yours, the players roll for themselves. For somebody who comes in
   the middle of the fight the game master gets a button “Add” with the name.
+- A fight that begins while no session is being recorded offers to start one, once a day. “Break for the players” also stands
+  beside the session in the section “Scene”.
 - **The end of a fight.** “End the fight” brings the round counter back to the first and clears the order of turns; it asks
   first and offers to take off the conditions, effects and zones that still have a term. “Remove the fallen” takes your
   figures at zero hit points off the scene.
@@ -214,7 +230,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   A page that lost the link just before comes back under the curtain too: the figures of the new scene no longer stand on the
   old map for a moment.
 - **The scenes in the order of your evening**, with a note to each that only you read. Scenes, characters, records and ready
-  opponents have a search once the list is long.
+  opponents have a search once the list is long. In “Figures” one search on top finds the figures of the scene and the
+  characters at once.
+- **A large campaign no longer gets in the way.** With hundreds of characters, things and pictures a move of a figure could
+  stop for a moment on every screen while the table looked through its folders. “Download the campaign” takes a few seconds
+  where it took half a minute, and “Disk space” shows the sizes at once and looks for unneeded pictures after that. When a
+  page of the game master opened, everybody's moves waited, for seconds at times, until his library was read; they no longer do.
+- “Back” pressed on two pages of the game master at once takes one round back, not two.
 - **Deleted characters and things of the library come back**: “Deleted” at the bottom of “Figures” and of the library lists
   them, “Restore” returns a character with the same sheet and the same owner.
 - **The replay works on a flat map too**, and through the eyes of a player it hides what the fog hid from him.
@@ -282,7 +304,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   counted a second time when it is sent again. A link that hangs is told of within ten seconds or so.
 - **A thing handed over has one owner**, also when the computer stops in the middle of it or the disk takes no write for a
   while: the next start finishes what was begun. When the edits of both were kept unsaved, the thing stays at one of the two,
-  whichever edits the game master takes.
+  whichever edits the game master takes. What is written on a sheet at that very moment stays too.
+- **An action cut in half is told of.** When the server stops between the two files of one action (a thing made for energy, an
+  ability that costs and moves, the next round with conditions that run out), the next start tells the game master which
+  sheets and which scene to look at. Nothing is rewritten by itself. A line of the journal is written to its file after the
+  action it tells of, so the journal does not tell of what did not happen. A computer that lost its power may not say it.
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
   mix up what was typed: what one player began waits in this tab for his name, and a line not sent because of it is told of.
@@ -325,6 +351,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - Two players at one browser, each in a tab of their own: a tab stays with the player it was opened for, also after a reload and
   a change of scene. Both used to become the one who had come in last. When the game master changed both the player's name and
   the personal link, an old tab does not find the new link by itself: open the new link in it.
+- **A device that waits for “Let in” hears nothing of the game**: no names, no order of turns, no rolls, messages or pictures
+  shown, until the game master lets it in. The picture of the map itself can still be fetched by anyone who has the address
+  of a table without personal links. “Watch without a character” on that page still shows what any watcher without a name
+  sees. Such a watcher is no longer told the spot of “Look here” where the fog or a wall hides the scene from him.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now.
   In a home network the open pages get theirs by themselves; on a table open to the internet the game master sends every link.
 - The game master's link holds the key after `#`, so it stays in no log of a tunnel or a proxy. The old link works too.

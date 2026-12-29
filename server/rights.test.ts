@@ -34,6 +34,8 @@ const asks = (thing: string, line: string): { [E in Event]: [Requests[E]['req'],
   'session:control': [{ action: 'stop', rev: 0 }, 'gm'],
   // the name of another browser: the GM is asked
   'rename': [{ to: 'Катя', carry: true }, 'waiting'],
+  // of a page that does not wait at the door: nothing
+  'door:watch': [{}, 'ok'],
   'players:set': [{ op: { kind: 'remove', name: 'Катя' } }, 'gm'],
   'tv:set': [{ op: { kind: 'new' } }, 'gm'],
   'tv:connect': [{ code: '0000' }, 'gm'],
@@ -231,7 +233,7 @@ describe('every request from somebody not entitled to it', () => {
       const [req, answer] = list[event];
       assert.equal(readers[event](req).ok, true, event);
       assert.equal(answer === 'gm', !REQUEST_SPEC[event].roles.includes('player'), event);
-      assert.ok(event === 'rename' || !(REQUEST_SPEC[event].roles as readonly string[]).includes('spectator'), `${event}: a screen without a name`);
+      assert.ok(event === 'rename' || event === 'door:watch' || !(REQUEST_SPEC[event].roles as readonly string[]).includes('spectator'), `${event}: a screen without a name`);
     }
   });
 
@@ -248,7 +250,8 @@ describe('every request from somebody not entitled to it', () => {
         const said = await ask(c, event, req);
         if (said !== want[event]) unlike[i][event] = said;
       }
-      if (event !== 'rename') assert.equal(await ask(nobody, event, req), 'forbidden', `${event} without a name`);
+      if (event === 'door:watch') assert.equal(await ask(nobody, event, req), 'ok', 'a screen without a name does not wait');
+      else if (event !== 'rename') assert.equal(await ask(nobody, event, req), 'forbidden', `${event} without a name`);
     }
     assert.deepEqual(got, want);
     // with no figurine to see by, what stands on the table is not there for them; `token:remove` found nothing to remove

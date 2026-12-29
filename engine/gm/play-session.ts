@@ -9,6 +9,7 @@ import { errorText } from '../table/ui/errors.ts';
 import type { MenuItemDef } from '../table/ui/hud-buttons.ts';
 import { starter } from '../../shared/starter.ts';
 import type { View } from '../table/ui/view.ts';
+import { flip } from './table/switches.ts';
 import { heard, locale, t } from '../../shared/i18n.ts';
 
 type Action = 'start' | 'stop' | 'reset';
@@ -95,6 +96,9 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
         ? t`Запись остановилась: ${heard(status.trouble.why)}. Чтобы записывать дальше, остановите сессию и начните новую.`
         : t`События не записываются: ${heard(status.trouble.why)}. Сервер пробует снова с каждым новым событием.`}</p>` : nothing}
       <div class="gm-play-actions">${(['start', 'stop', 'reset'] as const).map((action) => html`<button class="btn" type="button" ?disabled=${!allowed(action)} @click=${() => ask(action)}>${LABEL[action]}</button>`)}</div>
+      <div class="gm-play-actions"><button class="btn gm-play-pause" type="button" aria-pressed=${String(store.settings().paused === true)} ?disabled=${store.phase() !== 'ready'}
+        title=${t('Игроки не ходят, не применяют способности и не открывают двери, пока вы не продолжите. Запись сессии идёт дальше')}
+        @click=${() => store.setSettings(flip(store.settings(), 'paused'))}>${t('Пауза стола')}</button></div>
       <p class="gm-note">${t('Начинать сессию не обязательно: стол сохраняется и без неё. С ней вечер записан: его можно пересмотреть или вернуть стол к его началу. Инвентарь и записи при возврате остаются.')}</p>
       ${pending ? html`<p class="gm-note" role="status">${t('Выполняется…')}</p>` : nothing}
       ${error ? html`<p class="gm-play-error" role="alert">${error}</p>` : nothing}
@@ -112,7 +116,7 @@ export function mountPlaySession(host: HTMLElement, table: Table, o: {
   }
   store.wire.on('snapshot', (s: Snapshot) => receive(s.playSession));
   store.wire.on('session:state', receive);
-  const off = store.on('phase', () => { if (!ready()) asking = null; paint(); });
+  const off = store.on(['phase', 'settings'], () => { if (!ready()) asking = null; paint(); });
   paint();
   return { host, refresh: paint, campaign: evening.campaign, dispose() { dead = true; asking = null; off(); offMenu?.(); evening.dispose(); render(nothing, host); render(nothing, modal); shortcut.remove(); modal.remove(); } };
 }

@@ -350,7 +350,19 @@ export function createStore(deps: StoreDeps): TableStore {
   function setPhase(next: Phase): void {
     if (phase === next) return;
     phase = next;
+    if (next !== 'ready') saidWatch = false;
     emit([{ topic: 'phase' }]);
+  }
+
+  /**
+   * A page that waits for the GM is told nothing of the table. One that chose to watch meanwhile says so, once a link: the
+   * server then sends it what a watcher without a name gets (`door:watch`).
+   */
+  let saidWatch = false;
+  function watchAtDoor(): void {
+    if (saidWatch || atDoor === null || deps.tab.get(WATCH_KEY) !== '1' || phase !== 'ready') return;
+    saidWatch = true;
+    void ask('door:watch', {});
   }
 
   /** Only a synced page of this protocol sends; before the snapshot an edit could meet an entity that is gone. */
@@ -708,6 +720,8 @@ export function createStore(deps: StoreDeps): TableStore {
     const changes = taken(() => reduce(mirror, { type: 'snapshot', snapshot: s }, held));
     const turned = phase !== 'ready';
     phase = 'ready';
+    if (turned) saidWatch = false;
+    watchAtDoor();
     const more = followUps(true, mainBefore);
     emit([
       ...(another ? [{ topic: 'me' } as const] : []),
@@ -853,7 +867,7 @@ export function createStore(deps: StoreDeps): TableStore {
   /**
    * A button of the fight or of the objects waits for the delta, so a page that is not synced has nothing to send it from.
    * It leaves after the edits made before it: a condition set and «Следующий раунд» pressed at once would come the other
-   * way round, and the condition would miss the round; Ctrl+Z would undo the step before the edit. A second edit of one
+   * way round, and the condition would miss the round. Ctrl+Z waits on its own (engine/gm/undo.ts). A second edit of one
    * sheet waits for the answer to the first, so on a slow link the button waits too, for EDITS_FIRST_MS at the most.
    */
   const pressed: object[] = [];
@@ -1035,6 +1049,7 @@ export function createStore(deps: StoreDeps): TableStore {
   wire.on('settings', (s: Settings) => onServer({ type: 'settings', settings: s }));
   wire.on('waiting', (w: AtDoor | null) => {
     atDoor = w;
+    watchAtDoor();
     emit([{ topic: 'selection' }]);
   });
   wire.on('roster', (r: RosterEntry[]) => onServer({ type: 'roster', roster: r }));
@@ -1123,6 +1138,7 @@ export function createStore(deps: StoreDeps): TableStore {
     watching: () => deps.tab.get(WATCH_KEY) === '1',
     setWatching(on) {
       deps.tab.set(WATCH_KEY, on ? '1' : null);
+      watchAtDoor();
       emit([{ topic: 'selection' }]);
     },
     activeCaster() {

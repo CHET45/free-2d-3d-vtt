@@ -1,7 +1,8 @@
 // The door of a name, while players join by a typed one: a browser that never played under it waits as a watcher until the
 // GM lets it in. A name nobody took yet is free: with characters, nobody ever; without, nobody since the server
 // started, unless the journal keeps private lines of the name, or a request for a roll waits for it, from before.
-// What is known of the browsers: name-binds.ts.
+// Until then it is told that it waits and nothing of the table (door-gate.ts), unless it asked to watch, as anybody without
+// a name may. What is known of the browsers: name-binds.ts.
 
 import { nameKey, newId } from '../shared/ids.ts';
 import type { Id } from '../shared/model.ts';
@@ -16,11 +17,19 @@ export const REFUSED_MS = 60_000;
 /** What a socket waits for. `id`: the same for every page of one browser under one name. */
 export interface Want { id: Id; name: string; since: number }
 
+/**
+ * The page waits for the GM's word and has not asked to watch: nothing of the table is for it. One that plays under another
+ * name meanwhile, or watched before it asked for the name, goes on as it was.
+ */
+export const atDoor = (s: Pick<TableSocket, 'data'>): boolean => s.data.want !== undefined && s.data.actor.role === 'spectator' && s.data.watches !== true;
+
 export interface NameDoor {
   /** This browser may not take the name now. */
   shut(name: string, print: Print): boolean;
   /** The socket waits for the name; `settle` tells everyone. */
   ask(s: TableSocket, name: string): void;
+  /** «Смотреть без персонажа» of a page that waits: from now on it gets what a watcher without a name gets, and waits on. */
+  see(s: TableSocket): void;
   /** The GM's answer; false: nobody waits under this id any more. */
   answer(id: Id, ok: boolean): boolean;
   /** After a page came or left, a character changed hands, or the switch turned: who comes in, who waits, who is told. */
@@ -87,6 +96,11 @@ export function createNameDoor(o: {
   return {
     shut: (name, print) => shutFor(o.owners(), name, print),
     ask,
+    see(s) {
+      if (!atDoor(s)) return;
+      s.data.watches = true;
+      o.become(s, null);
+    },
     answer(id, ok) {
       const pages = [...o.sockets()].filter((s) => s.data.want?.id === id);
       if (pages.length === 0) return false;
@@ -107,6 +121,7 @@ export function createNameDoor(o: {
           const w = s.data.want;
           if (w === undefined || shutFor(owners, w.name, printIn(s))) continue;
           delete s.data.want;
+          delete s.data.watches;
           o.become(s, w.name);
         }
         // judged before any of them is remembered: two pages of a name that has just got its first character both stay
@@ -116,6 +131,7 @@ export function createNameDoor(o: {
         });
         for (const { s, a, out } of seated) {
           if (out) {
+            delete s.data.watches;
             ask(s, a.name);
             o.become(s, null);
           } else if (owners.has(a.key)) {

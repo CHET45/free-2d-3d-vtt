@@ -8,20 +8,19 @@ import { bothWords, lang, t } from '../../shared/i18n.ts';
 import { starter } from '../../shared/starter.ts';
 import { FLOOR_SLACK } from '../../shared/map2d.ts';
 import { placeLevel } from '../../shared/level.ts';
-import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup, Placed } from '../../shared/level.ts';
+import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelSetup } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import type { Vec3 } from '../../shared/model.ts';
 import type { BothWords } from '../../shared/protocol/relay.ts';
 import { levelAt } from '../levels.ts';
 import { LOOSE } from '../surfaces.ts';
 import { cutAt, trianglesOf } from './cut.ts';
-import type { Part } from './cut.ts';
 import { lastSteps } from './last-steps.ts';
+import { leavesSteps } from './leaves.ts';
+import { levelMatrix, NODE, partsOf, tipMatrix } from './model.ts';
 import { planSteps } from './plan.ts';
 import type { Storey } from './plan.ts';
 
-/** The name of a node in the stored model (shared/level-file.ts). */
-const NODE = /^n(\d+)$/;
 /** The one file of the scene. */
 const MODEL = 'level';
 /** The entrance is looked for from this high over the floor, under the ceiling: `entranceOf` starts 3 m over the spawn. */
@@ -39,22 +38,13 @@ export interface LevelFound {
   storeys: Storey[] | null;
   /** What the page will find when the level is set up so, whatever storeys the GM named: heights in metres over its lowest point, the entrance in the units of the file. */
   guess(l: LevelSetup): Generator<void, { roof: number | null; entry: Vec3 | null; storeys: Storey[] }, void>;
+  /** The nodes that look like doors when the level is set up so, whatever they are called. */
+  leaves(l: LevelSetup): Generator<void, string[], void>;
 }
 
 /** What a storey is called on the page: its own name, or its number. */
 export const floorName = (floors: readonly LevelFloor[], i: number): string => floors[i].name || t`Этаж ${i + 1}`;
 
-/** Turns, scales and shifts the model to where it stands in the world. */
-export const levelMatrix = ({ turn, shift }: Placed, scale: number): THREE.Matrix4 =>
-  new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(scale, scale, scale)).setPosition(...shift);
-
-/** What `tipped` of shared/level.ts does to a point. */
-export const tipMatrix = (times: number): THREE.Matrix4 => {
-  const m = new THREE.Matrix4();
-  const quarter = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
-  for (let n = ((times % 4) + 4) % 4; n > 0; n--) m.premultiply(quarter);
-  return m;
-};
 /** The model of the scene, or a part of it, stood up as the level says. */
 function modelOf(b: SceneBuilder, l: LevelSetup, pick: { only: string } | { without: string[] } | undefined): THREE.Group {
   const model = b.asset(MODEL, pick);
@@ -72,17 +62,11 @@ function doorWords(doors: readonly LevelDoor[], door: LevelDoor): BothWords {
   return { ru: ru.replace('{0}', String(n)), en: en.replace('{0}', String(n)) };
 }
 export const doorName = (doors: readonly LevelDoor[], door: LevelDoor): string => door.name || doorWords(doors, door)[lang()];
-const without = (l: LevelSetup): { without: string[] } | undefined => (l.doors.length > 0 ? { without: l.doors.map((x) => x.node) } : undefined);
-
-/** The meshes of a model and where they stand in the world. */
-function partsOf(model: THREE.Object3D, world: THREE.Matrix4): Part[] {
-  const out: Part[] = [];
-  model.updateMatrixWorld(true);
-  model.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.geometry.attributes.position) out.push({ mesh: o, matrix: world.clone().multiply(o.matrixWorld) });
-  });
-  return out;
-}
+/** What the scene is built without: its doors are things of the table, and what the level leaves out nobody draws. */
+const without = (l: LevelSetup): { without: string[] } | undefined => {
+  const out = [...l.doors.map((x) => x.node), ...(l.hidden ?? [])];
+  return out.length > 0 ? { without: out } : undefined;
+};
 
 function boxesOf(model: THREE.Object3D): Pick<LevelFound, 'parts' | 'tree'> {
   const parts: LevelFound['parts'] = new Map();
@@ -140,6 +124,10 @@ export function sceneOfLevel({ meta, url, level }: LevelPage, tell?: (found: Lev
           const over = typeof l.cut === 'number' ? at.at([0, l.cut, 0])[1] : undefined;
           const { roof, entry, storeys } = yield* planSteps(trianglesOf(partsOf(modelOf(b, l, without(l)), world)), at.size[0], at.size[2], { cut: over });
           return { roof, storeys, entry: entry && new THREE.Vector3(...entry).applyMatrix4(world.invert()).toArray() };
+        },
+        *leaves(l) {
+          const whole = modelOf(b, l, l.hidden?.length ? { without: l.hidden } : undefined);
+          return yield* leavesSteps(partsOf(whole, new THREE.Matrix4()), boxesOf(whole).tree, l.scale);
         },
       });
       // a roof said to begin under the floor of a storey takes that storey along

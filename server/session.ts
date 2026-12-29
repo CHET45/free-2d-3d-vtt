@@ -13,13 +13,14 @@ import type { Character, Id, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, Notice, PlayersLink } from '../shared/protocol.ts';
 import { printCharacter } from '../shared/stable-json.ts';
 import { createReaders } from '../shared/validate.ts';
-import { knowsChar, tokenHidden } from '../shared/view.ts';
+import { isTv, knowsChar, tokenHidden } from '../shared/view.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
 import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
 import { createLiveCasts } from './casts.ts';
 import { maskLines, snapshotLine, thingsLines, tokenName } from './chronicle-diff.ts';
 import { tableClock } from './clock.ts';
+import { cutText, openDoing } from './doing.ts';
 import { createDrags } from './drags.ts';
 import { openEncounters } from './encounters.ts';
 import { createFanout } from './fanout.ts';
@@ -29,6 +30,7 @@ import { createCrossings } from './fog-crossed.ts';
 import type { FogFile } from './fog-store.ts';
 import { openFog } from './fog.ts';
 import { createFollow } from './follow.ts';
+import { hush, shutDoor } from './door-gate.ts';
 import { capFrames, frameSelfCheck } from './frames.ts';
 import { createGate } from './gate.ts';
 import { metaOf } from './handlers/campaign.ts';
@@ -38,12 +40,14 @@ import { createHandlers } from './handlers/index.ts';
 import { createHelper } from './helper.ts';
 import { createIdentity } from './identity.ts';
 import { createJournal } from './journal.ts';
+import type { JournalKept } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
 import { openLayouts } from './layouts.ts';
 import { openLibrary } from './library.ts';
 import { putHalfBack } from './half-done.ts';
 import { fitWorld } from './map-fit.ts';
 import { openNameBinds } from './name-binds.ts';
+import { atDoor } from './name-door.ts';
 import { emptyTouched, initiativeRolled, tokenMove } from './ops.ts';
 import type { OpEnv, Touched } from './ops.ts';
 import { openParty, partyOf, readParty } from './party.ts';
@@ -183,6 +187,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     perMessageDeflate: { threshold: SQUEEZE_BYTES, serverNoContextTakeover: true, clientNoContextTakeover: true },
   });
   const frameCaps = capFrames(io as unknown as Server, o.log, frameProblem);
+  shutDoor(io);
   const sockets = () => io.of('/').sockets.values();
   const notice = (n: Notice) => {
     io.to('gm').emit('notice', n);
@@ -312,8 +317,41 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const t = w.token(id);
     return t === undefined || tokenHidden(w, a, t) ? null : { char: t.char, name: tokenName(t, (c) => w.char(c)) };
   };
+  /**
+   * The lines of the journal go to its file after the files of what they tell of: a server that fell in between leaves
+   * an action without its line, never a line of what did not happen. The table hears every line at once, as before; only
+   * the file waits, for the writes under way a moment after the line was made, and a stop of the server takes them all.
+   */
+  const lines = { late: null as JournalKept | null, made: 0, given: 0, waiting: false, settled: (): Promise<void> => Promise.resolve() };
+  const linesNow = (): void => {
+    if (lines.made > lines.given && lines.late !== null) kept.keepJournal(lines.late);
+    lines.given = lines.made;
+    lines.late = null;
+  };
+  const linesWait = (): void => {
+    lines.waiting = true;
+    // a moment later: the line may be made before the sheets it tells of are put
+    setImmediate(() => {
+      const mine = lines.late;
+      const n = lines.made;
+      void lines.settled().then(() => {
+        lines.waiting = false;
+        if (n > lines.given && mine !== null) {
+          kept.keepJournal(mine);
+          lines.given = n;
+        }
+        if (lines.made > lines.given) linesWait();
+        else lines.late = null;
+      });
+    });
+  };
+  const linesLater = (k: JournalKept): void => {
+    lines.late = k;
+    lines.made++;
+    if (!lines.waiting) linesWait();
+  };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k), written: () => kept.flush() },
+    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: linesLater, written: () => (linesNow(), kept.flush()) },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -341,18 +379,23 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       pushEyes();
     },
     env,
-    knows: (a, p) => knowsFloor(a, p[1]),
+    // a watcher without a name has no eyes: a spot in the fog or past a wall is one more thing he is not told of
+    knows: (a, p) => knowsFloor(a, p[1]) && !(a.role === 'spectator' && !isTv(a) && w.unseen(a, p)),
     settle: (a, p) => settle(a, p),
     chronicle: { append: record, place: (p) => play?.place(p) },
     dispatch: (fn) => { void queued(fn); },
   });
   relayProblems = () => relay.problems();
   relay.onProblems(emitProblems);
+  // the actions an earlier run left half written are read before this one notes its own
+  const doing = openDoing({ runtimeDir: path.join(o.campaignDir, '.runtime'), scene: o.scene, clock, log: o.log });
   const opened = await openWorld({
+    doing,
     campaignDir: o.campaignDir, scene: o.scene, hooks: o.hooks, settings, assets: (id) => assets.get(id), clock, pollMs: o.pollMs, maxGapMs: o.probe?.gapMs, overwritten: (rel, kept) => overwritten(rel, kept), log: o.log,
     ...(o.sceneKind !== undefined ? { sceneKind: o.sceneKind } : {}),
   });
   const w = opened.world;
+  lines.settled = () => w.settled();
   world = w;
   worldProblems = () => opened.problems();
   writtenAgain = () => opened.stuck();
@@ -481,12 +524,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     letGo(s) {
       for (const id of dragFrom.ids()) endDrag(id, s);
     },
-    begin(s) {
-      s.emit('snapshot', snapshotFor(s));
-      fogTell.begin(s);
-      showAgain(s);
-      followWalls();
-    },
+    begin: (s) => greet(s),
     shownOut: (out) => assets.withdraw(out),
     gone: (was) => sketch.leave(was),
     problemsChanged: emitProblems,
@@ -572,6 +610,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
    * A page that was away as the GM showed something (the server or the page started anew) gets it still, not only its line;
    * one that was away as he took it off closes it.
    */
+  /** A page seated anew, under a name or at the door: at the door the snapshot is all there is to tell (door-gate.ts). */
+  function greet(s: TableSocket): void {
+    s.emit('snapshot', snapshotFor(s));
+    if (atDoor(s)) return;
+    fogTell.begin(s);
+    showAgain(s);
+    followWalls();
+  }
   const showAgain = (s: TableSocket) => {
     if (!players().includes(s)) return;
     const now = journal.onScreens(s.data.actor);
@@ -588,7 +634,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     walls.meet();
     for (const socket of sockets()) {
       socket.emit('snapshot', snapshotFor(socket));
-      fogTell.begin(socket);
+      if (!atDoor(socket)) fogTell.begin(socket);
     }
     undo.tell();
     pushEyes();
@@ -640,7 +686,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, greet, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, entrance: () => o.entrance?.() ?? null, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -665,6 +711,13 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   let recordNews: { notices: Notice[]; rev: number; until: number | null } | null = null;
   let partyNews: Notice | null = null;
   const partyUntil = clock() + PARTY_NEWS_MS;
+  /** What an earlier run left half written (doing.ts): told to the GM's pages of the first minute after one of them heard it, and at no later start. */
+  const cutNews: { notices: Notice[]; until: number | null } = {
+    notices: doing.cut().map((c) => ({ level: 'warn', code: 'internal', text: cutText(c, o.scene, (id) => w.char(id)?.name, (id) => w.ability(id)?.name) })),
+    until: null,
+  };
+  // the window keeps the words after the page's announcement has faded
+  for (const n of cutNews.notices) o.log(n.text);
   if (o.map !== undefined && party.waiting({ role: 'gm' }).length > 0) {
     const { touched, problem } = party.enter();
     deliver(touched);
@@ -672,6 +725,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   }
 
   io.on('connection', (socket) => {
+    hush(socket);
     const a = socket.data.actor;
     const cap = a.role === 'gm' ? LIMITS.frameBytes.gm : LIMITS.frameBytes.player;
     // the frame is decoded already when this runs; the handler, on the next tick, finds the socket gone
@@ -713,14 +767,22 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     // an outdated page from a cache pushes out no live screen
     if (!socket.data.outdated) evictScreens(socket);
     socket.emit('snapshot', snapshotFor(socket));
-    fogTell.begin(socket);
-    showAgain(socket);
-    handAgain(socket);
+    // the rest of the greeting is of the table: at the door none of it would pass (door-gate.ts)
+    if (!atDoor(socket)) {
+      fogTell.begin(socket);
+      showAgain(socket);
+      handAgain(socket);
+    }
     if (a.role === 'gm') {
       socket.emit('fog:status', fog.status());
       socket.emit('fog:crossed', crossings.list());
       socket.emit('undo', undo.greet());
       if (unwritten !== null) socket.emit('notice', unwritten);
+      if (cutNews.notices.length > 0 && (cutNews.until === null || clock() < cutNews.until)) {
+        cutNews.until ??= clock() + PARTY_NEWS_MS;
+        for (const n of cutNews.notices) socket.emit('notice', n);
+        doing.heard();
+      }
       if (partyNews !== null && clock() < partyUntil) socket.emit('notice', partyNews);
       // once the GM starts or stops the recording it is no news
       if (recordNews !== null && recordNews.rev === play!.status().rev && (recordNews.until === null || clock() < recordNews.until)) {
@@ -749,10 +811,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     walls.flushSync();
     sketch.flushSync();
     opened.closeSync();
+    doing.close(!opened.unsaved());
     keys.flushSync();
     binds.flushSync();
     sound.flushSync();
     shown.flushSync();
+    linesNow();
     kept.flushSync();
     encounters.flushSync();
     relay.flushSync();
@@ -834,8 +898,9 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
         const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
           // the mark of a return goes with what the fog and the walls have written
-          await Promise.all([opened.close(), fogged, walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), kept.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
+          await Promise.all([opened.close(), fogged, walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), (linesNow(), kept.flush()), encounters.close(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
+          doing.close(!opened.unsaved());
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in
           await assets.scanInbox().catch(() => {});
@@ -901,6 +966,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       binds.flushSync();
       sound.flushSync();
       shown.flushSync();
+      linesNow();
       kept.flushSync();
       encounters.flushSync();
       relay.flushSync();

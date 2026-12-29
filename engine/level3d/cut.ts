@@ -346,6 +346,7 @@ export function* pieceOf({ mesh, matrix }: Part, made: readonly Made[], corners:
   }
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   const piece = new THREE.Mesh(geometry, mesh.material);
+  piece.name = mesh.name;
   piece.matrixAutoUpdate = false;
   piece.matrix.copy(mesh.matrixWorld);
   return piece;

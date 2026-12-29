@@ -57,6 +57,8 @@ export interface Said {
   cut?: number;
   /** The floors of its storeys, the lowest first. */
   floors?: readonly number[];
+  /** Surfaces nobody enters on or under. */
+  water?: Triangles;
 }
 
 export function planOf(triangles: Triangles, w: number, d: number, said?: Said): LevelPlan {
@@ -64,12 +66,13 @@ export function planOf(triangles: Triangles, w: number, d: number, said?: Said):
 }
 
 /** planOf in steps. */
-export function* planSteps(triangles: Triangles, w: number, d: number, { cut, floors: said }: Said = {}): Generator<void, LevelPlan, void> {
+export function* planSteps(triangles: Triangles, w: number, d: number, { cut, floors: said, water }: Said = {}): Generator<void, LevelPlan, void> {
   const step = Math.max(STEP, Math.max(w, d) / SIDE);
   const [nx, nz] = [Math.max(1, Math.ceil(w / step)), Math.max(1, Math.ceil(d / step))];
   const columns: Hit[][] = Array.from({ length: nx * nz }, () => []);
   const at = (i: number): number => rayAt(i, step);
-  const met = yield* castDown(triangles, { x: 0, z: 0, cell: step, nx, nz }, (place, y, up) => { columns[place].push({ y, up }); });
+  const grid = { x: 0, z: 0, cell: step, nx, nz };
+  const met = yield* castDown(triangles, grid, (place, y, up) => { columns[place].push({ y, up }); });
   if (!met) return { roof: null, entry: null, storeys: (said ?? []).map((y) => ({ y, under: y - SHEET })) };
   for (const [i, c] of columns.entries()) {
     c.sort((a, b) => b.y - a.y);
@@ -80,17 +83,26 @@ export function* planSteps(triangles: Triangles, w: number, d: number, { cut, fl
   for (const c of columns) if (floors.push(floorsOf(c, cut ?? roof ?? Infinity)) % COLUMNS === 0) yield;
   const top = columns.reduce((n, c) => Math.max(n, c[0]?.y ?? 0), 0);
   const heights = said ?? storeysOf(floors, step * step, top);
-  const covering = new Set(said ? [] : coveringOf(floors, heights));
-  return { roof, entry: entryOf(floors, nx, nz, at), storeys: heights.map((y) => ({ y, under: underOf(columns, y), ...(covering.has(y) ? { covers: true as const } : {}) })) };
+  const wet = floors.map(() => -Infinity);
+  if (water) yield* castDown(water, grid, (place, y) => { wet[place] = Math.max(wet[place], y); });
+  const dry = water ? floors.map((f, i) => f.filter((y) => y > wet[i])) : floors;
+  const covering = new Set(said ? [] : coveringOf(floors, columns, heights));
+  return { roof, entry: entryOf(dry, nx, nz, at), storeys: heights.map((y) => ({ y, under: underOf(columns, y), ...(covering.has(y) ? { covers: true as const } : {}) })) };
 }
 
-/** Of these heights, the lowest first, the lowest and each that lies over `COVERS` of the one kept before it. */
-function coveringOf(floors: readonly number[][], heights: readonly number[]): number[] {
+/**
+ * Of these heights, the lowest first, the lowest and each that lies over `COVERS` of the one kept before it. A house that
+ * stands in its yard covers little of it: there the part of the yard under the house counts, when the storey has a roof.
+ */
+function coveringOf(floors: readonly number[][], columns: readonly Hit[][], heights: readonly number[]): number[] {
   const has = (f: readonly number[], y: number): boolean => f.some((v) => Math.abs(v - y) <= EVEN);
   const kept = heights.slice(0, 1);
   for (const y of heights.slice(1)) {
-    const below = floors.filter((f) => has(f, kept[kept.length - 1]));
-    if (below.filter((f) => has(f, y)).length >= below.length * COVERS) kept.push(y);
+    const last = kept[kept.length - 1];
+    const below = floors.flatMap((f, i) => (has(f, last) ? [i] : []));
+    const both = below.filter((i) => has(floors[i], y));
+    const roofed = (list: readonly number[], floor: number): number => list.filter((i) => columns[i][0].y > floor + FLOOR_GAP).length;
+    if (both.length >= below.length * COVERS || (both.length >= roofed(below, last) * COVERS && roofed(both, y) > both.length / 2)) kept.push(y);
   }
   return kept;
 }

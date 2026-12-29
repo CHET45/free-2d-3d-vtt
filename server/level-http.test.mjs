@@ -81,7 +81,7 @@ test('a level is uploaded by the GM alone, from a page of this server', async ()
   assert.match((await bad.json()).error, /^Уровень не сделан: /);
   assert.equal((await upload({ ...mine(), 'X-Scene-Title': '%E0%A4%A' })).status, 400, 'a title that is none');
   assert.deepEqual(scenesNow(), ['inn']);
-  const ok = await upload(mine());
+  const ok = await upload({ ...mine(), 'X-Level-Said': encodeURIComponent('{"tip":{"times":3,"sure":false}}') });
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { ok: true, id: 'staryy-dom', title: 'Старый дом' });
   assert.deepEqual(scenesNow(), ['inn', 'staryy-dom']);
@@ -111,7 +111,7 @@ test('the pages of a level get it as data: the players without a word of the fil
   assert.match(await (await get('/')).text(), /_level player/);
   assert.match(await (await get('/gm/', { cookie: gm })).text(), /_level gm/);
   const page = await (await get('/scene/level.json')).text();
-  assert.doesNotMatch(page, /SECRET|Door|Roof|nodes|source|build/);
+  assert.doesNotMatch(page, /SECRET|Door|Roof|nodes|source|build|guessed/);
   assert.equal(await (await get('/scene/level.json', { cookie: gm })).text(), page, 'the player\'s address, whoever asks');
   const { id, rev, url, meta } = JSON.parse(page);
   assert.deepEqual([id, meta], ['staryy-dom', { title: 'Старый дом' }]);
@@ -132,6 +132,7 @@ test('the pages of a level get it as data: the players without a word of the fil
   const own = await (await get('/gm/api/scene/level.json', { cookie: gm })).json();
   assert.equal(own.source, 'дом SECRET.glb');
   assert.ok(own.nodes.some((n) => n.name === 'Door_01'));
+  assert.deepEqual(own.guessed, { tip: 3 }, 'what the browser found in the file came with it');
   assert.match(own.build, /^[0-9a-f]{16}$/);
   assert.notEqual(own.build, BUILD);
   assert.equal((await (await get('/gm/api/scene.json', { cookie: gm })).json()).rev, own.rev);

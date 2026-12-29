@@ -76,6 +76,42 @@ export function addRoom(walls: readonly MapWall[], p: Spot, q: Spot): MapWall[] 
   return next.length > MAP_WALLS ? null : next;
 }
 
+/** A gap between walls no wider than this is a slip of the hand, not a window, metres. */
+export const SLIT = DOOR_MIN;
+/**
+ * Walls this near to each other touch, metres. A map file is read with less care than that (`WALL_OFF`, `DOOR_OFF` of
+ * engine/gm/uvtt.ts), and what is seen through a narrower slit is a thread.
+ */
+const JOINED = 0.05;
+/** Whether two walls cross: the end of one that sticks out past the other leaves no slit. */
+function cross(p: MapWall, q: MapWall): boolean {
+  const side = (w: MapWall, s: readonly [number, number]): number => (w.b[0] - w.a[0]) * (s[1] - w.a[1]) - (w.b[1] - w.a[1]) * (s[0] - w.a[0]);
+  return side(p, q.a) * side(p, q.b) < 0 && side(q, p.a) * side(q, p.b) < 0;
+}
+/**
+ * The spots where a wall ends just short of another one: players see through such a slit into the next room. A wider gap is
+ * a window or a way through, and a room without walls is nothing the walls can tell of: neither is counted. Of a low wall
+ * nothing is asked, for one sees over it.
+ */
+export function slits(walls: readonly MapWall[]): Spot[] {
+  const high = walls.filter((w) => !w.low);
+  const out: Spot[] = [];
+  high.forEach((w, i) => {
+    for (const [x, z] of [w.a, w.b]) {
+      let near = Infinity;
+      for (const [j, other] of high.entries()) {
+        const { ax, az, bx, bz } = segOf(other);
+        if (i === j || x < Math.min(ax, bx) - SLIT || x > Math.max(ax, bx) + SLIT || z < Math.min(az, bz) - SLIT || z > Math.max(az, bz) + SLIT) continue;
+        near = Math.min(near, cross(w, other) ? 0 : gapTo(segOf(other), x, z));
+        if (near <= JOINED) break;
+      }
+      // two ends that miss each other are one slit
+      if (near > JOINED && near <= SLIT && !out.some((s) => gap(s, [x, z]) <= SLIT)) out.push([x, z]);
+    }
+  });
+  return out;
+}
+
 /** The middle of the cell a spot lies in. */
 export function cellMiddle(at: Spot, grid: MapGrid, w: number, h: number): Spot {
   const mid = (v: number, off: number, top: number): number => {

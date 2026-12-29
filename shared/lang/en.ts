@@ -497,6 +497,11 @@ export const EN: Readonly<Record<string, string>> = {
   'Высокое': 'High',
   'В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))': 'Nothing in the scene blocks the view (every set is marked sighted(…, false))',
   'Сцена слишком подробная ({0} треугольников, {1} байт)': 'The scene is too detailed ({0} triangles, {1} bytes)',
+  'Сцена слишком подробная ({0}; упростите самые густые сетки в редакторе моделей)': 'The scene is too detailed ({0}; simplify the densest meshes in a 3D editor)',
+  'Сцена слишком подробная ({0}; тяжелее всего: {1}; упростите это в редакторе моделей)': 'The scene is too detailed ({0}; the heaviest: {1}; simplify that in a 3D editor)',
+  'в расчёт обзора вошло {0} треугольников, можно {1}': 'the line-of-sight calculation has {0} triangles, {1} allowed',
+  'в расчёт обзора вошло {0} вершин, можно {1}': 'the line-of-sight calculation has {0} vertices, {1} allowed',
+  'в расчёт обзора вошло {0} отдельных тел, можно {1}': 'the line-of-sight calculation has {0} separate solids, {1} allowed',
 
   // ── using an ability (engine/table: ability-control, aiming, casts, bar) ──
   'Способность недоступна': 'The ability is not available',
@@ -918,7 +923,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Показать целиком': 'Show all of it',
   'Найти в этом разделе': 'Find in this section',
   'Ничего не нашлось.': 'Nothing found.',
-  'Быстрая запись в дневник сессии (клавиша N из любого места)': 'A quick note in the session’s diary (the N key from anywhere)',
+  'Быстрая запись в дневник сессии (клавиша N)': 'A quick note in the session’s diary (the N key)',
   'Разделы записей': 'Sections of the notes',
   'Выберите фигурку, чтобы открыть записи её персонажа.': 'Choose a figure to open its character’s notes.',
   'Записи появятся, когда у вас будет свой персонаж.': 'Notes will appear once you have a character of your own.',

@@ -9,8 +9,8 @@ import type { RestKind } from '../rest.ts';
 import type { UndoLeft } from './undo.ts';
 
 export type CounterOp =
-  /** The server assigns the id. */
-  | { op: 'add'; name: string; cur: number; max: number | null }
+  /** `id` absent: the server makes one; present and taken: another is made. `reset` absent: 'none'. */
+  | { op: 'add'; name: string; cur: number; max: number | null; id?: Id; reset?: CounterReset }
   /** `was`: `cur` is a step from this value the sender saw, not a number to set; `over`: as in `VitalsSet`. */
   | { op: 'set'; id: Id; cur?: number; was?: number; over?: number; max?: number | null; name?: string }
   | { op: 'remove'; id: Id }
@@ -116,8 +116,8 @@ export interface CharCreateReq {
   name: string;
   /** GM only: copy of an existing character. */
   from?: Id;
-  /** Applied in the same step, under the same rules as a patch. The lobby sends { look } here. */
-  init?: CharPatch;
+  /** Applied in the same step, under the same rules as a patch. The lobby sends { look } here. `ops`: GM only, a whole sheet at once. */
+  init?: CharSet;
 }
 export interface CharPatchReq { id: Id; set: CharSet }
 

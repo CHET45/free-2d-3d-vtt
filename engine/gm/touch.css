@@ -1,6 +1,7 @@
 /* The GM's page on a tablet and on a phone (touch.ts): the switches of a strip, the row that turns a figurine; and what a finger presses in
    the console is about 40 px high. */
 .sh-options .sh-btn[aria-pressed="true"] { background: var(--bg3); border-color: var(--acc); }
+.gm-step-keys { color: var(--muted); font-size: 12px; }
 .gm-turn-row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
 .gm-turn-row > span { flex: 1; }
 .gm-turn-row > .sh-btn { min-width: 44px; min-height: 44px; font-size: 18px; }

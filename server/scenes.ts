@@ -10,7 +10,9 @@ import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assetKind, isAssetId, isId, slugify } from '../shared/ids.ts';
-import { LEVEL_FILE, readLevel, tippedBox } from '../shared/level.ts';
+import { LEVEL_FILE, readLevel } from '../shared/level.ts';
+import type { Level } from '../shared/level.ts';
+import { boxAs, readSaid } from '../shared/level-guess.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { heightRefusal, IMAGE_RE, mapHeight, MAP_FLOORS, placesOutside, readMap2d, sameShape, wholeCopy } from '../shared/map2d.ts';
 import type { Map2d, MapVersion } from '../shared/map2d.ts';
@@ -108,7 +110,7 @@ export interface ScenesApi {
    * «Новая сцена из файла GLB»: a scene out of the file that comes as the body of a request; `source` is its name. One at
    * a time, and the table goes nowhere meanwhile.
    */
-  createLevel(req: IncomingMessage, o: { title: string; source: string }): Promise<SceneAnswer>;
+  createLevel(req: IncomingMessage, o: { title: string; source: string; guess?: unknown }): Promise<SceneAnswer>;
   /** Removes what a killed server left half made: asked once the campaign is this server's own (server/store/lock.ts). */
   sweep(): void;
   /** Null: nothing lives at this address. */
@@ -602,9 +604,11 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     const was = await readSceneLevel(dirOf(id));
     if (!was.ok) return refuse(409, `Файл сцены сейчас не читается: ${was.msg}.`);
     const { scale, turn, tip, cut, entry, light, floors, places, doors } = body;
-    // stood up another way, its box is another one too
-    const quarters = (typeof tip === 'number' ? tip : 0) - (was.value.tip ?? 0);
-    const read = readLevel({ ...was.value, scale, turn, tip, box: tippedBox(was.value.box, quarters), cut, entry, light, floors, places, doors });
+    // the sky the table found may come back or go; no other part of the model does
+    const hidden = Array.isArray(body.hidden) && body.hidden.length > 0 ? was.value.guessed?.sky?.nodes : undefined;
+    // stood up another way or with its sky, its box is another one too
+    const box = boxAs(was.value, { tip: [1, 2, 3].includes(tip as number) ? tip as Level['tip'] : undefined, hidden });
+    const read = readLevel({ ...was.value, scale, turn, tip, box, hidden, cut, entry, light, floors, places, doors });
     if (!read.ok) return refuse(400, `Не сохранилось: ${read.msg}.`);
     const { subtitle: _, ...kept } = metaOf(id);
     const told = (await o.level.forPlayers())?.rev;
@@ -707,7 +711,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
     return { code: 200, body: { versions: list } };
   }
 
-  async function createLevel(req: IncomingMessage, { title: said, source }: { title: string; source: string }): Promise<SceneAnswer> {
+  async function createLevel(req: IncomingMessage, { title: said, source, guess }: { title: string; source: string; guess?: unknown }): Promise<SceneAnswer> {
     if (switching) return refuse(409, leaving()!);
     if (uploading) return refuse(409, 'Другой файл ещё загружается. Подождите, пока он загрузится.');
     const name = words(said, LIMITS.title);
@@ -721,7 +725,7 @@ export function openScenes(o: ScenesOptions): ScenesApi {
       const part = path.join(aside, 'upload.part');
       const lost = await receiveModel(req, part);
       if (lost) return refuse(lost.code, lost.error);
-      const made = await levelOf(part, aside, words(source, 200));
+      const made = await levelOf(part, aside, words(source, 200), readSaid(guess));
       if (!made.ok) return refuse(made.code, made.error);
       await rm(part);
       await writeFile(path.join(aside, META_FILE), pretty({ title: name }));

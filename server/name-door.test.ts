@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
+import { defaultSettings } from '../shared/model.ts';
 import type { Knock, Waiting } from '../shared/protocol.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { newPlayerKey } from '../shared/validate/players.ts';
+import { HEARD_AT_DOOR } from './door-gate.ts';
 import { connectClient, GM_COOKIE, makeChar, makeToken, refusal, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient } from './testkit.ts';
 
@@ -47,7 +49,7 @@ const notes = (c: TestClient) => JSON.stringify(c.snapshot).includes('тайна
 const lastOf = <T>(c: TestClient, event: string) => c.all(event).at(-1)?.[0] as T;
 
 describe('the door of a name', () => {
-  test('the first browser is taken at its word, another waits as a watcher until the GM lets it in, and is known after a restart', async () => {
+  test('the first browser is taken at its word, another waits until the GM lets it in, and is known after a restart', async () => {
     const r = await room();
     try {
       const mio = await r.join('Мио', HOME);
@@ -156,6 +158,152 @@ describe('the door of a name', () => {
       const seated = late.next('snapshot');
       assert.ok((await gm.request('campaign:patch', { policy: { anyDevice: true } })).ok);
       assert.deepEqual(((await seated)[0] as TestClient['snapshot']).you, { role: 'player', name: 'Катя' });
+    } finally {
+      await r.done();
+    }
+  });
+});
+
+/** The names of what a page was sent after its first snapshot, but for the word that it waits. */
+const told = (c: TestClient): string[] => c.events.slice(1).map((e) => e.event).filter((e) => e !== 'waiting');
+
+describe('a page that waits at the door', () => {
+  test('is told that it waits and nothing of the table through a whole fight; a watcher beside it hears all of it', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      const mio = await r.join('Мио', HOME);
+      const thief = await r.join('Мио', PHONE);
+      const watcher = await r.join('', STRANGER);
+      assert.deepEqual({ ...thief.snapshot, now: 0 }, {
+        protocol: PROTOCOL, now: 0, scene: thief.snapshot.scene, you: { role: 'spectator', name: '' }, reveals: [], props: [],
+        settings: { camLock: false, lockSheets: false, grid: true }, roster: [], link: null, waiting: { name: 'Мио', state: 'asked' },
+        table: { campaign: defaultSettings(), chars: [], tokens: [], abilities: [] }, casts: [], problems: [], fxCatalog: thief.snapshot.fxCatalog, journal: [],
+      });
+      assert.equal(watcher.snapshot.table.tokens.length, 1, 'the scene is open: a watcher sees the figurine');
+
+      // the fight, with everything that is for all
+      assert.equal((await gm.request('campaign:patch', { title: 'Тайная кампания' })).ok, true);
+      const added = await gm.request('token:add', { char: 'ada', at: [[2, 0, 2]] });
+      assert.ok(added.ok);
+      const ada = added.ok ? added.ids[0] : '';
+      for (const op of [{ kind: 'join', tokens: ['t-rin', ada], roll: true }, { kind: 'at', token: 't-rin' }, { kind: 'pass' }, { kind: 'next' }]) {
+        assert.equal((await gm.request('turn:set', { op })).ok, true, op.kind);
+      }
+      assert.equal((await gm.request('token:move', { id: ada, p: [3, 0, 2], ry: 0, final: true })).ok, true);
+      await mio.sync();
+      assert.equal((await mio.request('token:move', { id: 't-rin', p: [1, 0, 1], ry: 0, final: true })).ok, true);
+      const roll = await mio.request('roll', { formula: '1d20', label: 'Атака', vis: 'all' });
+      assert.ok(roll.ok);
+      if (roll.ok) await mio.request('roll:landed', { id: roll.id });
+      assert.equal((await gm.request('picture:show', { title: 'Письмо', text: 'тайна письма', to: null })).ok, true);
+      assert.equal((await mio.request('say', { text: 'привет всем', to: 'all' })).ok, true);
+      gm.emit('settings', { paused: true });
+      gm.emit('mark', { p: [1, 0, 1], look: true });
+      await gm.sync();
+      // to every page at once, and to every page but the GM's
+      r.t.table.sceneSaved(true);
+      r.t.table.leaving('Дальше');
+      for (const c of [gm, mio, watcher, thief]) await c.sync();
+
+      const heard = new Set(told(watcher));
+      for (const event of ['delta', 'token:move', 'roll', 'picture', 'journal', 'settings', 'mark', 'scene', 'scene:leave']) assert.ok(heard.has(event), `a watcher hears ${event}`);
+      assert.deepEqual(told(thief), []);
+      for (const e of thief.events) assert.ok(HEARD_AT_DOOR.has(e.event), e.event);
+      assert.ok(!/Рин|Ада|Тайная|тайна|привет/.test(JSON.stringify(thief.events)));
+      // what it asks is answered as before: the clock above, and nothing of the table
+      assert.deepEqual(await thief.request('char:patch', { id: 'rin', set: { vitals: { hp: 1 } } }), { ok: false, code: 'forbidden' });
+
+      // let in, it gets the table whole, as before
+      const seated = thief.next('snapshot');
+      const knock = lastOf<Knock[]>(gm, 'knocks')[0];
+      assert.deepEqual(await gm.request('player:admit', { id: knock.id, ok: true }), { ok: true });
+      const now = (await seated)[0] as TestClient['snapshot'];
+      assert.deepEqual(now.you, { role: 'player', name: 'Мио' });
+      assert.ok(JSON.stringify(now).includes('тайна Рин'));
+      assert.equal(now.table.campaign.title, 'Тайная кампания');
+      const moved = thief.next('token:move');
+      assert.equal((await gm.request('token:move', { id: ada, p: [4, 0, 2], ry: 0, final: true })).ok, true);
+      assert.equal(((await moved)[0] as { id: string }).id, ada);
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('«Смотреть без персонажа»: it is told what a watcher without a name is and waits on; after a new link it asks again', async () => {
+    const r = await room();
+    try {
+      const gm = await r.gm();
+      await r.join('Мио', HOME);
+      const thief = await r.join('Мио', PHONE);
+      const watcher = await r.join('', STRANGER);
+      const opened = thief.next('snapshot');
+      assert.deepEqual(await thief.request('door:watch', {}), { ok: true });
+      const now = (await opened)[0] as TestClient['snapshot'];
+      assert.deepEqual({ ...now, now: 0, waiting: undefined }, { ...watcher.snapshot, now: 0, waiting: undefined });
+      assert.deepEqual(now.waiting, { name: 'Мио', state: 'asked' });
+      assert.ok(!JSON.stringify(now).includes('тайна Рин'));
+      // asked twice, it is told nothing anew; a page that does not wait is told nothing either
+      const before = [thief.events.length, watcher.events.length];
+      assert.deepEqual(await thief.request('door:watch', {}), { ok: true });
+      assert.deepEqual(await watcher.request('door:watch', {}), { ok: true });
+      await thief.sync();
+      await watcher.sync();
+      assert.deepEqual([thief.events.length, watcher.events.length], before);
+      const moved = thief.next('token:move');
+      assert.equal((await gm.request('token:move', { id: 't-rin', p: [1, 0, 1], ry: 0, final: true })).ok, true);
+      await moved;
+      assert.equal(lastOf<Knock[]>(gm, 'knocks').length, 1, 'the GM is still asked');
+      // the same browser again: at the door until it asks
+      const again = await r.join('Мио', PHONE);
+      assert.equal(again.snapshot.table.tokens.length, 0);
+      assert.equal(again.snapshot.journal.length, 0);
+      // let in while it watches
+      const seated = thief.next('snapshot');
+      assert.deepEqual(await gm.request('player:admit', { id: lastOf<Knock[]>(gm, 'knocks')[0].id, ok: true }), { ok: true });
+      assert.deepEqual(((await seated)[0] as TestClient['snapshot']).you, { role: 'player', name: 'Мио' });
+      await again.sync();
+      assert.deepEqual((again.all('snapshot').at(-1)![0] as TestClient['snapshot']).you, { role: 'player', name: 'Мио' });
+    } finally {
+      await r.done();
+    }
+  });
+
+  test('refused, with the GM away and come back: the word alone; a watcher who asks for the name goes on watching', async () => {
+    const r = await room();
+    try {
+      await r.join('Мио', HOME);
+      const thief = await r.join('Мио', PHONE);
+      assert.deepEqual(thief.snapshot.waiting, { name: 'Мио', state: 'away' });
+      assert.equal(thief.snapshot.table.chars.length, 0);
+      const asked = thief.next('waiting');
+      const gm = await r.gm();
+      assert.deepEqual((await asked)[0], { name: 'Мио', state: 'asked' });
+      const refused = thief.next('waiting');
+      assert.deepEqual(await gm.request('player:admit', { id: (gm.snapshot.knocks ?? lastOf<Knock[]>(gm, 'knocks'))[0].id, ok: false }), { ok: true });
+      assert.deepEqual((await refused)[0], { name: 'Мио', state: 'refused' });
+      assert.equal((await gm.request('token:move', { id: 't-rin', p: [1, 0, 1], ry: 0, final: true })).ok, true);
+      await thief.sync();
+      assert.deepEqual(told(thief), []);
+      const back = await r.join('Мио', PHONE);
+      assert.deepEqual(back.snapshot.waiting, { name: 'Мио', state: 'refused' });
+      assert.equal(back.snapshot.table.chars.length, 0);
+      // a watcher saw the table before he asked for the name: he is not put in the dark for asking
+      const watcher = await r.join('', STRANGER);
+      assert.deepEqual(await watcher.request('rename', { to: 'Мио', carry: false }), { ok: false, code: 'waiting' });
+      const moved = watcher.next('token:move');
+      assert.equal((await gm.request('token:move', { id: 't-rin', p: [2, 0, 1], ry: 0, final: true })).ok, true);
+      await moved;
+      await back.sync();
+      assert.deepEqual(told(back), []);
+      // «Сменить имя» from the door to a name that is free: the page is seated and told the table whole
+      const seated = back.next('snapshot');
+      assert.deepEqual(await back.request('rename', { to: 'Гость', carry: false }), { ok: true, name: 'Гость', carried: 0 });
+      const now = (await seated)[0] as TestClient['snapshot'];
+      assert.deepEqual([now.you, now.waiting, now.table.tokens.length], [{ role: 'player', name: 'Гость' }, undefined, 1]);
+      const next = back.next('token:move');
+      assert.equal((await gm.request('token:move', { id: 't-rin', p: [3, 0, 1], ry: 0, final: true })).ok, true);
+      await next;
     } finally {
       await r.done();
     }

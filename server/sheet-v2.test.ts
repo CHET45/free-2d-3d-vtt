@@ -436,9 +436,14 @@ describe('every new member through char:patch', () => {
     assert.equal(code(patch(w, MIO, add('me'))), 'ok', 'a private one goes on the same sheet');
     assert.equal(code(patch(w, MIO, [{ op: 'patch', list: 'pages', id: 'o0', set: { vis: 'me' } }])), 'ok');
     assert.equal(code(patch(w, MIO, add('party'))), 'ok', 'after one was closed');
-    // a new character brings no records past the limit: its request takes no ops
-    const made = createReaders(testHooks())['char:create']({ kind: 'pc', name: 'Новый', init: { ops: add('party') } });
-    assert.ok(!made.ok, 'char:create with ops');
+    // a new character brings no records past the limit either, and no player brings any
+    const made = (a: Actor, n: number) => charCreate(w, a, { kind: 'pc', name: 'Новый', init: { ops: Array.from({ length: n }, () => add('party')).flat() } }, opEnv());
+    const before = [...w.chars()].length;
+    const full = made(GM, open + 1);
+    assert.ok(!full.ok && full.code === 'limit' && full.msg?.includes('личными'), JSON.stringify(full));
+    assert.equal(code(made(KATYA, 1)), 'forbidden');
+    assert.equal([...w.chars()].length, before, 'a refused one leaves no character');
+    assert.equal(code(made(GM, open)), 'ok');
   });
 });
 

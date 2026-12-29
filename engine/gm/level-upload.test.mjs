@@ -39,7 +39,9 @@ const pickIn = (body) => (f) => {
   input.files = [f];
   input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
 };
-function form({ check = async () => ({ size: [24, 18.04], doors: 3 }), canSwitch = true } = {}) {
+/** What the check found in a file; `more`: what the shapes say of it. */
+const facts = (size, doors, { said = {}, done = {} } = {}) => ({ size, doors, said, done });
+function form({ check = async () => facts([24, 18.04], 3), canSwitch = true } = {}) {
   const body = dom.document.createElement('div');
   const made = [];
   let changed = 0;
@@ -126,18 +128,37 @@ test('a heavy file is warned of from 30 MB', async () => {
   assert.match(text(p.body), /Файл большой: 30 МБ скачает каждый игрок/);
 });
 
+test('what the table reads from the shapes is told before the file goes, and goes beside it', async () => {
+  const said = { sky: { nodes: ['n4'], sure: true }, tip: { times: 1, sure: false }, scale: { rooms: 0.3 } };
+  const p = form({ check: async () => facts([30, 20], 0, { said, done: { sky: true, dry: true } }) });
+  p.pick(file());
+  await tick();
+  assert.match(text(p.body), /В файле есть купол неба: стол его не покажет/);
+  assert.match(text(p.body), /Похоже, модель лежит на боку/);
+  assert.match(text(p.body), /Вход стол поставит на суше/);
+  assert.match(text(p.body), /По высоте стен размер уровня не похож на настоящий/);
+  assert.match(text(p.body), /Вернуть, как было в файле, можно одной кнопкой/);
+  click(p.button('Создать'));
+  await tick();
+  assert.deepEqual(JSON.parse(decodeURIComponent(sent[0].headers['X-Level-Said'])), said);
+  const plain = form();
+  plain.pick(file());
+  await tick();
+  assert.doesNotMatch(text(plain.body), /купол|на боку|Вернуть/);
+});
+
 test('«Остановить» calls off the check and the sending; the form stays for another try', async () => {
   let open;
   const p = form({ check: () => new Promise((r) => { open = r; }) });
   p.pick(file());
   await tick();
   click(p.button('Остановить'));
-  open({ size: [1, 1], doors: 0 });
+  open(facts([1, 1], 0));
   await tick();
   assert.doesNotMatch(text(p.body), /Файл открывается/);
   p.pick(file());
   await tick();
-  open({ size: [1, 1], doors: 0 });
+  open(facts([1, 1], 0));
   await tick();
   click(p.button('Создать'));
   click(p.button('Остановить'));
@@ -165,7 +186,7 @@ test('in «Сцены»: a real file goes through the loader, the scene is annou
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   const body = dom.document.createElement('div');
-  mountScenesTab({ addTab: () => ({ body, onShow() {} }), show() {} }, { slots: {}, store: { on() {}, wire: { on() {} } } });
+  mountScenesTab({ addTab: () => ({ body, onShow() {}, onHide() {} }), show() {} }, { slots: {}, store: { on() {}, wire: { on() {} } } });
   await tick();
   const button = (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t);
   const all = [...body.querySelectorAll('input[type="checkbox"]')].at(-1);

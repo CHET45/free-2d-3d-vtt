@@ -15,6 +15,7 @@ import { namesAbility, viewAbility, viewChar, viewToken } from '../shared/view.t
 import type { AbilityLevel, Actor, CharLevel, KnownFigure, ObjectLevel, TokenLevel, WorldRead } from '../shared/view.ts';
 import { emptyObjects, objectsState, objectsText } from './objects.ts';
 import type { ObjectsState } from './objects.ts';
+import type { DoingMark } from './doing.ts';
 
 export interface World extends WorldRead {
   /** `hold`: a thing that went from it to the character `on`, put before: the thing is in one of the two files whenever the computer stops. */
@@ -35,6 +36,8 @@ export interface World extends WorldRead {
   setTurn(t: TurnState | null): void;
   /** Resolves when everything put since the last call, moves aside, is on disk or parked. */
   durable(): Promise<void>;
+  /** Resolves when the writes begun before this call are over, whoever waits for them; at once when there are none. Takes nothing. */
+  settled(): Promise<void>;
   /** The environment as stored. Do not mutate. */
   readonly env: ObjectsFile;
   /** Replaces it, notes a revision for every id in `touched` whose projection changed at some level, and schedules the file soon. */
@@ -183,6 +186,11 @@ export interface Core {
   mask?: SceneMask;
   /** Writes the file of the fog within 150 ms; absent: it lives in memory. */
   saveMask?(m: SceneMask): Promise<unknown>;
+  /**
+   * The note of the actions under way (doing.ts). `table`, `things`: what the two files of the scene are called in it;
+   * `clean`: every file of the table is on the disk. Absent: nothing is noted.
+   */
+  doing?: { begin(files: readonly string[]): DoingMark; clean(): boolean; table: string; things: string };
 }
 
 export function* each<T>(bag: Bag<T>): Generator<T> {
@@ -202,15 +210,42 @@ export function makeWorld(core: Core): World {
   let turn: TurnState | null = core.turn;
   const saveTable = (soon: boolean) => core.saveTable(soon, turn);
   let pending: Array<Promise<unknown>> = [];
+  const writing = new Set<Promise<unknown>>();
   let mask: SceneMask = core.mask ?? emptyMask();
   let maskRev = 0;
   // a drag asks of every frame's point; the points of one mask are kept, a bounded number of them
   let tester = maskTester(mask);
   const closedAt = new Map<string, boolean>();
   let walls: Parameters<World['setWalls']>[0] | null = null;
-  const track = (p: Promise<unknown>) => {
+  /**
+   * The files changed in one go, before any other request runs: from the second of them on they are one action that a
+   * stop of the server would leave half written, and the note says so until the last of the writes is over (doing.ts).
+   */
+  interface Act { files: Set<string>; writes: Array<Promise<unknown>>; mark: DoingMark | null }
+  let act = null as Act | null;
+  const track = (p: Promise<unknown>, file?: string) => {
     pending.push(p);
+    writing.add(p);
+    const over = () => void writing.delete(p);
+    p.then(over, over);
+    const doing = core.doing;
+    if (doing === undefined || file === undefined) return;
+    if (act === null) {
+      const mine: Act = { files: new Set<string>(), writes: [], mark: null };
+      act = mine;
+      setImmediate(() => {
+        if (act === mine) act = null;
+        const mark = mine.mark;
+        if (mark !== null) void Promise.allSettled(mine.writes).then(() => mark.end(doing.clean()));
+      });
+    }
+    act.writes.push(p);
+    if (act.files.has(file)) return;
+    act.files.add(file);
+    if (act.mark !== null) act.mark.add(file);
+    else if (act.files.size > 1) act.mark = doing.begin([...act.files]);
   };
+  const sheet = (id: Id): string => `characters/${id}.json`;
   return {
     scene: core.scene,
     ...(core.now ? { now: core.now } : {}),
@@ -236,11 +271,12 @@ export function makeWorld(core: Core): World {
     putChar(given, hold) {
       // `defense` of the file is the final Защита, whatever wrote the character (shared/sheet-calc.ts)
       const c = withFinalDefense(withCursedEnergy(withEnergyResource(given)));
-      track(core.chars.put(c.id, c, hold));
+      // a thing handed over is kept whole by the store itself (store/handover.ts)
+      track(core.chars.put(c.id, c, hold), hold ? undefined : sheet(c.id));
       core.book.note('char', c.id, c, core.chars.rev(c.id));
     },
     dropChar(id) {
-      track(core.chars.remove(id));
+      track(core.chars.remove(id), sheet(id));
       core.book.forget('char', id);
     },
     putToken(t, o) {
@@ -250,21 +286,21 @@ export function makeWorld(core: Core): World {
         return;
       }
       core.book.note('token', t.id, t, core.nextRev());
-      track(saveTable(true));
+      track(saveTable(true), core.doing?.table);
     },
     dropToken(id) {
       if (!core.tokens.delete(id)) return;
       core.book.forget('token', id);
       turn = leaveQueue(turn, id);
-      track(saveTable(true));
+      track(saveTable(true), core.doing?.table);
     },
     putAbility(a) {
-      track(core.abilities.put(a.id, a));
+      track(core.abilities.put(a.id, a), `abilities/${a.id}.json`);
       core.book.note('ability', a.id, a, core.abilities.rev(a.id));
       renoteHolders(core.book, each(core.chars), a.id);
     },
     dropAbility(id) {
-      track(core.abilities.remove(id));
+      track(core.abilities.remove(id), `abilities/${id}.json`);
       core.book.forget('ability', id);
       renoteHolders(core.book, each(core.chars), id);
     },
@@ -277,19 +313,22 @@ export function makeWorld(core: Core): World {
     reserved: (collection, id) => core.reserved(collection, id),
     setTurn(t) {
       turn = t;
-      track(saveTable(true));
+      track(saveTable(true), core.doing?.table);
     },
     async durable() {
       const waiting = pending;
       pending = [];
       await Promise.all(waiting);
     },
+    async settled() {
+      await Promise.allSettled([...writing]);
+    },
     get env() {
       return core.objects.get();
     },
     setEnv(next, touched) {
       core.objects.set(next, touched);
-      track(core.saveObjects(next));
+      track(core.saveObjects(next), core.doing?.things);
     },
     envBytes: () => core.objects.bytes(),
     keepEnvCopy() {

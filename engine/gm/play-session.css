@@ -5,6 +5,7 @@
 .gm-play-meta { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .gm-play-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .gm-play-actions .btn { border: 1px solid var(--line); }
+.gm-play-pause[aria-pressed='true'] { background: var(--accent-soft); color: #fff; }
 .gm-play-session button:disabled { opacity: 0.4; cursor: default; }
 .gm-play-error { color: #ffb7a9; font-size: 12px; margin: 0; }
 .gm-play-shortcut { pointer-events: auto; }

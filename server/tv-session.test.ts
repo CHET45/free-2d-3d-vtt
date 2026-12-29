@@ -136,6 +136,21 @@ describe('a watcher without the link', () => {
         await r.done();
       }
     });
+
+    test(`has no eyes: «смотрите сюда» and the GM's camera name him no spot where he sees nothing: ${kind}`, async () => {
+      const r = await room({ kind });
+      try {
+        const mio = await r.join({ name: 'Мио' });
+        const watcher = await r.join({ name: '' });
+        r.gm.emit('mark', { p: [2, 0, 2], look: true });
+        r.gm.emit('look', { position: [2, 10, 10], target: [2, 0, 2] });
+        await until(() => mio.all('mark').length === 1 && mio.all('look').length === 1, 'the mark at the player\'s page');
+        await watcher.sync();
+        assert.deepEqual([watcher.all('mark').length, watcher.all('look').length], kind === 'open' ? [1, 1] : [0, 0]);
+      } finally {
+        await r.done();
+      }
+    });
   }
 });
 

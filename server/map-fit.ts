@@ -71,15 +71,17 @@ export function stretch(kx: number, kz: number, floors: FloorShift | null = null
  */
 export function levelFit(was: LevelSetup, now: LevelSetup): Fit | null {
   const stood = (was.tip ?? 0) !== (now.tip ?? 0);
-  const moved = stood || was.scale !== now.scale || was.turn !== now.turn;
+  const [from, to] = [placeLevel(was), placeLevel(now)];
+  // a sky that comes or goes makes the box another one, and its corner lies elsewhere
+  const slid = !stood && from.shift.some((x, k) => Math.abs(x - to.shift[k]) > 1e-9);
+  const moved = stood || slid || was.scale !== now.scale || was.turn !== now.turn;
   const changed = was.doors.some((d) => !now.doors.some((x) => x.id === d.id)) || now.doors.some((d) => JSON.stringify(was.doors.find((x) => x.id === d.id) ?? d) !== JSON.stringify(d));
   if (!moved && !changed) return null;
-  const [from, to] = [placeLevel(was), placeLevel(now)];
   const k = stood ? 1 : now.scale / was.scale;
   const turn = stood ? 0 : to.turn - from.turn;
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const way = (d: Vec3): Vec3 => [(d[0] * c + d[2] * s) * k, d[1] * k, (d[2] * c - d[0] * s) * k];
-  const still = turn === 0 && k === 1;
+  const still = turn === 0 && k === 1 && !slid;
   const at = (p: Vec3): Vec3 => {
     const d = way([p[0] - from.shift[0], p[1] - from.shift[1], p[2] - from.shift[2]]);
     return [round(d[0] + to.shift[0]), round(d[1] + to.shift[1]), round(d[2] + to.shift[2])];

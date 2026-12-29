@@ -37,6 +37,8 @@ export interface WallEditor {
   /** While no tool is on: a click chooses a wall. */
   idle: InputHandler;
   draw(g: CanvasRenderingContext2D, f: DrawFrame): void;
+  /** The first point of a line, a room or a door is there and waits for the next. */
+  begun(): boolean;
   /** The line in hand is dropped: the tool ended. */
   stop(): void;
   /** Another floor came into the hand. */
@@ -276,6 +278,7 @@ export function createWallEditor(o: {
         return i >= 0;
       },
     },
+    begun: () => from !== null,
     stop() {
       from = null;
       to = null;
@@ -352,7 +355,7 @@ export function createWallEditor(o: {
       const doors = list.filter((x) => x.door !== undefined).length;
       return html`<div class="gm-item">
         <h3 class="gm-block-title">${t('Стены и двери')}${many ? ` · ${d.floorName}` : nothing}</h3>
-        <p class="gm-note">${t('Со стенами каждый игрок видит только то, что видят его персонажи; где они уже были, карта остаётся притушенной. Самих стен игроки не видят. Окно — просто промежуток между стенами.')}</p>
+        <p class="gm-note">${t('Со стенами каждый игрок видит только то, что видят его персонажи; где они уже были, карта остаётся притушенной. Самих стен игроки не видят. Окно — просто промежуток между стенами. Комнату, которую вы не обвели, видно насквозь.')}</p>
         <div class="gm-scenes-line">${o.button('room', t('Комната'))}${o.button('wall', t('Рисовать стены'))}${list.length > doors ? o.button('door', t('Поставить дверь')) : nothing}
           ${before().length ? html`<button class="btn" type="button" ?disabled=${o.busy()} @click=${undo}>${t('Отменить')}</button>` : nothing}
           ${list.length === 0 && under.length > 0 ? html`<button class="btn" type="button" title=${t('Без дверей и низких стен')} ?disabled=${o.busy()} @click=${() => put(under)}>${t('Взять стены этажа ниже')}</button>` : nothing}</div>

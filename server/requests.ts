@@ -1,5 +1,5 @@
 // The one path of every request: read, check that the world is still the one it was meant for, hand to its handler
-// (handlers/) in the lane, read the chronicle's lines off the change, answer once the files are written. A repeat after a
+// (handlers/) in the lane, or beside it when it touches nothing of the table (`BESIDE`), read the chronicle's lines off the change, answer once the files are written. A repeat after a
 // timeout gets the answer of the first copy.
 
 import { isPlainObject } from '../shared/checkers.ts';
@@ -17,7 +17,7 @@ import { captureWorld, changeLines } from './chronicle-diff.ts';
 import { moveFor } from './fanout.ts';
 import type { After, Handlers } from './handlers/context.ts';
 import type { Recorder } from './recorder.ts';
-import { HELD_BY_PAUSE, REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
+import { BESIDE, HELD_BY_PAUSE, REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
 import { settled } from './settle.ts';
 import type { TableOptions, TableSocket } from './table-types.ts';
 import type { Undo } from './undo.ts';
@@ -138,7 +138,8 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       // every compared handler changes the world before its first await: the lines are read off before another request runs
       const before = UNCOMPARED.has(event) ? null : safely(() => captureWorld(w), null);
       const actor = socket.data.actor;
-      const step = safely(() => undo.watch(socket, event, asked, isPlainObject(raw) ? shortId(raw.step) : null), null);
+      // the changes of others while it runs beside the lane are no step of its sender
+      const step = BESIDE.has(event) ? null : safely(() => undo.watch(socket, event, asked, isPlainObject(raw) ? shortId(raw.step) : null), null);
       const pending = handler(socket, asked, after);
       if (before) {
         const op = event === 'object:set' ? (read.value as Requests['object:set']['req']).op.kind
@@ -209,7 +210,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
           (rawAck as (r: unknown) => void)(r);
         };
       }
-      const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
+      const ran = (BESIDE.has(event) ? handle(socket, event, raw, ack) : queued(() => handle(socket, event, raw, ack))) as Promise<Handled | void>;
       const answering = ran.then(async (h) => {
         if (!h) return;
         const now = socket.data.actor;

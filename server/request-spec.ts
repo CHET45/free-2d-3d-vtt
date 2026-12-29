@@ -35,6 +35,8 @@ const TABLE: readonly Role[] = ['gm', 'player'];
 export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>; rate: RateClass; durable: boolean } } = {
   'session:control': { roles: GM, rate: 'edit', durable: true },
   'rename': { roles: ['player', 'spectator'], rate: 'rename', durable: true },
+  // of a page that does not wait it changes nothing (name-door.ts `see`)
+  'door:watch': { roles: ['player', 'spectator'], rate: 'rename', durable: false },
   'players:set': { roles: GM, rate: 'edit', durable: true },
   'tv:set': { roles: GM, rate: 'edit', durable: true },
   'tv:connect': { roles: GM, rate: 'edit', durable: true },
@@ -123,7 +125,7 @@ export const REQUEST_SPEC: { [E in keyof Requests]: { roles: ReadonlyArray<Role>
  * drag ends; the rest change nothing of the table, or change it from disk.
  */
 export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
-  'session:control', 'players:set', 'tv:set', 'tv:connect', 'player:admit',
+  'session:control', 'players:set', 'tv:set', 'tv:connect', 'player:admit', 'door:watch',
   // a deleted character is read off its copy first; the handler reads its line itself, as the next ones do
   'char:removed', 'char:restore',
   // the journal says that a thing goes back before the sheets do
@@ -138,6 +140,12 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'encounter:save', 'encounter:set',
   'door:set', 'walls:forget', 'walls:as', 'floor:show', 'stairs:go', 'walls:parts', 'sketch:draw', 'sketch:erase', 'sketch:clear',
 ]);
+
+/**
+ * Requests that only read or write files of their own and touch nothing of the table: they go beside the lane, or
+ * everybody's moves would wait until a folder of some hundred files is read. Each keeps its own order (library.ts `run`).
+ */
+export const BESIDE: ReadonlySet<keyof Requests> = new Set<keyof Requests>(['object:lib', 'char:removed']);
 
 /**
  * What a player may not ask while the GM holds the table on pause (`Settings.paused`): figurines, casts, doors, stairs,

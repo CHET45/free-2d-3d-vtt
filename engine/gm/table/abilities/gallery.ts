@@ -119,7 +119,7 @@ export function galleryView(d: GalleryDeps): Tpl {
   const list = filterEntries(d.entries, d.query, d.filter);
   return html`<div class="ab-gallery">
     <div class="ab-gallery-top">
-      <input class="inp ab-search" type="search" placeholder=${t('Поиск: название, стоимость, источник')} .value=${d.query}
+      <input class="inp ab-search" type="search" placeholder=${t('Найти: имя, стоимость, источник')} .value=${d.query}
         @input=${(e: Event) => d.setQuery((e.target as HTMLInputElement).value)}>
       <button type="button" class="btn ab-catalog-open" title=${t('Все способности карточками со значками и показом на болванках')}
         @click=${() => d.openCatalog()}>${t('Каталог')}</button>

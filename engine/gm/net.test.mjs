@@ -210,7 +210,7 @@ async function openPage(o = {}) {
     playAction: (id) => app.actions.push(id),
   });
   // a section added later (scenes-tab.ts «Сцены») gets a body of its own, as the console gives it
-  const shell = { panel: document.createElement('section'), addTab: () => ({ body: document.createElement('div'), onShow() {} }), show() {}, current: () => 'scene', setWidth() {} };
+  const shell = { panel: document.createElement('section'), addTab: () => ({ body: document.createElement('div'), onShow() {}, onHide() {} }), show() {}, current: () => 'scene', setWidth() {} };
   const sceneTab = document.createElement('div');
   app.ctx.ui.hud.append(shell.panel);
   shell.panel.append(sceneTab);

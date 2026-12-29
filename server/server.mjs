@@ -635,7 +635,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { PORTABLE_LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'portable-assets.ts')).href);
   const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
   const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
-  const { kitsState, takeKit } = await import(pathToFileURL(join(HERE, 'kits.ts')).href);
+  const { giveAbilities, kitsState, takeKit } = await import(pathToFileURL(join(HERE, 'kits.ts')).href);
   const { iconFile, manifest, MANIFEST_PATH } = await import(pathToFileURL(join(HERE, 'home-screen.ts')).href);
   const { openNewVersion } = await import(pathToFileURL(join(HERE, 'new-version.ts')).href);
   const { SOURCE_URL } = await import(pathToFileURL(join(ROOT, 'shared', 'source.ts')).href);
@@ -900,16 +900,22 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   };
   async function kitsApi(req, res, path) {
     if (path === '/gm/api/kits' && req.method === 'GET') return sendJson(res, 200, kitsState(kitPlaces));
-    if (path !== '/gm/api/kits/take' || req.method !== 'POST') return notFound(res);
+    const some = path === '/gm/api/kits/abilities';
+    if ((path !== '/gm/api/kits/take' && !some) || req.method !== 'POST') return notFound(res);
     const body = await readJson(req, 1000);
     const id = typeof body?.id === 'string' ? body.id : '';
-    const r = takeKit(kitPlaces, id, body?.instead === true);
+    const asked = Array.isArray(body?.abilities) ? body.abilities.filter((x) => typeof x === 'string') : [];
+    const r = some ? giveAbilities(kitPlaces, id, asked) : takeKit(kitPlaces, id, body?.instead === true);
     if (!r.ok) {
       if (r.why) log.write(`Набор «${id}» не записан: ${r.why}`);
       return sendJson(res, r.why ? 500 : 409, { error: r.error });
     }
     const { files, ...counts } = r;
     table.filesGiven(files);
+    if (some) {
+      if (files.length > 0) log.write(`Из набора «${id}» взяты способности: ${files.length}`);
+      return sendJson(res, 200, counts);
+    }
     log.write(`Набор «${id}»: способностей и вещей новых ${r.added}, обновлено ${r.updated}, убрано стартовых ${r.removed}`);
     const abilities = files.filter((f) => f.startsWith('abilities/')).map((f) => f.slice('abilities/'.length, -'.json'.length));
     sendJson(res, 200, { ...counts, given: abilities, ...kitsState(kitPlaces) });
@@ -967,12 +973,14 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     });
     res.end(answer.file.bytes);
   }
-  /** «Новая сцена из файла GLB»: the file is the body, its name and the title of the scene are in headers. */
+  /** «Новая сцена из файла GLB»: the file is the body, its name, the title of the scene and what the GM's browser found in it are in headers. */
   async function levelApi(req, res) {
     const said = (name) => {
       try { return decodeURIComponent(String(req.headers[name] ?? '')); } catch { return ''; }
     };
-    const answer = await scenes.createLevel(req, { title: said('x-scene-title'), source: said('x-file-name') });
+    let guess;
+    try { guess = JSON.parse(said('x-level-said')); } catch { /* the level is made without it */ }
+    const answer = await scenes.createLevel(req, { title: said('x-scene-title'), source: said('x-file-name'), guess });
     if (!res.destroyed) sendJson(res, answer.code, answer.body);
   }
   async function scenesApi(req, res, path) {

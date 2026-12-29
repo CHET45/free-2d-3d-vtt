@@ -15,4 +15,5 @@ export const STARTER_GM_EN: Readonly<Record<string, string>> = {
   // kits/5e: what the list of kits says of it, and the note of its trap
   'Ходовые заклинания и приёмы классов с анимацией, вещи для подземелий, таверн и дорог. По правилам SRD 5.1 (CC BY 4.0), описания свои.': 'Everyday spells and class features with animations, things for dungeons, taverns and roads. By the rules of the SRD 5.1 (CC BY 4.0), the descriptions are our own.',
   'Глубокая яма под ложным настилом: кто наступит, падает на дно.': 'A deep pit under a false floor: whoever steps on it falls to the bottom.',
+  'Сложность спасброска: 8 + мастерство + Телосложение. Стол берёт её из характеристики заклинаний в листе, поэтому у драконорождённого без заклинаний там стоит Телосложение.': 'The save DC is 8 + proficiency + Constitution. The table takes it from the spellcasting ability of the sheet, so a dragonborn without spells has Constitution there.',
 };

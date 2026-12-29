@@ -11,7 +11,7 @@ const id = (c: string) => `${c.repeat(20)}.webp`;
 
 test('names are found in a file of any size, also where two pieces of it meet', async () => {
   const file = path.join(scratch('names-long'), 'evening.jsonl');
-  const piece = 1 << 20;
+  const piece = 1 << 18;
   // the first name lies across the border of the first piece, the second ends exactly on that of the second
   const text = `${'x'.repeat(piece - 10)}${id('a')}`.padEnd(2 * piece - 25, ' ') + id('b') + ' map-0011aabb.png';
   fs.writeFileSync(file, text);

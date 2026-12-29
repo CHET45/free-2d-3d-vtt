@@ -461,6 +461,20 @@ function syncDirSync(dir: string): void {
   }
 }
 
+const atFile = new Map<string, Promise<unknown>>();
+
+/**
+ * One at a time for a file, from the look at its bytes to the rename: two that both found it as they expected would both
+ * write it, and what the first one wrote would be gone without a word. `step` waits for nothing but the disk.
+ */
+async function alone<V>(file: string, step: () => Promise<V>): Promise<V> {
+  while (atFile.has(file)) await atFile.get(file);
+  const mine = step();
+  const over = mine.then(() => {}, () => {}).then(() => void atFile.delete(file));
+  atFile.set(file, over);
+  return mine;
+}
+
 /**
  * Replace `file` with `bytes` only if its current content hashes to `expect` (null: it must not exist).
  * Never rejects. The target holds either the old or the new bytes at every moment, and no temp file stays behind.
@@ -495,7 +509,7 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
     let temp = await writeTemp(o.tmpDir, file, bytes);
     tmp = temp.tmp;
 
-    const move = () => patiently(async () => {
+    const move = () => patiently(() => alone(file, async () => {
       o.fault?.('guard', file);
       if (tagOrNull(await currentBytes(file)) !== expect || o.flight?.stopped) return false;
       o.fault?.('rename', file);
@@ -507,7 +521,7 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
         if (o.flight) o.flight.moving = null;
       }
       return true;
-    });
+    }));
     const moved = await move().catch(async (e: unknown) => {
       if (!crossesDrives(e)) throw e;
       const far = temp.tmp;
@@ -550,15 +564,17 @@ export async function removeGuarded(file: string, expect: string, o: RemoveOptio
   const delays = o.delaysMs ?? DELAYS_MS;
   for (let waits = 0; ; ) {
     try {
-      o.fault?.('guard');
-      const now = await currentBytes(file);
-      if (now === null) return { state: 'removed' };
-      if (sha256(now) !== expect) return { state: 'changed' };
-      o.fault?.('unlink');
-      mayWrite(file);
-      await unlink(file);
-      await syncDir(path.dirname(file));
-      return { state: 'removed' };
+      return await alone<RemoveResult>(file, async () => {
+        o.fault?.('guard');
+        const now = await currentBytes(file);
+        if (now === null) return { state: 'removed' };
+        if (sha256(now) !== expect) return { state: 'changed' };
+        o.fault?.('unlink');
+        mayWrite(file);
+        await unlink(file);
+        await syncDir(path.dirname(file));
+        return { state: 'removed' };
+      });
     } catch (e) {
       if (absent(e)) return { state: 'removed' };
       if (!IN_USE.has(codeOf(e)) || waits >= delays.length) return { state: 'busy', error: reason(e, 'записи') };

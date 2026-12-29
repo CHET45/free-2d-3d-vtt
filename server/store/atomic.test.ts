@@ -625,3 +625,24 @@ test('makeFolder makes the folders within an open table’s, never that one, and
   await makeFolder(path.join(dir, 'a', 'b'));
   assert.ok(fs.existsSync(path.join(dir, 'a', 'b')));
 });
+
+test('two writes of one file at once, both sure of what is in it: one gets there, the other is told that the file changed', async () => {
+  const { tmpDir, file } = room();
+  for (let i = 0; i < 40; i++) {
+    fs.writeFileSync(file, 'before');
+    const texts = ['a', 'b', 'c'].map((x) => `${x}${i}`);
+    const r = await Promise.all(texts.map((text) => replaceGuarded(file, bytesOf(text), tagOf('before'), { tmpDir })));
+    assert.deepEqual(r.map((x) => x.state).sort(), ['changed', 'changed', 'written']);
+    assert.equal(textOf(file), texts[r.findIndex((x) => x.state === 'written')]);
+  }
+});
+
+test('a file written and removed at once: whichever comes second finds it changed', async () => {
+  const { tmpDir, file } = room();
+  for (let i = 0; i < 40; i++) {
+    fs.writeFileSync(file, 'before');
+    const [w, gone] = await Promise.all([replaceGuarded(file, bytesOf('after'), tagOf('before'), { tmpDir }), removeGuarded(file, tagOf('before'))]);
+    assert.deepEqual([w.state, gone.state].sort(), w.state === 'written' ? ['changed', 'written'] : ['changed', 'removed']);
+    assert.equal(fs.existsSync(file), w.state === 'written');
+  }
+});

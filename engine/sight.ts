@@ -7,12 +7,13 @@
 // lamps are what the scene declares (`b.lamp`).
 
 import * as THREE from 'three';
+import { grouped } from '../shared/glb.ts';
 import { LIMITS } from '../shared/limits.ts';
 import type { Vec3 } from '../shared/model.ts';
 import { encodeSight, sightHashSteps } from '../shared/sight/file.ts';
 import type { SightFrame, SightGeometry, SightLamp } from '../shared/sight/file.ts';
 import { buildSolidsSteps } from '../shared/sight/solids.ts';
-import type { SolidsReport } from '../shared/sight/solids.ts';
+import type { SightMesh, SolidsReport } from '../shared/sight/solids.ts';
 import { fitSolids } from '../shared/sight/fit.ts';
 import type { FitReport } from '../shared/sight/fit.ts';
 import { drain } from './core/steps.ts';
@@ -30,12 +31,16 @@ export interface SceneSight {
   report: SolidsReport;
   /** The small pieces left out to keep the budget (`fitSolids`). */
   fit: FitReport;
+  /** Triangles within so many metres of one surface were merged to keep the limits (`MERGES`); 0: every one is as drawn. */
+  merged: number;
+  /** What the meshes with the most triangles in the geometry are called, the heaviest first, when it is over the limits all the same. */
+  heavy: string[];
   /** Things with states or `sight: true` that got no frame (`unframedThings`): the GM is warned. */
   unframed: string[];
 }
 
-/** The triangles of one part that blocks sight, world metres, nine numbers each; `tag` of its kit call, or null. */
-export interface SightPart { tag: string | null; tris: Float64Array }
+/** The triangles of one part that blocks sight, world metres, nine numbers each; `tag` of its kit call, or null; `name` of its mesh. */
+export interface SightPart { tag: string | null; name: string; tris: Float64Array }
 
 const v = new THREE.Vector3();
 
@@ -90,7 +95,7 @@ export function sightParts(root: THREE.Object3D, built: BuiltScene): SightPart[]
     if (o.userData[CELLS_KEY] === true) {
       for (const { mesh, part: p } of cellParts(o)) {
         if (!(all || p.sight) || (p.tag !== null && things.has(p.tag))) continue;
-        out.push({ tag: p.tag, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
+        out.push({ tag: p.tag, name: p.name, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
       }
       return;
     }
@@ -100,7 +105,7 @@ export function sightParts(root: THREE.Object3D, built: BuiltScene): SightPart[]
       if (parts) {
         for (const p of parts) {
           if (!(all || p.sight) || (p.tag !== null && things.has(p.tag))) continue;
-          out.push({ tag: p.tag, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
+          out.push({ tag: p.tag, name: p.name, tris: worldTriangles(mesh.geometry, mesh.matrixWorld, p.faceStart * 3, p.faceCount * 3) });
         }
       } else if (all) {
         const inst = o as THREE.InstancedMesh;
@@ -108,10 +113,10 @@ export function sightParts(root: THREE.Object3D, built: BuiltScene): SightPart[]
           const im = new THREE.Matrix4();
           for (let i = 0; i < inst.count; i++) {
             inst.getMatrixAt(i, im);
-            out.push({ tag: null, tris: worldTriangles(mesh.geometry, m.multiplyMatrices(mesh.matrixWorld, im)) });
+            out.push({ tag: null, name: o.name, tris: worldTriangles(mesh.geometry, m.multiplyMatrices(mesh.matrixWorld, im)) });
           }
         } else {
-          out.push({ tag: null, tris: worldTriangles(mesh.geometry, mesh.matrixWorld) });
+          out.push({ tag: null, name: o.name, tris: worldTriangles(mesh.geometry, mesh.matrixWorld) });
         }
       }
     }
@@ -167,6 +172,50 @@ export function unframedThings(pieces: ScenePieces, built: BuiltScene): string[]
 }
 
 /**
+ * How far from one surface triangles may lie to be merged into fewer, metres, when the geometry as drawn is over the
+ * limits: first a flat wall laid of many, then a rough one as well. No edge of a wall moves by more than the first, and
+ * what is left is as much thicker as it had to give way, so nobody sees through it what he did not see before.
+ */
+const MERGES: readonly number[] = [0.001, 0.03];
+/** From so many triangles as drawn the first try is left out: what is flat goes with the second one too. */
+const MANY = 400_000;
+/** Names said of what is too heavy, and the least share of the whole worth a name. */
+const HEAVY = 3, HEAVY_SHARE = 0.1;
+
+/** What of the mesh is over the limits of the server, and its limit; null: it fits. */
+function overLimit(m: SightMesh): { of: 'tris' | 'vertices' | 'solids'; n: number; most: number } | null {
+  const n = { tris: m.indices.length / 3, vertices: m.vertices.length / 3, solids: m.solids.length - 1 };
+  const of = (['tris', 'vertices', 'solids'] as const).find((k) => n[k] > LIMITS.sight[k]);
+  return of === undefined ? null : { of, n: n[of], most: LIMITS.sight[of] };
+}
+
+/** The solids of the parts, as drawn if they fit the limits, else with triangles merged; and what is heavy when nothing helps. */
+function* solidsSteps(parts: readonly SightPart[]): Generator<void, Pick<SceneSight, 'report' | 'fit' | 'merged' | 'heavy'> & { mesh: SightMesh }, void> {
+  const tris = parts.map((p) => p.tris);
+  const many = tris.reduce((n, t) => n + t.length / 9, 0) > MANY;
+  for (const merge of [0, ...MERGES.slice(many ? 1 : 0)]) {
+    const all = yield* buildSolidsSteps(tris, merge > 0 ? { merge } : {});
+    yield;
+    const { mesh, fit } = fitSolids(all.mesh, all.sizes);
+    const last = merge === MERGES[MERGES.length - 1];
+    if (!last && overLimit(mesh) !== null) continue;
+    const heavy = overLimit(mesh) === null ? [] : heaviest(all.mesh, all.of, parts);
+    return { mesh, fit, report: all.report, merged: merge, heavy };
+  }
+  throw new Error('unreachable');
+}
+
+/** The names of the parts that make most of the triangles. */
+function heaviest(m: SightMesh, of: Uint32Array, parts: readonly SightPart[]): string[] {
+  const n = new Map<string, number>();
+  of.forEach((part, i) => {
+    const { name } = parts[part];
+    if (name) n.set(name, (n.get(name) ?? 0) + m.solids[i + 1] - m.solids[i]);
+  });
+  return [...n].filter(([, t]) => t >= m.indices.length / 3 * HEAVY_SHARE).sort((a, b) => b[1] - a[1]).slice(0, HEAVY).map(([name]) => name);
+}
+
+/**
  * Everything the server needs of the sight of this build: the geometry, its bytes and their hash; and what to warn
  * of. `build`: the id stamped on the bytes (sixteen hex digits, or empty); the hash does not depend on it.
  */
@@ -179,7 +228,7 @@ export function sceneSight(root: THREE.Object3D, built: BuiltScene, pieces: Scen
  * after the table has lifted or hidden a piece, and still make the geometry of the scene as built.
  */
 export function* sceneSightSteps(root: THREE.Object3D, built: BuiltScene, pieces: ScenePieces, build = ''): Generator<void, SceneSight, void> {
-  const tris = sightParts(root, built).map((p) => p.tris);
+  const blocking = sightParts(root, built);
   const origin: Vec3 = built.origin ? [mm(built.origin.x), mm(built.origin.y), mm(built.origin.z)] : [0, 0, 0];
   const frames = sightFrames(pieces, built);
   const parts = mapParts(root);
@@ -187,9 +236,7 @@ export function* sceneSightSteps(root: THREE.Object3D, built: BuiltScene, pieces
   const lamps = (built.lamps ?? []).map(({ at, r, key }): SightLamp => ({ at: [mm(at.x), mm(at.y), mm(at.z)], r: mm(r), ...(key === null ? {} : { key }) }));
   const unframed = unframedThings(pieces, built);
   yield;
-  const all = yield* buildSolidsSteps(tris);
-  yield;
-  const { mesh, fit } = fitSolids(all.mesh, all.sizes);
+  const { mesh, ...made } = yield* solidsSteps(blocking);
   const geometry: SightGeometry = { mesh, origin, frames, parts, build };
   if (lamps.length > 0) geometry.lamps = lamps;
   if (built.night === true) geometry.night = true;
@@ -197,20 +244,31 @@ export function* sceneSightSteps(root: THREE.Object3D, built: BuiltScene, pieces
   const bytes = encodeSight(geometry);
   yield;
   const hash = yield* sightHashSteps(bytes);
-  return { geometry, bytes, hash, report: all.report, fit, unframed };
+  return { geometry, bytes, hash, ...made, unframed };
 }
 
-/** Why a build's geometry cannot serve the fog (the page and the tool then make the server hold none); null when it can. */
-export function sightProblem(s: SceneSight): { why: 'empty' | 'over'; text: string } | null {
+/**
+ * Why a build's geometry cannot serve the fog (the page and the tool then make the server hold none); null when it can.
+ * `called`: what the GM knows a mesh as; the pages know the parts of a level by numbers (shared/level-file.ts).
+ */
+export function sightProblem(s: SceneSight, called: (mesh: string) => string = (x) => x): { why: 'empty' | 'over'; text: string } | null {
   const L = LIMITS.sight;
   const m = s.geometry.mesh;
   const tris = m.indices.length / 3;
   if (tris === 0) {
     return { why: 'empty', text: t('В сцене ничего не закрывает обзор (все наборы помечены sighted(…, false))') };
   }
-  if (s.bytes.length > L.bytes || tris > L.tris || m.vertices.length / 3 > L.vertices || m.solids.length - 1 > L.solids
-    || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts || (s.geometry.lamps?.length ?? 0) > L.lamps) {
-    return { why: 'over', text: t`Сцена слишком подробная (${tris} треугольников, ${s.bytes.length} байт)` };
+  const over = overLimit(m);
+  if (over !== null) {
+    const names = [...new Set(s.heavy.map(called).filter((x) => x.trim() !== ''))].join(', ');
+    const [n, limit] = [grouped(over.n), grouped(over.most)];
+    // not what the file has: things, glass and small pieces are out of it, and flat walls are merged
+    const most = over.of === 'tris' ? t`в расчёт обзора вошло ${n} треугольников, можно ${limit}`
+      : over.of === 'vertices' ? t`в расчёт обзора вошло ${n} вершин, можно ${limit}` : t`в расчёт обзора вошло ${n} отдельных тел, можно ${limit}`;
+    return { why: 'over', text: names === '' ? t`Сцена слишком подробная (${most}; упростите самые густые сетки в редакторе моделей)` : t`Сцена слишком подробная (${most}; тяжелее всего: ${names}; упростите это в редакторе моделей)` };
+  }
+  if (s.bytes.length > L.bytes || s.geometry.frames.length > L.frames || (s.geometry.parts?.length ?? 0) > L.parts || (s.geometry.lamps?.length ?? 0) > L.lamps) {
+    return { why: 'over', text: t`Сцена слишком подробная (${grouped(tris)} треугольников, ${grouped(s.bytes.length)} байт)` };
   }
   return null;
 }

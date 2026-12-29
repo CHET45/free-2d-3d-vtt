@@ -39,15 +39,25 @@ function pageBuild(): string {
 /** Pauses before the three tries again of an exchange that did not get through, ms. */
 const RETRY_MS: readonly number[] = [2_000, 5_000, 12_000];
 
+export interface SightTold {
+  /** Why the geometry cannot serve the fog, in words, or null. */
+  blind: string | null;
+  /** Pieces shorter than this hide nobody, for they were left out to keep the budget, centimetres; 0: none was. */
+  under: number;
+}
+
 /**
  * Wires the upload to the socket of the GM page; call it before the socket connects and before the table loads. Resolves
- * once the geometry is made with why it cannot serve the fog, in words, or null.
+ * once the geometry is made.
  */
 export function attachSight(
   ctx: AppContext, socket: SessionSocket, toast: (text: string) => void,
-  /** `retryMs`: the pauses before the tries again of an exchange that did not get through (tests shorten them). */
-  opts: { retryMs?: readonly number[] } = {},
-): Promise<string | null> {
+  /**
+   * `retryMs`: the pauses before the tries again of an exchange that did not get through (tests shorten them). `called`:
+   * what the GM knows a mesh of the scene as.
+   */
+  opts: { retryMs?: readonly number[]; called?(mesh: string): string } = {},
+): Promise<SightTold> {
   const retryMs = opts.retryMs ?? RETRY_MS;
   const build = pageBuild();
   let sight: SceneSight | null = null;
@@ -63,13 +73,13 @@ export function attachSight(
     steps.next();
     made = runSliced(steps).then((s) => {
       sight = s;
-      problem = sightProblem(s);
+      problem = sightProblem(s, opts.called);
     }, failed);
   } catch (e) {
     failed(e);
     made = Promise.resolve();
   }
-  const blind = made.then(() => {
+  const all = made.then((): SightTold => {
     if (problem) toast(t`${problem.text}: туман войны скроет всё`);
     if (sight !== null && sight.unframed.length > 0) {
       // a door or a state on a thing without kit geometry has no box, so it hides nothing
@@ -77,7 +87,7 @@ export function attachSight(
       console.warn(`sight: things with states but no box, the fog ignores them: ${list}`);
       toast(t`Туман войны не учтёт предметы без формы из набора: ${list}`);
     }
-    return problem?.text ?? null;
+    return { blind: problem?.text ?? null, under: sight?.fit.under ?? 0 };
   });
   // the frames of the things alone, sent apart so carrying never waits for the sight geometry
   let frames: Uint8Array | null = null;
@@ -164,7 +174,7 @@ export function attachSight(
     synced = sync();
   });
 
-  if (!new URLSearchParams(location.search).has('debug')) return blind;
+  if (!new URLSearchParams(location.search).has('debug')) return all;
   const overlay = new THREE.Group();
   overlay.name = 'sight-debug';
   overlay.renderOrder = 10;
@@ -230,5 +240,5 @@ export function attachSight(
       void synced.then(() => debug.show(Number.isFinite(cut) ? cut : undefined)).catch((e: unknown) => console.error('sight overlay', e));
     });
   }
-  return blind;
+  return all;
 }

@@ -106,6 +106,7 @@ export function mayCreateChar(a: Actor, req: CharCreateReq, s: Switches, owned: 
   if (s.settings.lockSheets) return no('locked');
   if (owned >= s.policy.maxOwned) return no('limit');
   // the new character is theirs from the start, with an empty hotbar: its first values are an owner's patch
+  if (req.init?.ops !== undefined) return no('forbidden');
   return req.init ? ownerMay(req.init, [], null, s) : OK;
 }
 

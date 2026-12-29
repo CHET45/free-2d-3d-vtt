@@ -28,13 +28,14 @@ function page({ canSwitch = true, scenes, removed = [], unread, upload, answers 
   const wire = new Map();
   const table = { slots: {}, store: { chars: () => chars, roster: () => roster, on: (_, fn) => void heard.push(fn), wire: { on: (name, fn) => void wire.set(name, fn) } }, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
   seeTable?.(table);
-  const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet, note });
+  const gone = [];
+  const tab = mountScenesTab({ addTab: () => ({ body, onShow() {}, onHide: (fn) => gone.push(fn) }), show: (id) => shown.push(id) }, table, { editor, greet, note });
   const pick = (name = 'map.png') => {
     const input = body.querySelector('input[type="file"]');
     input.files = [typeof name === 'string' ? new File(['x'], name) : name];
     input.dispatchEvent(new FakeEvent('change', { bubbles: true }));
   };
-  return { body, posts, uploads, tab, pick, repaint: () => heard.forEach((fn) => fn()), hear: (name, what) => wire.get(name)(what), button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
+  return { body, posts, uploads, tab, pick, gone, repaint: () => heard.forEach((fn) => fn()), hear: (name, what) => wire.get(name)(what), button: (t) => [...body.querySelectorAll('button')].find((b) => text(b) === t) };
 }
 
 beforeEach(() => {
@@ -275,11 +276,14 @@ test('without the restarting launcher a scene is made but not moved to', async (
 
 test('«Настроить карту» is there for the 2D scene on the table only, and the list comes back when it closes', async () => {
   let closed;
-  const p = page({ editor: { open: (host, close) => { host.textContent = 'настройка'; closed = close; } } });
+  const told = [];
+  const p = page({ editor: { open: (host, close) => { host.textContent = 'настройка'; closed = close; }, seen: (on) => told.push(on) } });
   await tick();
   click(p.button('Настроить карту'));
   assert.equal(p.body.children[0].hidden, true);
   assert.equal(text(p.body.children[1]), 'настройка');
+  p.gone.forEach((fn) => fn());
+  assert.deepEqual(told, [false], 'the settings hear when the console closes over them');
   closed();
   assert.equal(p.body.children[0].hidden, false);
   const other = page();

@@ -13,13 +13,14 @@ void openScene<LevelGmPage>(async (scene) => {
   const [{ startGmSession }, { sceneOfLevel }, { createLevelEditor }, { mountLevelFloors }, { mountSeeThrough }] = await Promise.all([
     import('../../engine/gm/net.ts'), import('../../engine/level3d/scene.ts'), import('../../engine/gm/level-editor.ts'), import('../../engine/level3d/floors.ts'), import('../../engine/level3d/see-through.ts'),
   ]);
-  let found: LevelFound = { roof: null, storeys: null, parts: new Map(), tree: [], *guess() { return { roof: null, entry: null, storeys: [] }; } };
+  let found: LevelFound = { roof: null, storeys: null, parts: new Map(), tree: [], *guess() { return { roof: null, entry: null, storeys: [] }; }, *leaves() { return []; } };
   startGmSession(sceneOfLevel(scene, (f) => { found = f; }), undefined, undefined,
     {
+      called: (part) => scene.nodes.find((n) => n.node === part)?.name ?? '',
       floors(table) {
         mountSeeThrough(table);
         return mountLevelFloors(table, scene);
       },
-      editor: (table, blind) => createLevelEditor(table, scene, found, { reload: () => location.reload(), blind }),
+      editor: (table, sight) => createLevelEditor(table, scene, found, { reload: () => location.reload(), sight }),
     });
 }, true, 'level.json');

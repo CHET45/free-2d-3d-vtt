@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blend, clampView, createFitRoom, ctrlWheelFactor, FIT_PAD, fitView, lookToView, MAX_SCALE, overBox, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
+import { blend, clampView, createBeside, createFitRoom, ctrlWheelFactor, FIT_PAD, fitView, lookAt, lookToView, MAX_SCALE, overBox, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
 
 const map = { w: 30, h: 45 };
 const screen = { w: 1600, h: 900 };
@@ -131,6 +131,35 @@ test('a panel over the map moves nothing; «Вся карта» pressed beside i
   assert.deepEqual(room.fit(), free);
 });
 
+test('while the map is set up it is fitted beside the panel as that opens, widens and closes, until a hand moves it', () => {
+  let dock = 600;
+  let whole = false;
+  let fits = 0;
+  const beside = createBeside({ dock: () => dock, whole: () => whole, fit: () => { fits++; whole = true; } });
+  dock = 0;
+  beside.changed();
+  dock = 600;
+  beside.changed();
+  assert.equal(fits, 0, 'in the game no panel moves the map');
+
+  beside.set(true);
+  assert.equal(fits, 1, 'wherever the map stood before');
+  beside.changed();
+  assert.equal(fits, 1, 'a layout that leaves the panel as wide is no reason');
+  for (dock of [700, 0, 600]) beside.changed();
+  assert.equal(fits, 4);
+  whole = false;
+  dock = 0;
+  beside.changed();
+  assert.equal(fits, 4, 'a view set by hand stays');
+
+  whole = true;
+  beside.set(false);
+  dock = 600;
+  beside.changed();
+  assert.equal(fits, 4, 'nor does the end of the setup move it');
+});
+
 test('a bar over the bottom panel takes its height from the whole map, a lower one does not', () => {
   const room = createFitRoom({ top: 56, bottom: 92, dock: () => 0, width: () => 1366 });
   room.over(178);
@@ -147,10 +176,27 @@ test('on a phone the sheet takes the screen, and «Вся карта» does not 
   assert.equal(room.limits().right, 0);
 });
 
+test('on a tablet held upright the whole map has no room beside the console, and one spot shown still lands beside it', () => {
+  const room = createFitRoom({ top: 56, bottom: 92, dock: () => 600, width: () => 820 });
+  room.ask();
+  assert.equal(room.fit().right, 0);
+  assert.equal(room.spot().right, 600);
+  assert.equal(createFitRoom({ top: 56, bottom: 92, dock: () => 374, width: () => 390 }).spot().right, 0, 'nothing shows beside it on a phone');
+});
+
 test('a label gives way to a box that lies on any part of it, and to none that only touches it', () => {
   const chip = { x: 100, y: 100, w: 60, h: 18 };
   assert.equal(overBox(chip, 130, 109, 5, 5), true, 'inside it');
   assert.equal(overBox(chip, 80, 95, 25, 11), true, 'over its corner');
   assert.equal(overBox(chip, 75, 109, 25, 11), false);
   assert.equal(overBox(chip, 130, 89, 25, 11), false);
+});
+
+test('what is looked at lands in the middle of the free part when the panels are named, and of the screen when not', () => {
+  const s = { w: 1366, h: 768 };
+  const map = { w: 24, h: 18 };
+  assert.deepEqual(toScreen(lookAt(s, map, 9, 8, 60), s, 9, 8), [683, 384]);
+  const [x, y] = toScreen(lookAt(s, map, 9, 8, 60, { top: 56, bottom: 92, right: 610 }), s, 9, 8);
+  assert.ok(Math.abs(x - 378) < 1e-6);
+  assert.ok(Math.abs(y - 366) < 1e-6);
 });

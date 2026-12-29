@@ -20,13 +20,21 @@ goes straight into **New scene**.
 **Party** lists everyone with hit points and Defense; − and + change the hit points, with Shift by five. Press the
 number between them to type one: 17, then **Deal damage** or **Heal**. A click on a name opens the sheet.
 
-**Figures** is who stands on the scene and who may join it:
+**Figures** is who stands on the scene and who may join it. With nine or more of them a search stands on top: by name,
+caption or player, among the figures of the scene and the characters at once.
 
 - **Quick NPC**: a name, hit points, how many of them. **Ready opponents**: 39 creatures of the SRD 5.1,
   challenge 1/8 to 5, found by name or challenge, each with a portrait, attacks, darkvision and features on its sheet.
 - **Hidden**, one box for the quick NPC, the ready opponents and the list of characters, places a figure only you see; **Show to the
   players** reveals it. It counts at the click on the scene, and the hint at the pointer says “hidden”. The players' characters and
   their companions always come in sight.
+- **Ready heroes**: a fighter, a wizard and a bard of the 1st level by the SRD 5.1, for players who come without a
+  character. **Take** makes one with the whole sheet (scores, saves, skills, Defense, hit points, attacks, abilities,
+  things, a portrait and a figure) and asks at once whom to give it to; on a table without personal links a player may
+  claim a free hero too. The attacks and abilities lie on the bottom panel already. Abilities the campaign lacks come
+  out of the 5e kit with the same press, the rest of the kit does not. **One more** makes another character (“Grom 2”)
+  and leaves the first sheet alone. Nothing of the campaign changes before the press. Once there is a player's
+  character, the block is folded into one line.
 - **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
 - **Give to a player…** makes the character theirs.
 - From nine characters on, a search over the list finds one by its name, the line under it or its player.
@@ -181,7 +189,7 @@ there too. **Heal** takes no shares from the saves: everyone is healed in full. 
 unasked and says so in their lines. Without a DC on the caster's sheet you see the rolls alone and decide. The players do not
 see the rolls for the enemies, and the table does not tell them what was needed.
 
-**Break for the players**, a switch in the tools of the bottom panel, holds their game: no moves, abilities, doors or things, and
+**Break for the players**, a switch in the tools of the bottom panel and beside the session in the section **Scene**, holds their game: no moves, abilities, doors or things, and
 no end of a turn, until you go on. Dice, sheets, the log and looking around stay free, and a figure in somebody's hand goes
 back to where it was taken. You do everything as ever; the sign under the name of the scene ends the break. It lasts over a
 restart of the server, ends when you take the table to another scene, and does not stop the recording of the session.
@@ -200,7 +208,8 @@ stays until somebody removes it. What the figure has already stands on top; pres
 all…** does the same for several chosen figures, and **Take off all** there removes one from everybody.
 
 When you sit down at a table you know, one line stands under the name of the scene, once a day: the scene, who is there, and
-**Start the session**. You can close it.
+**Start the session**. You can close it. When a fight begins and no session is being recorded, a line like it offers to start
+one, once a day too.
 
 **Start the session** remembers the table as it is and begins the recording; **Return to the start** brings that moment back. The start
 is a line of the log, and the lines before it stay. A return takes out of the log the rolls, abilities and messages of the session;
@@ -244,12 +253,20 @@ From nine scenes on, a search over the list finds one by its name or its note.
 when that scene is on the table; a copy of the scene has it too, and it goes along with **Download the campaign**.
 The note and the place in the order belong to the name of the scene's folder: rename the folder by hand, and they stay with the old name.
 
-**Set up the map** opens its settings:
+**Set up the map** opens its settings. Meanwhile the whole map stands beside the console; move it, and it stays where you put it,
+after **Save** too. A screen narrower than 850 px (a tablet held upright, a phone) has no room for it there. With touch the console
+steps aside by itself while a tool is in your hand; in a narrow window with a mouse make it narrower or close it: the settings wait.
+While a tool is in your hand, the strip over the bottom panel says what the next click does, and after the first
+of two what the second does. `Esc` removes a point put by mistake, the next `Esc` ends the tool; without a tool it asks about what is
+not saved.
 
 - **Cells across** or **Cell by the picture** fit the grid, **Snap figures to cells** makes figures stand in the squares.
 - **Add a place** names a spot. With **For me only** the players never get it.
 - **Draw walls**, **Room**, **Put a door**; **Load walls from a file…** reads a Dungeondraft map. A door may be locked,
   **Only the GM opens it**, or secret: the players see a wall until you open it.
+- A wall that stops just short of another, by up to 30 cm, leaves a slit: the players see the next room through it. The line
+  at **Save** says how many there are, a red ring marks each on the map, and **Show** goes from one to the next. A wider gap counts
+  as a window, and of a room you did not outline the table knows nothing: look at the saved map with **Through a player's eyes**.
 - **It is dark here**: never, at night or always. In the dark a character sees so many feet around, with walls or without, and
   beyond that only what is lit, see [Darkness on a flat map](#darkness-on-a-flat-map).
 - **Entry point** is where the players' figures appear, **Forget what the players saw** closes the map again.
@@ -262,7 +279,7 @@ The note and the place in the order belong to the name of the scene's folder: re
 - If the page was reloaded before **Save**, open the settings again: **Restore the changes** brings back what you had not saved,
   as long as the tab was not closed.
 
-The console lies over the map and does not move it. The key `Home` fits the map into the space beside it.
+In the game the console lies over the map and does not move it. The key `Home` fits the map into the space beside it.
 
 **Time of day** in the section **Scene** turns the light of a 3D scene, and of a flat map in the 3D view, to day, dusk or
 night for everyone. **As in the scene** brings its own light back.
@@ -285,6 +302,21 @@ the size and the entrance; the rest is folded below them.
 Every player's browser downloads the whole level, closed rooms too. The fog of war hides them on the screen while it is on, but
 somebody who takes the file apart will find them, see [secrets](secrets.md#what-the-fog-of-war-in-a-3d-scene-does-not-hide). A file over 30 MB opens
 slowly on a phone or over a weak connection.
+
+The fog of war works out the sight by the walls of the level, and there is a limit to it: 500,000 triangles. The table merges flat
+walls and floors by itself and, in a detailed level, leaves out things shorter than 30 cm, so a usual house or dungeon fits even
+with a million triangles in the file. Dense leaves, grass and scans of a terrain do not: the fog then hides everything, and **Set
+up the level** names the heaviest parts. Play such a level without the fog, or simplify them and upload the file again.
+
+By the shapes of the model the table notices what the file does not say, and tells you at once:
+
+- a dome of sky is drawn about the level, and the file calls it so: it is left out, the scene has a sky of its own;
+- the model lies on its side, as its doors show: it is stood up;
+- the entrance would be on the water: it is moved to dry ground.
+
+When the table is not sure, it changes nothing and only offers: a dome with no name, a model without doors, another size when the
+height of the walls does not look real. Both stand in **Set up the level** under **What the table read
+from the file**, and each guess has one button: do it, or bring back what the file had.
 
 **Set up the level** stands beside such a scene while it is on the table. The table has guessed the size, the entrance, the
 roof and the doors, and you correct it. You see each change on the scene at once; the players get the level after **Save**, and
@@ -318,7 +350,8 @@ their pages follow by themselves.
 - **Light** is day, dusk or night in this scene. **Time of day** in the section **Scene** still goes before it.
 - **Doors** are found by the names of the parts, such as “Door”. The scene shows which way each one opens: the players open the
   green ones, you alone the red ones. Click a line to name the door, move its hinges, open it the other way or say **This is
-  no door**. **Add a door from the file** and a click make a door of any separate part of a fitting size. If the doorway is
+  no door**. If the file calls its doors anything (“Object_21”), the table looks for them by their shape: “Parts that look like
+  doors: 5”, and **Make them doors** does it at once. **Add a door from the file** and a click make a door of any separate part of a fitting size. If the doorway is
   empty, place a ready door: **Objects** → **Library** → **Door**.
 
 Click a place on any 3D scene, from a file or from code: on its card **Show to the players** turns every player's camera to it, and
@@ -466,8 +499,8 @@ narrow row is left with the round, whose turn it is and the pause.
 and **Server log**, the place to look when something did not work. **Tell me about new versions**
 is off until you tick it: it asks GitHub for the number of the last release and sends nothing of your table.
 
-**Disk space** shows what the pictures, models, backups, removed scenes and session records take. It moves the pictures
-nobody needs to the bin, clears the scenes removed more than 30 days ago and the session records older than the last ten
+**Disk space** shows what the pictures, models, backups, removed scenes and session records take. The sizes come
+at once; the search for pictures nobody needs takes a few seconds in a large campaign. It moves those pictures to the bin, clears the scenes removed more than 30 days ago and the session records older than the last ten
 (the one being recorded stays; they wait 30 days in `backups/chronicle-removed` before they go for good). Only old backups go by themselves: of the copies made while you play the last twelve stay, ten minutes or more apart, and one a day for thirty days; of those made for a reason, a deletion or an edit of the file by hand, the last ten, of a map twenty.
 
 “Diagonal over the cells” there is one rule for the ruler, the label of a move and the circle of speed on a flat map: a

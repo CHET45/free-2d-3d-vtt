@@ -852,6 +852,10 @@ test('everything after «Защита» shares one line: the counters shrink, «
   assert.deepEqual(headLineFit({ ...base, room: 205 }), fit(3, true, false));
   // with room for everything the add chip keeps its words
   assert.deepEqual(headLineFit({ ...base, room: 300 }), fit(3, false, false));
+  // the words of the button go when every name is then whole (85 + 95 + 80 and two gaps, «+»), and stay when a name is cut all the same
+  assert.deepEqual(headLineFit({ ...base, chips: [85, 95, 80], room: 310 }), fit(3, true, false));
+  assert.deepEqual(headLineFit({ ...base, chips: [85, 95, 80], room: 370 }), fit(3, false, false));
+  assert.deepEqual(headLineFit({ ...base, chips: [85, 95, 80], room: 290 }), fit(3, false, false));
   // one condition (71): the counters go first, down to «ещё 3» alone, before anything folds
   assert.deepEqual(headLineFit({ ...base, room: 205, conds: [71] }), fit(0, true, false));
   assert.deepEqual(headLineFit({ ...base, room: 260, conds: [71] }), fit(1, true, false));

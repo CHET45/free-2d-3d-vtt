@@ -46,6 +46,8 @@ export interface StorageLook {
   copies: StorageAmount;
   /** Pictures nothing names any more. */
   unused: StorageAmount;
+  /** `unused` is not counted yet: the answer of `/gm/api/storage/sizes`, which waits for no search. */
+  searching?: true;
   /** Pictures removed and still kept (server/pictures.ts). */
   bin: StorageAmount;
   removed: Array<{ id: string; title: string; bytes: number }>;

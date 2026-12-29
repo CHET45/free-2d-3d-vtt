@@ -31,6 +31,7 @@ import type { ChangeKind, FileCollection, StoreEnv } from './store/collection.ts
 import { openOwned } from './store/owned.ts';
 
 import { finalOnRead, makeWorld, renoteHolders, revBook } from './world-core.ts';
+import type { Doing } from './doing.ts';
 import type { World } from './world-core.ts';
 
 export { each, finalOnRead, makeWorld, memoryWorld, revBook } from './world-core.ts';
@@ -73,6 +74,8 @@ export async function openWorld(o: {
   assets(id: AssetId): AssetMeta | undefined; clock(): number; pollMs?: number; maxGapMs?: number; overwritten?: StoreEnv['overwritten']; log(line: string): void;
   /** What pages draw the scene (createTableServer's `sceneKind`): on '3d' a fog drawn by hand that closes something is a warning. */
   sceneKind?: '2d' | '3d';
+  /** The note of the actions that change two files (doing.ts). */
+  doing?: Pick<Doing, 'begin'>;
 }): Promise<OpenWorld> {
   const dir = o.campaignDir;
   // a base kept across a restart never matches a revision of the new run by accident
@@ -183,6 +186,10 @@ export async function openWorld(o: {
     asset: o.assets,
     reserved: (collection, id) => bags[collection].problems().some((p) => p.entity?.id === id),
     book,
+    ...(o.doing ? { doing: {
+      begin: (files: readonly string[]) => o.doing!.begin(files), table: tableRel, things: objectsRel,
+      clean: () => [charStore, abilityStore, table, objectsFile].every((s) => s.stuck() === null),
+    } } : {}),
     objects: objectsState(objectsFile.get()),
     saveObjects: (f) => objectsFile.set(f, { soon: true }),
     async keepObjects(text) {

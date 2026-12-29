@@ -161,7 +161,8 @@ export interface HeadLineFit { chips: number; compact: boolean; fold: boolean; m
 
 /**
  * One budget for the line of «Временные хиты» and «Защита» (rule «Many counters in the sheet's head»): the death saves take their place first, and everything else after
- * «Защита» gives way in this order — the counter chips shrink to their least width, «+ состояние» becomes «+», the
+ * «Защита» gives way in this order — «+ состояние» becomes «+» when every counter then keeps its whole name, the counter
+ * chips shrink to their least width, «+ состояние» becomes «+», the
  * counter chips go behind «ещё N» down to «ещё N» alone, the conditions fold into one chip «состояния: N» (the counters
  * then take back what that frees). When that is still too wide (the death saves are long): «ещё N» leaves the line (the
  * counters stay on the bottom panel and in «Ресурсы»), the death saves drop their word (the marks stay), «+» leaves the
@@ -175,7 +176,12 @@ export function headLineFit(i: HeadLineIn): HeadLineFit {
     ({ chips, compact, fold, more: true, bare: false, add: true, ...rest });
   const fits = (f: HeadLineFit) => width(f) <= i.room + FIT;
   const first = form(top, false, false);
-  if (fits(first)) return first;
+  if (fits(first)) {
+    // names cut to two letters say nothing: the words of the button go first when that saves them all
+    const whole = (f: HeadLineFit) => headLineWidth({ ...i, min: Infinity }, f) <= i.room + FIT;
+    const plus = form(top, true, false);
+    return top > 0 && !whole(first) && whole(plus) ? plus : first;
+  }
   for (let k = top; k >= 0; k--) if (fits(form(k, true, false))) return form(k, true, false);
   const folded = i.conds.length > 0;
   if (folded) for (let k = top; k >= 0; k--) if (fits(form(k, true, true))) return form(k, true, true);

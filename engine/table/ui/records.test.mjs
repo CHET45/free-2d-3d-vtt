@@ -75,7 +75,7 @@ test('«Записи» is the dock tab after «Лист», with the button and t
   assert.equal(dock(b).current(), 'records');
   const first = pane(b).children[0];
   assert.equal(first.tagName, 'INPUT');
-  assert.equal(first.getAttribute('placeholder'), 'Быстрая запись в дневник сессии (клавиша N из любого места)');
+  assert.equal(first.getAttribute('placeholder'), 'Быстрая запись в дневник сессии (клавиша N)');
   assert.deepEqual(pane(b).querySelectorAll('.rec-sub button').map(text), ['Люди и существа', 'Дневник', 'Инвентарь', 'Страницы']);
   assert.equal(sectionButton(b, 'Люди и существа').getAttribute('aria-pressed'), 'true');
   // the hint and the cards of the mockup

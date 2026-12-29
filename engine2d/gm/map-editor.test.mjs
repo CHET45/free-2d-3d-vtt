@@ -28,17 +28,32 @@ function page({ scene = SCENE, versions = [], tokens = [], fogged = false, answe
     return { ok: answer[0] < 400, status: answer[0], json: async () => answer[1] };
   };
   let mode = null;
+  const keys = [];
+  const said = [];
   const layers = [];
   let editing = false;
   const ctx = {
     size: SCENE.size, floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
-    ui: { hud: dom.document.createElement('div'), flashHint() {} },
+    ui: { hud: dom.document.createElement('div'), flashHint: (x) => said.push(x) },
     // a metre of the page is ten pixels
-    toMap: (x, y) => [x / 10, y / 10], toScreen: (x, z) => [x * 10, z * 10], view: () => ({ x: 0, z: 0, scale: 10 }),
+    toMap: (x, y) => [x / 10, y / 10], toScreen: (x, z) => [x * 10, z * 10], view: () => ({ x: 0, z: 0, scale: 10 }), aim: () => ({ x: 12, z: 6, scale: 10 }), whole: () => false,
     addDraw: () => () => {}, markDirty() {}, setEditing: (on) => (editing = on), lookAt() {},
     input: {
+      bindKey: (code, fn) => (keys.push(fn), () => keys.splice(keys.indexOf(fn), 1)),
       layer: (h) => (layers.push(h), () => layers.splice(layers.indexOf(h), 1)),
-      enter: (m) => (mode = m),
+      enter(m) {
+        const was = mode;
+        mode = m;
+        was?.exit?.('replaced');
+      },
+      mode: () => mode?.id ?? null,
+      press(code) {
+        if (mode?.key?.({ code }) === true) return true;
+        const m = mode;
+        mode = null;
+        m?.exit?.('cancel');
+        return m !== null;
+      },
       leave(id) {
         if (mode?.id !== id) return;
         const m = mode;
@@ -51,11 +66,14 @@ function page({ scene = SCENE, versions = [], tokens = [], fogged = false, answe
   let closed = 0;
   const host = dom.document.createElement('div');
   dom.document.body.appendChild(host);
-  const table = { ctx, slots: {}, store: { tokens: () => tokens, objects: () => [] }, upload: async () => ({ ok: false, error: 'нет' }) };
-  createMapEditor(table, scene, { fogged: () => fogged, reload: () => reloads++ }).open(host, () => closed++);
+  let steps = 0;
+  const table = { ctx, hudButtons: { refresh: () => steps++ }, slots: {}, store: { tokens: () => tokens, objects: () => [] }, upload: async () => ({ ok: false, error: 'нет' }) };
+  const editor = createMapEditor(table, scene, { fogged: () => fogged, reload: () => reloads++ });
+  editor.seen(true);
+  editor.open(host, () => closed++);
   const field = (label) => [...host.querySelectorAll('label')].find((l) => text(l).startsWith(label)).querySelector('input');
   return {
-    ctx, host, posts, field, button: (t) => byText(host, 'button', t), mode: () => mode, layers, layer: () => layers.find((l) => l.down) ?? null, editing: () => editing,
+    ctx, host, posts, said, seen: editor.seen, escape: () => keys.some((fn) => fn()), steps: () => steps, field, button: (t) => byText(host, 'button', t), mode: () => mode, layers, layer: () => layers.find((l) => l.down) ?? null, editing: () => editing,
     reloads: () => reloads, closed: () => closed, ptr: (x, y) => ({ id: 1, x, y }),
   };
 }
@@ -91,6 +109,7 @@ test('a cell drawn on the picture sets the size; saving names the version it was
   await tick();
   assert.equal(p.reloads(), 1);
   assert.equal(sessionStorage.getItem('dnd3d-scene-set-up'), 'yard', 'the page that starts anew comes back to «Сцены»');
+  assert.deepEqual(JSON.parse(sessionStorage.getItem('dnd3d-map-view')), { scene: 'yard', x: 0.4, z: 0.2, scale: 300, whole: false, floor: null }, 'and to the same part of the map');
   const [body] = p.posts;
   assert.equal(body.id, 'yard');
   assert.equal(body.base, 'r1');
@@ -116,6 +135,35 @@ test('the cells of the drawn square may be counted after it is drawn, as long as
   p.field('Клеток по ширине').blur();
   count('2');
   assert.equal(p.field('Клеток по ширине').value, '24', 'a width set by hand is not taken back');
+});
+
+test('every tool says what the next press does, and after the first of two what the second is', () => {
+  const p = page();
+  const step = () => p.mode().step().text;
+  const goes = (label, spots, first, second) => {
+    click(p.button(label));
+    assert.match(step(), first, label);
+    const was = p.steps();
+    p.mode().click(p.ptr(...spots[0]));
+    assert.match(step(), second, label);
+    assert.ok(p.steps() > was, 'the strip is drawn again');
+    p.mode().click(p.ptr(...spots[1]));
+  };
+  goes('Комната', [[30, 30], [90, 90]], /^Первый щелчок: угол комнаты$/, /^Второй щелчок: противоположный угол комнаты$/);
+  assert.match(step(), /^Первый щелчок/, 'and the next room begins');
+  goes('Поставить дверь', [[90, 45], [90, 60]], /^Первый щелчок: край двери/, /^Второй щелчок: другой край двери$/);
+  p.mode().click(p.ptr(90, 75));
+  assert.match(p.mode().step().keys, /Esc — убрать точку/);
+  p.mode().key({ code: 'Escape' });
+  assert.match(step(), /^Первый щелчок/, 'the point alone is gone, and the strip says so');
+  goes('Рисовать стены', [[120, 30], [150, 30]], /^Первый щелчок: начало стены$/, /^Дальше: следующий угол/);
+  assert.match(step(), /^Дальше/);
+  goes('Клетка по картинке', [[30, 30], [60, 60]], /^Первый щелчок: угол клетки/, /^Второй щелчок: противоположный угол/);
+  assert.equal(p.mode(), null);
+  for (const [label, says] of [['Подвинуть сетку', /^Тяните сетку/], ['Точка входа', /^Щёлкните/], ['Добавить место', /^Щёлкните/]]) {
+    click(p.button(label));
+    assert.match(step(), says, label);
+  }
 });
 
 test('a door at the end of a passage goes into the wall both clicks lie on, not into the side of the passage', () => {
@@ -341,6 +389,82 @@ test('«Отмена» with changes asks first', () => {
   click(p.button('Не сохранять'));
   assert.equal(p.closed(), 1);
   assert.deepEqual(p.posts, []);
+});
+
+test('walls that miss each other are told of beside «Сохранить», shown one after another, and stop nobody from saving', async () => {
+  const p = page();
+  const foot = () => text(p.host.querySelector('.gm-map-foot'));
+  const looked = [];
+  p.ctx.lookAt = (...at) => looked.push(at);
+  click(p.button('Комната'));
+  for (const [x, y] of [[30, 30], [90, 90]]) p.mode().click(p.ptr(x, y));
+  assert.doesNotMatch(foot(), /не сходятся/);
+  click(p.button('Рисовать стены'));
+  for (const [x, y] of [[60, 0], [60, 28]]) p.mode().click({ ...p.ptr(x, y), alt: true });
+  // the wall ends 20 cm over the room, out of the reach that pulls an end
+  assert.match(foot(), /Стены не сходятся, щелей: 1/);
+  click(byText(p.host.querySelector('.gm-map-foot'), 'button', 'Показать'));
+  assert.deepEqual(looked, [[6, 2.8]]);
+  click(p.button('Сохранить'));
+  await tick();
+  assert.equal(p.reloads(), 1);
+});
+
+test('Escape on the map asks about what is not saved instead of closing the console, and goes back at the second', () => {
+  const p = page();
+  type(p.field('Название'), 'Новый двор');
+  assert.equal(p.escape(), true, 'nobody behind it closes the console');
+  assert.ok(p.button('Не сохранять'));
+  assert.equal(p.escape(), true);
+  assert.ok(!p.button('Не сохранять'));
+  assert.equal(p.field('Название').value, 'Новый двор');
+  assert.equal(p.closed(), 0);
+  p.seen(false);
+  assert.equal(p.escape(), false, 'with the console closed the key is not theirs');
+});
+
+test('Escape with the focus on the button of a tool ends the tool first', () => {
+  const p = page();
+  type(p.field('Название'), 'Новый двор');
+  const room = p.button('Комната');
+  const esc = () => room.dispatchEvent(new FakeEvent('keydown', { key: 'Escape', bubbles: true }));
+  click(room);
+  p.mode().click(p.ptr(30, 30));
+  esc();
+  assert.notEqual(p.mode(), null, 'the first corner goes');
+  esc();
+  assert.equal(p.mode(), null);
+  assert.ok(!p.button('Не сохранять'), 'nothing is asked while a tool is on');
+  esc();
+  assert.ok(p.button('Не сохранять'));
+});
+
+test('Escape on the map with nothing changed ends the settings', () => {
+  const p = page();
+  assert.equal(p.escape(), true);
+  assert.equal(p.closed(), 1);
+  assert.equal(p.escape(), false);
+});
+
+test('the console closed over what is not saved says where it waits; a console that steps aside for a tool does not', () => {
+  const p = page();
+  p.seen(false);
+  assert.deepEqual(p.said, []);
+  p.seen(true);
+  type(p.field('Название'), 'Новый двор');
+  click(p.button('Комната'));
+  p.seen(false);
+  assert.deepEqual(p.said, []);
+  p.seen(true);
+  click(p.button('Комната'));
+  p.seen(false);
+  assert.match(p.said.join(), /не сохранена.*«Сцены»/);
+  p.said.length = 0;
+  p.seen(true);
+  click(p.button('Отмена'));
+  click(p.button('Не сохранять'));
+  p.seen(false);
+  assert.deepEqual(p.said, []);
 });
 
 test('what stands on the map goes along with the picture unless the GM says no; asked only when the picture moves', async () => {

@@ -3,7 +3,8 @@
 // «Несколько фигурок» of «Инструменты» holds the Shift of choosing, «Ставить ещё» the Shift of placing, «Мимо клеток» the
 // Alt. A mode that has only keys gets a strip over the panel with the way out and with Backspace. The dock steps aside
 // while something is chosen or placed, since it covers half of a tablet; on a phone, where it covers the whole of the scene, it
-// does so for every tool. Nothing of it stands on a page with a mouse.
+// does so for every tool. On a page with a mouse only one strip of it stands: what a tool of several presses waits for now
+// (`InputMode.step`).
 
 import './touch.css';
 import { html, nothing } from 'lit-html';
@@ -101,10 +102,14 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
         table.records.figurineMenu(ids[0], r.left + r.width / 2, r.top);
       }}>${t('Действия')}</button>` : nothing}`;
   };
+  const step = (): TemplateResult | typeof nothing => {
+    const now = input.step();
+    return now === null ? nothing : html`<span role="status">${now.text}</span>${now.keys && !touchPage() ? html`<span class="gm-step-keys">${now.keys}</span>` : nothing}`;
+  };
   const modeStrip = (): TemplateResult => {
     const mode = input.mode() ?? '';
     const back = BACK.get(mode);
-    return html`${GOES_ON.includes(mode) ? html`<button type="button" class="sh-btn" aria-pressed=${String(input.kept('shift'))} @click=${() => {
+    return html`${step()}${GOES_ON.includes(mode) ? html`<button type="button" class="sh-btn" aria-pressed=${String(input.kept('shift'))} @click=${() => {
         input.keep('shift', !input.kept('shift'));
         refresh();
       }}>${t('Ставить ещё')}</button>` : nothing}
@@ -153,6 +158,7 @@ export function mountTouch(table: Table<TableHost>, o: TouchHost): () => void {
       choose(false);
       input.keep('shift', false);
       input.keep('alt', false);
+      tools = [hudButtons.addTool({ id: 'mode-step', label: t('Инструмент'), row: false, options: () => html`${step()}`, toggle: leave, active: () => input.step() !== null })];
       return;
     }
     tools = [

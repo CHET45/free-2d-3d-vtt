@@ -21,18 +21,20 @@ import { decimal, heard, t } from '../../shared/i18n.ts';
 import { LEVEL_SIDE, placeLevel, sizeRefusal, tippedBox } from '../../shared/level.ts';
 import type { Box3, LevelDoor, LevelFloor, LevelGmPage, LevelPlace } from '../../shared/level.ts';
 import type { Vec3 } from '../../shared/model.ts';
+import { isDoor, tippedTree } from '../../shared/level-doors.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import { FLOOR_GAP, MAP_PLACES, PLACE_NAME, PLACE_NOTE } from '../../shared/map2d.ts';
 import { metresToFeet } from '../../shared/units.ts';
 import {
-  addDoor, addFloor, addPlace, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, metresUp, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tippedSince,
-  tippedTree, tipLevel, twinName,
+  addDoor, addFloor, addPlace, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, metresUp, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth,
+  standAs, takeFloors, tipLevel, tippedSince, twinName, withSky,
 } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 import { CELL, createLevelPreview, TALL } from './level-preview.ts';
 import type { Chosen, LevelGuess } from './level-preview.ts';
 import { markFreshScene, markSetUp, postScenes, type SceneEditor } from './scenes-tab.ts';
+import type { SightTold } from './sight.ts';
 
 /** The page looks through the level this long after the last change, ms: a turn is often three. */
 const PAUSE = 300;
@@ -67,8 +69,8 @@ const widthOf: Judge = (n) => (n >= LEVEL_SIDE.least && n <= LEVEL_SIDE.most ? n
 
 export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: LevelFound, o: {
   reload(): void;
-  /** Why the fog of the level hides everything, once it is known; null when it does not. */
-  blind: Promise<string | null>;
+  /** What the fog makes of the walls of the level, once it is known. */
+  sight: Promise<SightTold>;
 }): SceneEditor {
   const { ctx, store } = table;
   const names = new Map(scene.nodes.map((n) => [n.node, n.name]));
@@ -89,7 +91,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
     /** A later change asks for another guess: the one before ends where it is. */
     let asked = 0;
     let pause = 0;
-    let blind: string | null = null;
+    let sight: SightTold = { blind: null, under: 0 };
     /** The level the draft is saved over, and a later one somebody else has saved since. */
     let base = scene.rev;
     let newer: string | null = null;
@@ -98,6 +100,9 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
     let offer = fresh && !saved.floors?.length;
     /** The split is being saved: the page comes back to these settings. */
     let splitting = false;
+    /** The parts that look like doors, and those of them made doors by the one button. */
+    let leaves: string[] = [];
+    let taken: string[] = [];
     const preview = createLevelPreview(ctx, scene.level, found);
 
     /** A part of the file as it stands in the draft. */
@@ -139,7 +144,17 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
         if (r === null) return;
         guess = { ...r, scale: at.scale };
         see();
+        lookForDoors();
       }), PAUSE);
+    }
+    /** Parts that look like doors, whatever the file calls them; `asked` as in `search`. */
+    function lookForDoors(): void {
+      const mine = asked;
+      void runSliced(whileWanted(found.leaves(draft), () => !over && mine === asked)).then((nodes) => {
+        if (nodes === null) return;
+        leaves = nodes;
+        paint();
+      });
     }
     function choose(id: string): void {
       chosen = { door: id };
@@ -266,8 +281,8 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       e.returnValue = true;
     };
     window.addEventListener('beforeunload', leaving);
-    void o.blind.then((why) => {
-      blind = why;
+    void o.sight.then((told) => {
+      sight = told;
       paint();
     });
     // a reload would take the draft off the screen: the GM is told instead
@@ -334,6 +349,52 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
           <button class="btn" type="button" ?disabled=${saving} title=${t('Разделить можно и потом: «Настроить уровень» → «Этажи»')} @click=${() => { offer = false; paint(); keep(); }}>${t('Не сейчас')}</button>
         </div>
       </div>`;
+    };
+    /** Parts that look like doors and are not called so: one press makes doors of them, one more takes them back. */
+    const leavesLines = (): Tpl[] => {
+      const isDoorNow = (node: string): boolean => draft.doors.some((x) => x.node === node);
+      const more = leaves.filter((node) => !isDoorNow(node) && !taken.includes(node));
+      // those of an earlier visit too: a part shaped like a door and called otherwise
+      const shaped = leaves.filter((node) => isDoorNow(node) && !isDoor(names.get(node) ?? ''));
+      const mine = [...new Set([...taken.filter(isDoorNow), ...shaped])];
+      const line = (text: string, label: string, act: () => void): Tpl => html`<div class="gm-scenes-line"><span class="gm-note">${text}</span>
+        <button class="btn" type="button" ?disabled=${saving} @click=${act}>${label}</button></div>`;
+      if (more.length > 0) return [line(t`Похоже на двери, частей: ${more.length}.`, t('Сделать дверями'), () => {
+        taken = [...taken, ...more];
+        set(more.reduce((d, node) => addDoor(d, node, boxOf(node)!), draft));
+      })];
+      return mine.length === 0 ? [] : [line(t`Стол сделал дверями части, похожие на них: ${mine.length}.`, t('Убрать эти двери'), () => {
+        // offered again
+        taken = taken.filter((node) => !mine.includes(node));
+        set({ ...draft, doors: draft.doors.filter((x) => !mine.includes(x.node)) });
+      })];
+    };
+    /** What the table guessed of the file by its shapes: said in words, and turned either way with one press. */
+    const guessedBlock = (): Tpl | typeof nothing => {
+      const { tip, scale, sky, dry } = scene.guessed ?? {};
+      const line = (text: string, label: string, act: () => void): Tpl => html`<div class="gm-scenes-line"><span class="gm-note">${text}</span>
+        <button class="btn" type="button" ?disabled=${saving} @click=${act}>${label}</button></div>`;
+      const wide = (d: LevelDraft): string => number(placeLevel(d).size[0]);
+      const at = (metres: number): LevelDraft => ({ ...draft, scale: metres });
+      const lines = [
+        ...(!sky ? [] : draft.hidden?.length
+          ? [line(t('Купол неба из файла стол убрал: небо у сцены своё.'), t('Вернуть купол'), () => reshape(withSky(draft, saved, scene.guessed, true)))]
+          : [line(t('Похоже, в файле есть купол неба: он закрывает уровень и входит в его размер.'), t('Убрать купол'), () => reshape(withSky(draft, saved, scene.guessed, false)))]),
+        ...(!tip ? [] : draft.tip === tip
+          ? [line(t('Модель лежала на боку: стол поставил её стоймя.'), t('Положить, как в файле'), () => reshape(standAs(draft, saved, 0)))]
+          : !draft.tip ? [line(t('Похоже, модель лежит на боку.'), t('Поставить стоймя'), () => reshape(standAs(draft, saved, tip)))] : []),
+        // the size is that of the level without its sky
+        ...(!scale || (sky && !draft.hidden?.length) ? [] : draft.scale === scale.rooms
+          ? [line(t`Ширина подобрана по высоте стен. По файлу она ${wide(at(scale.file))} м.`, t`Сделать ${wide(at(scale.file))} м`, () => reshape(at(scale.file)))]
+          : draft.scale === scale.file ? [line(t`По высоте стен ширина уровня вышла бы ${wide(at(scale.rooms))} м, а не ${wide(draft)}.`, t`Сделать ${wide(at(scale.rooms))} м`, () => reshape(at(scale.rooms)))] : []),
+        ...(!dry || (draft.tip ?? 0) !== (dry.tip ?? 0) ? [] : draft.entry && draft.entry.every((x, k) => x === dry.at[k])
+          ? [line(t('Вход стол поставил на суше: место, которое он выбрал бы сам, на воде.'), t('Вернуть вход'), () => { const { entry: _, ...rest } = draft; set(rest); })]
+          : !draft.entry ? [line(t('Вход приходится на воду.'), t('Поставить на суше'), () => set({ ...draft, entry: dry.at }))] : []),
+        ...leavesLines(),
+      ];
+      return lines.length === 0 ? nothing : html`<div class="gm-item gm-level-guess">
+        <h3 class="gm-block-title">${t('Что стол понял из файла')}</h3>${lines}
+        ${(draft.hidden?.length ?? 0) !== (saved.hidden?.length ?? 0) ? html`<p class="gm-note">${t('Купол на сцене изменится после сохранения.')}</p>` : nothing}</div>`;
     };
     function saveOver(): void {
       base = newer ?? base;
@@ -461,7 +522,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
       const [w, h, d] = placeLevel(draft).size;
       const roof = roofOf(draft, guess.roof, guess.scale);
       const standing = store.tokens().length > 0 || store.objects().some((x) => x.body.kind !== 'piece');
-      const moved = draft.scale !== saved.scale || draft.turn !== saved.turn || draft.tip !== saved.tip;
+      const moved = draft.scale !== saved.scale || draft.turn !== saved.turn || draft.tip !== saved.tip || draft.hidden?.length !== saved.hidden?.length;
       const put = chosenTime(store.settings());
       const twin = twinName(draft);
       const rest = html`<div class="gm-item">
@@ -504,6 +565,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
         } else cancel();
       }}>
         ${offerBlock()}
+        ${guessedBlock()}
         <div class="gm-item">
           <label class="gm-field"><span>${t('Название')}</span><input class="inp" type="text" maxlength=${LIMITS.title} .value=${draft.title} ?disabled=${saving}
             @input=${(e: Event) => set({ ...draft, title: (e.currentTarget as HTMLInputElement).value })}></label>
@@ -511,7 +573,8 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
             @input=${(e: Event) => set({ ...draft, subtitle: (e.currentTarget as HTMLInputElement).value })}></label>
           ${scene.source ? html`<p class="gm-note gm-level-file">${t`Из файла ${scene.source}`}${scene.credits ? ` · ${scene.credits}` : nothing}</p>` : nothing}
           ${fresh ? nothing : html`<p class="gm-note">${t`Прежние настройки не пропадут: при сохранении они ложатся в папку кампании, backups/scenes/${scene.id}.`}</p>`}
-          ${blind !== null ? html`<p class="gm-map-warn" role="status">${t`Туман войны скроет на этом уровне всё. ${blind}. Играйте без тумана или сделайте уровень легче и загрузите снова: в редакторе моделей упростите густые сетки, а стены и пол сделайте закрытыми телами с толщиной.`}</p>` : nothing}
+          ${sight.blind !== null ? html`<p class="gm-map-warn" role="status">${t`Туман войны скроет на этом уровне всё. ${sight.blind}. Играйте без тумана или сделайте уровень легче и загрузите снова: в редакторе моделей упростите густые сетки, а стены и пол сделайте закрытыми телами с толщиной.`}</p>`
+            : sight.under > 0 ? html`<p class="gm-note">${t`Уровень подробный, поэтому мелочь короче ${sight.under} см (листья, прутья, посуда) в расчёт обзора не вошла: в тумане войны сквозь неё видно.`}</p>` : nothing}
         </div>
         <div class="gm-item">
           <h3 class="gm-block-title">${t('Размер')}</h3>
@@ -554,6 +617,7 @@ export function createLevelEditor(table: Table3D, scene: LevelGmPage, found: Lev
     }
     see();
     if (guess.storeys === null) search();
+    else lookForDoors();
     // The button that opened it is hidden now, and with it went the place the keys were at. A page that opens the
     // settings of a new level by itself shows them later.
     const shown = new IntersectionObserver((seen) => {

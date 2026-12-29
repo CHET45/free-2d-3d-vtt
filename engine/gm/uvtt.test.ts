@@ -45,6 +45,25 @@ test('a wall drawn across a door is cut by it; the same wall twice is one; point
   assert.deepEqual(m.walls.map(({ a, b, door }) => [a, b, door !== undefined]), [[[1, 1], [4, 1], false], [[5, 1], [9, 1], false], [[4, 1], [5, 1], true]]);
 });
 
+test('a door the file puts a little aside of its wall stands on the ends of it; one farther off stays where it is', () => {
+  const room = line([4, 1], [1, 1], [1, 5], [8, 5], [8, 1], [5, 1]);
+  const doorOf = (...ends: number[][]) => {
+    const { a, b } = read(file({ line_of_sight: [room], portals: [{ bounds: line(...ends), closed: true }] })).walls.find((w) => w.door !== undefined)!;
+    return [a, b];
+  };
+  assert.deepEqual(doorOf([4.03, 1.03], [4.97, 0.98]), [[6, 1.5], [7.5, 1.5]]);
+  assert.deepEqual(doorOf([4.2, 1.2], [4.8, 1.2]), [[6.3, 1.8], [7.2, 1.8]]);
+});
+
+test('a door along a wall that goes on under it stays on that wall and cuts it, also where another wall ends beside it', () => {
+  const m = read(file({
+    line_of_sight: [line([1, 5], [4.5, 5], [9, 5]), line([4, 5.03], [4, 9])],
+    portals: [{ bounds: line([4, 5], [5, 5]), closed: true }],
+  }));
+  assert.ok(has(m.walls.filter((w) => w.door !== undefined), [6, 7.5], [7.5, 7.5]));
+  assert.ok(has(m.walls, [1.5, 7.5], [6, 7.5]) && has(m.walls, [7.5, 7.5], [13.5, 7.5]), 'the wall is open where the door is');
+});
+
 test('too many walls: the things go first, then the file is refused in words', () => {
   const comb = (n: number, x0: number): object[][] => Array.from({ length: n }, (_, i) => line([x0 + (i % 30) * 0.5, 1 + Math.floor(i / 30)], [x0 + (i % 30) * 0.5, 1.5 + Math.floor(i / 30)]));
   const m = read(file({ line_of_sight: comb(400, 1), objects_line_of_sight: comb(400, 20) }), 1);

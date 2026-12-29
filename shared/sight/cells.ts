@@ -13,7 +13,8 @@
 //
 // Every cell also keeps up to two more test points (`extra`): the samples of its part farthest from the centre and
 // from each other. A cell counts as seen when its centre and at least one of them are (a cell with none is judged by
-// its centre), so a cell half hidden behind a crate or a door jamb is not lit by its centre alone. And every cell
+// its centre), so a cell half hidden behind a crate or a door jamb is not lit by its centre alone. Each keeps the normal
+// of its own triangle: a cell of uneven ground is turned to the eye when any of the three is. And every cell
 // names the map part it belongs to (`cellPart`): the first part box holding its centre, or 0, «always drawn».
 //
 // Ids: cells sorted by key, the id is the index. The key depends only on the world grid and the geometry, not on
@@ -64,6 +65,8 @@ export interface CellTable {
    * centre), farthest from the centre and from each other; `extraCount` says how many are filled.
    */
   readonly extra: Float64Array;
+  /** Six numbers per cell: the unit normals of the surface at the `extra` points. */
+  readonly extraNormal: Float32Array;
   /** Per cell: how many of its `extra` points there are, 0 to 2. */
   readonly extraCount: Uint8Array;
   /** Per cell: 1 + the index of the first part box holding its centre (`CellOptions.parts`); 0 when none does. */
@@ -330,6 +333,7 @@ export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTa
   const point = new Float64Array(cells * 3);
   const normal = new Float32Array(cells * 3);
   const extra = new Float64Array(cells * 6);
+  const extraNormal = new Float32Array(cells * 6);
   const extraCount = new Uint8Array(cells);
   const cellPart = new Uint16Array(cells);
   const parts = opts.parts ?? [];
@@ -352,7 +356,10 @@ export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTa
     normal[id * 3] = triN[sTri[s] * 3]; normal[id * 3 + 1] = triN[sTri[s] * 3 + 1]; normal[id * 3 + 2] = triN[sTri[s] * 3 + 2];
     const ex = cellExtra[slot];
     extraCount[id] = ex.length;
-    ex.forEach((e, k) => testPoint(e, extra, id * 6 + k * 3));
+    ex.forEach((e, k) => {
+      testPoint(e, extra, id * 6 + k * 3);
+      for (let a = 0; a < 3; a++) extraNormal[id * 6 + k * 3 + a] = triN[sTri[e] * 3 + a];
+    });
     for (let j = 0; j < parts.length; j++) {
       const { min, max } = parts[j];
       if (x >= min[0] && x <= max[0] && y >= min[1] && y <= max[1] && z >= min[2] && z <= max[2]) {
@@ -361,7 +368,7 @@ export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTa
       }
     }
   });
-  return { size, nudge, count: cells, keys, surface, point, normal, extra, extraCount, cellPart };
+  return { size, nudge, count: cells, keys, surface, point, normal, extra, extraNormal, extraCount, cellPart };
 }
 
 function before(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {

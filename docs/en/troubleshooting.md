@@ -33,6 +33,10 @@ The console names the reason of most troubles itself: **Settings** → **Server 
   this character’s fog** does.
 - **A 3D scene is dark to everybody although the fog knows no walls yet.** The server takes the walls from the game
   master's page. Open your link once after the scene changed: [the sight geometry](campaign.md#the-sight-geometry).
+- **“The scene is too detailed… the fog of war will hide everything”.** The walls of such a model do not fit into the working out
+  of the sight. The number in the message is what went into it and not all the file has: flat walls are merged already, small things
+  left out. The message names the heaviest parts: simplify them in a 3D editor (in Blender, the modifier Decimate) and
+  upload the file as a new scene. Leaves, grass and scans of a terrain weigh the most; plain walls are no trouble.
 
 ## A figure or an ability does not obey
 

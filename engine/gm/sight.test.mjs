@@ -78,7 +78,7 @@ test('a page of the served build sends its bytes with its build; a refused uploa
   const toasts = [];
   const hides = attachSight(ctx, s, (t) => toasts.push(t));
   await s.snapshot();
-  assert.equal(await hides, null);
+  assert.deepEqual(await hides, { blind: null, under: 0 });
   assert.deepEqual(s.sent.map(([ev, req]) => [ev, req.build]), [['sight:check', BUILD], ['sight:put', BUILD]]);
   assert.deepEqual(s.sent[0][1].entry, [1, 0, 2], 'where figurines enter the scene goes with it');
   assert.ok(s.sent[1][1].data instanceof Uint8Array);
@@ -116,7 +116,7 @@ test('nothing blocks sight: the page makes the server drop its geometry on every
   const toasts = [];
   const hides = attachSight(ctx, s, (t) => toasts.push(t));
   await s.snapshot();
-  assert.match(await hides, /ничего не закрывает обзор/, 'and tells the page, which keeps it on the screen');
+  assert.match((await hides).blind, /ничего не закрывает обзор/, 'and tells the page, which keeps it on the screen');
   assert.equal(toasts.length, 1, 'once the geometry is made');
   assert.match(toasts[0], /ничего не закрывает обзор.*туман войны скроет всё/);
   await s.snapshot();

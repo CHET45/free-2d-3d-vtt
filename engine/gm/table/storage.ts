@@ -32,6 +32,12 @@ export function mountStorage(host: HTMLElement): void {
     busy = true;
     error = done = '';
     paint();
+    // the search for unused pictures reads every file of the campaign: the sizes stand before it ends
+    if (at === '' && look === null) {
+      const sizes = await fetch('/gm/api/storage/sizes', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as StorageLook | null;
+      if (sizes !== null) look = sizes;
+      paint();
+    }
     try {
       const res = await fetch(`/gm/api/storage${at}`, at ? { method: 'POST' } : { cache: 'no-store' });
       const body = (await res.json().catch(() => ({}))) as { error?: string; look?: StorageLook; files?: number };
@@ -102,7 +108,8 @@ export function mountStorage(host: HTMLElement): void {
         ${row(t('Удалённые сцены'), removed, scenes)}
         ${l.records ? row(t('Записи сессий'), { files: l.records.sessions, bytes: l.records.bytes }, sessions) : nothing}
       </ul>
-      ${l.unused.files ? html`<p class="gm-note">${t`Не нужны: ${pictures(l.unused.files)}, ${sizeText(l.unused.bytes)}. Их нет ни у персонажей, ни у вещей, ни на картах, ни в резервных копиях.`}</p>
+      ${l.searching ? (error ? nothing : html`<p class="gm-note" role="status">${t('Ищу ненужные картинки: просматриваю все файлы кампании…')}</p>`)
+        : l.unused.files ? html`<p class="gm-note">${t`Не нужны: ${pictures(l.unused.files)}, ${sizeText(l.unused.bytes)}. Их нет ни у персонажей, ни у вещей, ни на картах, ни в резервных копиях.`}</p>
         <div>${twoStep(t('Убрать ненужные картинки'), t`Точно? ${pictures(l.unused.files)} в корзину`, () => void ask('/pictures'), { cls: 'danger', disabled: busy })}</div>`
         : html`<p class="gm-note">${t('Ненужных картинок нет. Загруженные за последние сутки не считаются: они могут понадобиться.')}</p>`}
       ${l.old.files ? html`<p class="gm-note">${t`Удалены больше ${l.days} дней назад: ${l.removed.length === l.old.files ? t('все ') : ''}${scenes(l.old.files)}, ${sizeText(l.old.bytes)}.`}</p>

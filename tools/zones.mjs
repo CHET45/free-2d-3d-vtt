@@ -170,8 +170,10 @@ export const TYPE_ALLOWED = {
   'engine/ui.ts': ['engine/scene.ts', 'engine/world/wheel.ts'],
 };
 
-/** The check of a GLB file and what it brings: the common section «Сцены» loads it when the GM has chosen a file. */
-const LEVEL_CHECK = ['engine/level3d/check.ts', 'engine/scene-assets.ts', 'engine/core/glb.ts', 'engine/core/steps.ts', 'engine/settings/textures.ts'];
+/** The check of a GLB file and what it brings, its shapes looked at too: the common section «Сцены» loads it when the GM has chosen a file. */
+const LEVEL_CHECK = [
+  ...['check', 'judge', 'model', 'cut', 'plan', 'raster'].map((name) => `engine/level3d/${name}.ts`), 'engine/scene-assets.ts', 'engine/core/glb.ts', 'engine/core/steps.ts', 'engine/settings/textures.ts',
+];
 /** What of the 3D client a page of any kind may load apart, by a dynamic import: the dice at the first roll, the check of a GLB. */
 const loadedApart = (rel) => rel.startsWith('engine/dice/') || LEVEL_CHECK.includes(rel);
 

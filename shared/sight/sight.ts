@@ -1,7 +1,8 @@
 // The sight of one scene: static triangles in a BVH, the dynamic occluder boxes on top, and the surface cells.
 // A character's sight is all-round, with no range limit unless the caller gives one (the dark, shared/dark.ts): a target is seen when any of its sample points has a clear
-// segment from the eye; a cell is seen when the eye is on the cell's front side and its test point and at least one
-// of its extra samples (cells.ts) have a clear segment from the eye (a cell without extras: its test point alone).
+// segment from the eye; a cell is seen when its test point and at least one of its extra samples (cells.ts) have a
+// clear segment from the eye (a cell without extras: its test point alone) and the eye is before the surface at one of
+// the three: on uneven ground the triangle at the centre may face away while the rest of the cell is in plain view.
 // Pure: the server runs it per character; a camera never enters it.
 //
 // Two layers, so the cheap part can live apart from the costly one (entity verdicts on the main thread,
@@ -196,7 +197,7 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
       const reach = dark === undefined ? Infinity : dark.range * dark.range;
       const lit = dark?.lit ?? null;
       const own = dark?.ignore;
-      const { count, surface, point, normal, extra, extraCount } = cells;
+      const { count, surface, point, normal, extra, extraNormal, extraCount } = cells;
       const occluders = core.occluders;
       const out = new Uint32Array(count);
       let n = 0;
@@ -206,8 +207,13 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
       let last = -1;
       for (let i = 0; i < count; i++) {
         const o = i * 3;
-        // The eye must be on the front side of the surface
-        if ((ex - surface[o]) * normal[o] + (ey - surface[o + 1]) * normal[o + 1] + (ez - surface[o + 2]) * normal[o + 2] <= 1e-9) continue;
+        const more = extraCount[i];
+        // The eye must be before the surface at the centre or at an extra sample (at their test points, the stricter way)
+        let front = (ex - surface[o]) * normal[o] + (ey - surface[o + 1]) * normal[o + 1] + (ez - surface[o + 2]) * normal[o + 2] > 1e-9;
+        for (let e = i * 6, end = e + more * 3; e < end && !front; e += 3) {
+          front = (ex - extra[e]) * extraNormal[e] + (ey - extra[e + 1]) * extraNormal[e + 1] + (ez - extra[e + 2]) * extraNormal[e + 2] > 1e-9;
+        }
+        if (!front) continue;
         const px = point[o], py = point[o + 1], pz = point[o + 2];
         // The bin of the direction: cube face by the major axis, then the two minor ones
         const dx = px - ex, dy = py - ey, dz = pz - ez;
@@ -256,7 +262,6 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
         }
         if (blocked || boxBlocker(occluders, ex, ey, ez, px, py, pz, own) >= 0) continue;
         // The centre is seen; so must be one more sample, when the cell has any
-        const more = extraCount[i];
         let seen = more === 0;
         for (let k = 0; k < more && !seen; k++) {
           const e = i * 6 + k * 3;

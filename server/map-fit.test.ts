@@ -65,6 +65,17 @@ test('of a level turned, made bigger, or both, everything keeps its spot and loo
     const [a, b] = [to.at([0, 0, 0]), to.at([0, 0, 1])];
     near([Math.sin(ry), Math.cos(ry)], [(b[0] - a[0]) / now.scale, (b[2] - a[2]) / now.scale]);
   }
+  // the sky of the file comes back, the size stays: the corner of the level is that of the sky now
+  const sky: LevelSetup = { ...LEVEL, box: { min: [-150, -150, -150], max: [150, 150, 150] } };
+  for (const [was, now] of [[LEVEL, sky], [sky, LEVEL]]) {
+    const w = objectWorld({ env: env() });
+    const { shift } = placeLevel(was);
+    const [x, y, z] = w.token('t-kei')!.p;
+    const fit = levelFit(was, now);
+    assert.ok(fit?.anew && !fit.still);
+    fitWorld(w, fit);
+    near(w.token('t-kei')!.p, placeLevel(now).at([x - shift[0], y - shift[1], z - shift[2]]));
+  }
   assert.equal(levelFit(LEVEL, { ...LEVEL, light: 'night', cut: 2 }), null, 'nothing that stands there has to know');
   const stood = levelFit(LEVEL, { ...LEVEL, tip: 1, scale: 4 });
   assert.deepEqual([stood?.anew, stood?.at([1, 2, 3])], [true, [1, 2, 3]], 'of a level stood up from its side nothing keeps its spot');

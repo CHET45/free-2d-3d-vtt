@@ -66,7 +66,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   figurines.body.insertBefore(archives, figurines.body.lastElementChild);
   mountWorkshopDesk(archives, table, figurines);
   const encounters = div('gm-part');
-  figurines.body.insertBefore(encounters, figurines.body.firstChild);
+  figurines.body.insertBefore(encounters, figurines.body.querySelector('.gm-figs'));
   mountEncounters(encounters, table, shell);
 
   const players = shell.addTab({ id: 'players', label: t('Игроки') });

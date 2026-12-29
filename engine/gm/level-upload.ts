@@ -6,6 +6,7 @@ import { html, nothing } from 'lit-html';
 import { ref } from 'lit-html/directives/ref.js';
 import { decimal, t } from '../../shared/i18n.ts';
 import type { LevelFacts } from '../../shared/level-file.ts';
+import type { LevelSaid } from '../../shared/level-guess.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { Tpl } from '../table/ui/view.ts';
 import { headerName } from '../table/upload.ts';
@@ -60,12 +61,13 @@ const metres = (x: number): string => decimal(Math.round(x * 10) / 10);
 type Sent = { ok: true; data: Record<string, unknown> } | { ok: false; error: string };
 
 /** The file as the body of a POST; one that is stopped never ends. XMLHttpRequest and not fetch: only it tells how much has gone. */
-function send(file: File, title: string, progress: (sent: number) => void): { done: Promise<Sent>; stop(): void } {
+function send(file: File, title: string, found: LevelSaid, progress: (sent: number) => void): { done: Promise<Sent>; stop(): void } {
   const xhr = new XMLHttpRequest();
   const done = new Promise<Sent>((resolve) => {
     xhr.open('POST', '/gm/api/scenes/level');
     xhr.setRequestHeader('X-Scene-Title', headerName(title));
     xhr.setRequestHeader('X-File-Name', headerName(file.name));
+    xhr.setRequestHeader('X-Level-Said', encodeURIComponent(JSON.stringify(found)));
     xhr.upload.onprogress = (e) => progress(e.total > 0 ? e.loaded / e.total : 0);
     xhr.onload = () => {
       let data: Record<string, unknown> = {};
@@ -125,7 +127,7 @@ export function levelUpload(env: LevelUploadEnv): LevelUpload {
     const title = f.title.trim();
     f.error = title === '' ? t('Дайте сцене название.') : f.file === null ? t('Выберите файл модели.') : '';
     if (f.error || f.file === null) return env.paint();
-    const sending = send(f.file, title, (sent) => {
+    const sending = send(f.file, title, f.facts?.said ?? {}, (sent) => {
       if (f.busy) f.busy.sent = sent;
       env.paint();
     });
@@ -155,6 +157,15 @@ export function levelUpload(env: LevelUploadEnv): LevelUpload {
     env.paint();
   }
 
+  /** What the table sees in the shapes of the file: what it does of itself, and what it only supposes. */
+  const seen = ({ said: found, done }: LevelFacts): string[] => [
+    ...(done.sky ? [t('В файле есть купол неба: стол его не покажет, небо у сцены своё.')] : found.sky ? [t('Похоже, в файле есть купол неба. Убрать его можно в «Настроить уровень».')] : []),
+    ...(done.tip ? [t('Модель лежит на боку: стол поставит её стоймя.')] : found.tip ? [t('Похоже, модель лежит на боку. Проверьте на сцене.')] : []),
+    ...(found.scale ? [t('По высоте стен размер уровня не похож на настоящий: проверьте его на сцене.')] : []),
+    ...(done.dry ? [t('Вход стол поставит на суше: иначе он пришёлся бы на воду.')] : []),
+    ...(done.sky || done.tip || done.dry ? [t('Вернуть, как было в файле, можно одной кнопкой в «Настроить уровень».')] : []),
+  ];
+
   const state = (f: Form): Tpl | typeof nothing => {
     if (f.busy?.what === 'check') return html`<p class="gm-note" role="status">${t('Открываю файл в этом браузере, чтобы проверить…')}</p>`;
     if (f.busy) {
@@ -164,7 +175,8 @@ export function levelUpload(env: LevelUploadEnv): LevelUpload {
     }
     if (!f.facts) return nothing;
     const { size: [w, d], doors } = f.facts;
-    return html`<p class="gm-note" role="status">${t`Файл открывается. Похоже на ${metres(w)} × ${metres(d)} м, дверей по именам частей: ${doors}. Размер, двери и вход поправите на самой сцене.`}</p>`;
+    return html`<p class="gm-note" role="status">${t`Файл открывается. Похоже на ${metres(w)} × ${metres(d)} м, дверей по именам частей: ${doors}. Размер, двери и вход поправите на самой сцене.`}</p>
+      ${seen(f.facts).map((line) => html`<p class="gm-note">${line}</p>`)}`;
   };
 
   function template(): Tpl {

@@ -1,6 +1,7 @@
 // The whole table as one viewer gets it: on connect, under another name, and when the world is put back whole.
 
 import type { SchemaHooks } from '../shared/hooks.ts';
+import { DEFAULT_SWITCHES, defaultSettings } from '../shared/model.ts';
 import type { Id } from '../shared/model.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { FileProblem, PlayersLink, RosterEntry, Snapshot, TvLink } from '../shared/protocol.ts';
@@ -11,6 +12,7 @@ import type { Fanout } from './fanout.ts';
 import type { Follow } from './follow.ts';
 import type { Helper } from './helper.ts';
 import type { Journal } from './journal.ts';
+import { atDoor } from './name-door.ts';
 import type { NameDoor } from './name-door.ts';
 import type { Party } from './party.ts';
 import type { PlaySessions } from './play-session.ts';
@@ -51,7 +53,29 @@ export function createSnapshots(o: {
   wallsFirst: Follow['wallsFirst'];
 }): (socket: TableSocket) => Snapshot {
   const { world: w, clock, keys, door, relay, fan, casts, journal, sound, sketch, party } = o;
+  /**
+   * For a page that waits at the door: who it is and that it waits. The rest is there because a snapshot has it, and is empty
+   * or what any table begins with; the scene is the one its page was built for, and the language is that of the words it shows.
+   */
+  const atTheDoor = (socket: TableSocket): Snapshot => ({
+    protocol: PROTOCOL,
+    now: clock(),
+    scene: o.scene,
+    you: { role: 'spectator', name: '' },
+    reveals: [],
+    props: [],
+    settings: { ...DEFAULT_SWITCHES },
+    roster: [],
+    link: null,
+    waiting: door.waiting(socket)!,
+    table: { campaign: { ...defaultSettings(), ...(w.campaign.lang !== undefined ? { lang: w.campaign.lang } : {}) }, chars: [], tokens: [], abilities: [] },
+    casts: [],
+    problems: [],
+    fxCatalog: o.hooks.fxCatalog,
+    journal: [],
+  });
   return function snapshotFor(socket) {
+    if (atDoor(socket)) return atTheDoor(socket);
     const a = socket.data.actor;
     const gm = a.role === 'gm';
     const shown = relay.snapshot(a);

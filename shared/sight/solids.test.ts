@@ -128,9 +128,24 @@ test('blocks of one mesh that touch stay as they are, as though each were a part
   }
 });
 
-test('blocks that touch, one of them inside out, or one within another, are made of their faces', () => {
+test('blocks that lie one in another stay as they are too: a beam sunk into its posts, a block in the corner of a larger one', () => {
+  for (const [name, blocks] of Object.entries({
+    'a gate': [box(0, 0, 0, 1, 3, 1), box(3, 0, 0, 4, 3, 1), box(0, 2, 0, 4, 3, 1)],
+    'in a corner': [box(0, 0, 0, 1, 1, 1), box(0, 0, 0, 0.5, 1, 0.5)],
+  })) {
+    const one = buildSolids([blocks.flat()]);
+    assert.deepEqual(one.report, { parts: 1, closed: 1, flipped: 0, thickened: 0, dropped: 0 }, name);
+    assert.deepEqual(trianglesOf(one.mesh), trianglesOf(buildSolids(blocks).mesh), name);
+    assert.deepEqual(buildSolids([flipped(blocks.flat())]).report, { parts: 1, closed: 1, flipped: 1, thickened: 0, dropped: 0 }, name);
+  }
+});
+
+test('blocks that touch, one of them inside out, are made of their faces', () => {
   const block = box(0, 0, 0, 1, 1, 1);
-  for (const other of [flipped(box(1, 0, 0, 2, 1, 1)), flipped(box(1, 1, 0, 2, 2, 1)), box(0, 0, 0, 0.5, 1, 0.5)]) {
+  // the third has a face of its own on a face of the first and of the second, and either could be the one it ends
+  const nook = [...box(0, 0, 0.5, 2, 1, 1), ...box(0, 0.5, 0.5, 1, 1, 1)];
+  assert.equal(buildSolids([[...nook, ...flipped(box(0, 0, 0, 1, 1, 0.5))]]).report.thickened, 1);
+  for (const other of [flipped(box(1, 0, 0, 2, 1, 1)), flipped(box(1, 1, 0, 2, 2, 1))]) {
     const { mesh, report } = buildSolids([[...block, ...other]]);
     assert.equal(report.thickened, 1);
     assert.ok(solidsOf(mesh).every((s) => s.closed && s.volume > 0));

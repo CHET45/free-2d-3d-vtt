@@ -2,8 +2,10 @@
 // the doors of a level. Points are in the file's own units, as level.json keeps them, so another size or turn moves them along.
 
 import type { Storey } from '../level3d/plan.ts';
-import { doorEnds, doorSized, floorsRefusal, placeLevel, tipped, tippedBox } from '../../shared/level.ts';
+import { doorEnds, doorSized, floorsRefusal, insideOf, placeLevel, sizeRefusal, tipped, tippedBox } from '../../shared/level.ts';
 import type { Box3, LevelDoor, LevelFloor, LevelPage, LevelPlace, LevelSetup } from '../../shared/level.ts';
+import { boxAs } from '../../shared/level-guess.ts';
+import type { LevelGuessed } from '../../shared/level-guess.ts';
 import { MAP_PLACES } from '../../shared/map2d.ts';
 import type { Vec3 } from '../../shared/model.ts';
 import { doorsOf } from '../../shared/level-doors.ts';
@@ -27,7 +29,7 @@ export const levelBody = ({ box: _, floors, places, ...rest }: LevelDraft): Omit
 };
 export const sameLevel = (a: LevelDraft, b: LevelDraft): boolean => JSON.stringify(parts(a)) === JSON.stringify(parts(b));
 const parts = (d: LevelDraft): unknown[] => [
-  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day', floorsOf(d) ?? null, placesOf(d),
+  d.title.trim(), d.subtitle.trim(), d.scale, d.turn, d.tip ?? 0, d.hidden ?? [], d.cut === undefined ? 'found' : d.cut, d.entry ?? null, d.light ?? 'day', floorsOf(d) ?? null, placesOf(d),
   d.doors.map((x) => [x.id, x.node, x.name?.trim() || null, x.hinge, x.angle, x.free]),
 ];
 
@@ -47,12 +49,29 @@ export function tipLevel({ tip, cut: _, entry: __, floors: ___, ...lay }: LevelD
   const d = lay.places ? { ...lay, places: lay.places.map((p) => ({ ...p, at: tipped(p.at, 1) })) } : lay;
   const next = (((tip ?? 0) + 1) % 4) as 0 | 1 | 2 | 3;
   const { tip: was, box, cut, entry, floors, doors } = saved;
-  if (next === (was ?? 0)) return { ...d, ...(was ? { tip: was } : {}), box, ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(floors ? { floors } : {}), doors };
+  if (next === (was ?? 0)) return { ...d, ...(was ? { tip: was } : {}), box: d.hidden?.length === saved.hidden?.length ? box : tippedBox(d.box, 1), ...(cut === undefined ? {} : { cut }), ...(entry ? { entry } : {}), ...(floors ? { floors } : {}), doors };
   return { ...d, ...(next ? { tip: next } : {}), box: tippedBox(d.box, 1), doors: [] };
 }
-/** The parts of a model that `times` more quarter turns stood up. */
-export const tippedTree = (tree: readonly Seen[], times: number): Seen[] =>
-  tree.map((n) => ({ ...n, box: n.box && tippedBox(n.box, times), at: tipped(n.at, times), children: tippedTree(n.children, times) }));
+
+/** The same level stood as the file has it, or as the table did: the turns go round one way. */
+export function standAs(d: LevelDraft, saved: LevelDraft, tip: number): LevelDraft {
+  let next = d;
+  while ((next.tip ?? 0) !== tip) next = tipLevel(next, saved);
+  return next;
+}
+/** The same level with the sky of its file, or without it. */
+export function withSky({ hidden: _, ...d }: LevelDraft, saved: Pick<LevelDraft, 'box' | 'tip'>, guessed: LevelGuessed | undefined, drawn: boolean): LevelDraft {
+  if (!guessed?.sky) return d;
+  const { nodes, scales: [without, within] } = guessed.sky;
+  const { cut, entry, ...rest } = { ...d, ...(drawn ? {} : { hidden: nodes }) };
+  const box = boxAs({ ...saved, guessed }, rest);
+  // a level no wider than its sky leaves room for grows without it, and with it may be too wide to show
+  if (!drawn && d.scale === within) rest.scale = without;
+  else if (drawn && sizeRefusal({ ...rest, box }) !== null) rest.scale = within;
+  // what was set on the sky itself goes with it
+  const roof = cut === undefined || (cut !== null && (cut < box.min[1] || cut > box.max[1])) ? {} : { cut };
+  return { ...rest, ...roof, ...(entry && insideOf(box, entry) ? { entry } : {}), box };
+}
 
 const alike = (a: LevelDoor, b: LevelDoor): boolean => a.name === b.name && a.angle === b.angle && a.free === b.free && a.hinge.every((x, k) => x === b.hinge[k]);
 /**

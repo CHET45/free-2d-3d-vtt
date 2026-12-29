@@ -34,6 +34,8 @@ const WALL_OFF = 0.03;
 const THING_OFF = 0.1;
 /** How far a door may stand off the line of its wall, metres. */
 const DOOR_OFF = 0.02;
+/** A door's end this near to the end of a wall is meant to stand on it, metres: some programs put it a little aside. */
+const DOOR_NEAR = 0.1;
 /** Points of a line nearer to each other than this are one, metres. */
 const CLOSE = 0.1;
 /** Points in the whole file: more is no map drawn by hand. */
@@ -76,8 +78,21 @@ export function readVtt(text: string, step: number): VttRead {
   const things = lines(raw.objects_line_of_sight);
   if ([...walls, ...things].reduce((n, l) => n + l.length, 0) > POINTS_MAX) return { ok: false, error: t('В файле слишком много линий: это не похоже на карту.') };
 
+  // sight would go through the slit between a door and its wall
+  const ends = walls.flatMap((l) => (l.length > 1 ? [l[0], l[l.length - 1]] : []));
+  const onEnd = (p: Spot): Spot => {
+    const best = ends.reduce<Spot | null>((q, e) => (gap(e, p) <= DOOR_NEAR && (q === null || gap(e, p) < gap(q, p)) ? e : q), null);
+    return best === null ? p : [best[0], best[1]];
+  };
+  // one drawn along its wall stays on it: moved off that line it would no longer cut the wall, and be a door with a wall under it
+  const drawn = walls.map((l) => simpler(l, WALL_OFF));
+  const along = (a: Spot, b: Spot): boolean => drawn.some((l) => l.some((q, i) => i > 0
+    && [a, b].every((p) => gapTo({ ax: l[i - 1][0], az: l[i - 1][1], bx: q[0], bz: q[1] }, p[0], p[1]) <= DOOR_OFF)));
   const cut: MapWall[] = [];
-  for (const [a, b] of doors) cut.push({ a, b, door: newDoor(cut) });
+  for (const [a, b] of doors) {
+    const [p, q] = along(a, b) ? [a, b] : [onEnd(a), onEnd(b)];
+    cut.push({ ...(gap(p, q) < WALL_MIN ? { a, b } : { a: p, b: q }), door: newDoor(cut) });
+  }
   const count = cut.length;
   const add = (list: MapWall[], from: Spot[][], off: number): MapWall[] => {
     const out = [...list];

@@ -84,6 +84,18 @@ test('a picture that any file still names stays: a sheet, a scene not on the tab
   assert.equal((await t.look()).unused.files, 0);
 });
 
+test('the sizes come without the search for unused pictures, and say that it is still to come', async () => {
+  const t = table('storage-sizes');
+  for (const c of ['1', '2']) t.put(`campaign/assets/${id(c)}`, 'x'.repeat(100));
+  t.put('campaign/characters/a.json', JSON.stringify({ portrait: id('1') }));
+  const quick = (await t.api.handle('GET', '/gm/api/storage/sizes'))?.body as unknown as StorageLook;
+  const whole = await t.look();
+  assert.equal(quick.searching, true);
+  assert.deepEqual([quick.pictures, quick.copies, quick.unused.files], [whole.pictures, whole.copies, 0]);
+  assert.deepEqual([whole.unused.files, whole.searching], [1, undefined]);
+  assert.equal(await t.api.handle('POST', '/gm/api/storage/sizes'), null);
+});
+
 test('of the pictures a map had, those of the map and of its kept versions stay', async () => {
   const t = table('storage-maps');
   for (const c of ['aaaaaaaa', 'bbbbbbbb', 'cccccccc']) t.put(`scenes/inn/map-${c}.png`, 'xxxx');

@@ -83,12 +83,17 @@ export interface KeyPress {
 export type ExitReason = 'leave' | 'cancel' | 'replaced';
 
 /** An exclusive tool: while it is on, layers get no downs, clicks or hovers. */
+/** `text`: the next press; `keys`: what the keys do meanwhile, for a page with a keyboard. */
+export interface Step { text: string; keys?: string }
+
 export interface InputMode extends InputHandler {
   readonly id: string;
   /** Extra class on <body> while the mode is on (cursor rules live in CSS). */
   readonly bodyClass?: string;
   /** Cursor over the canvas when `hover` gives none. Default 'crosshair'. */
   readonly cursor?: string;
+  /** What the next press does, in words: they stand over the bottom panel while the mode is on (engine/gm/touch.ts). */
+  step?(): Step;
   /** A key pressed outside form fields. Return true when used. An unused Escape ends the mode. */
   key?(k: KeyPress): boolean;
   /** The mode is no longer current. It must leave nothing behind: previews, labels, state. */
@@ -102,6 +107,8 @@ export interface Input {
   leave(id: string): void;
   /** Id of the current mode, null when idle. */
   mode(): string | null;
+  /** What the current mode says of its next press; null: nothing. */
+  step(): Step | null;
   onMode(fn: (id: string | null) => void): () => void;
   /** Whether a drag is on. */
   dragging(): boolean;
@@ -322,6 +329,7 @@ export function createInputCore(o: { bodyClass?(name: string, on: boolean): void
     },
     dragging: () => drag !== null,
     mode: () => mode?.id ?? null,
+    step: () => mode?.step?.() ?? null,
     onMode: (fn) => listeners.add(fn, 0),
     layer: (handler, order) => layers.add(handler, order),
     shortcut: (fn) => shortcuts.add(fn, 0),

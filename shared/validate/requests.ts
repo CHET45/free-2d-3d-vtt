@@ -8,7 +8,7 @@ import { assetKind, cleanName, isAssetId, joinName } from '../ids.ts';
 import type { Issue, Result } from '../issue.ts';
 import { LIMITS } from '../limits.ts';
 import type { AssetId, Id } from '../model.ts';
-import type { AskWhat, CharPatch, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, RollSaid, SoundListItem, TvOp } from '../protocol.ts';
+import type { AskWhat, CharSet, DeckPicture, EncounterSpot, PlayersOp, Requests, RollFrom, RollSaid, SoundListItem, TvOp } from '../protocol.ts';
 import {
   angle, decimal, entityId, exactly, finish, flag, int, jsonObject, listOf, nullable, oneOf, readObject, refuse, removedCopy, revision, rollFormula, surfaceUp, tag,
   tagged, text, vec3,
@@ -127,7 +127,6 @@ const SAY_ONE = listOf(playerName, { min: 1, max: 1 });
 
 export function createReaders(hooks: SchemaHooks): Readers {
   const patch = charPatchShape(hooks);
-  const charPatch: Read<CharPatch> = (v, path, out) => readObject(v, path, out, patch, 'request');
   const withOps: Shape<CharSet> = { ...patch, ops: { read: SHEET_OPS_LIST, optional: true } };
   const charSet: Read<CharSet> = (v, path, out) => readObject(v, path, out, withOps, 'request');
   return {
@@ -143,7 +142,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       kind: { read: oneOf('pc', 'npc') },
       name: { read: text(LIMITS.charName, { min: 1 }) },
       from: { read: entityId, optional: true },
-      init: { read: charPatch, optional: true },
+      init: { read: charSet, optional: true },
     }),
     'char:patch': request<Req<'char:patch'>>({ id: { read: entityId }, set: { read: charSet } }),
     'item:give': request<Req<'item:give'>>({ from: { read: entityId }, item: { read: entityId }, to: { read: entityId }, qty: { read: int([1, LIMITS.qty[1]]) } }),
@@ -312,6 +311,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       to: { read: nullable(listOf(playerName, { min: 1, max: LIMITS.sockets })) },
     }),
     'picture:hide': request<Req<'picture:hide'>>({}),
+    'door:watch': request<Req<'door:watch'>>({}),
     'picture:forget': request<Req<'picture:forget'>>({ id: { read: text(64, { min: 1 }) } }),
     'picture:deck': request<Req<'picture:deck'>>({ deck: { read: listOf((v, path, out) => readObject(v, path, out, DECK_PICTURE, 'request'), { max: LIMITS.pictureDeck }) } }),
     'sound:play': request<Req<'sound:play'>>({ channel: { read: soundChannel }, asset: { read: soundAsset } }),

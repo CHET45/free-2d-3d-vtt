@@ -56,6 +56,8 @@ export interface TableDeps extends Recorder, Drags,
   Pick<Follow, 'tellSketch' | 'tellWalls' | 'followWalls' | 'followFog' | 'pushEyes' | 'fogTell' | 'eyesOf' | 'wallsAs'> {
   io: TableIo;
   clock(): number;
+  /** The whole table to a page as it is seated now: its snapshot and what follows one. */
+  greet(s: TableSocket): void;
   /** The televisions that wait for the GM to type their code. */
   tvDoor: TvDoor;
   /** The world of the table. */

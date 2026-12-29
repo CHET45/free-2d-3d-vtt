@@ -112,6 +112,9 @@ test('a storey that covers the one below is told from a ledge, a hill, a pit and
   assert.deepEqual(covering(12, 8, FLOOR, wall([0, 3, 0], [12, 3.2, 8]), wall([0, 6, 0], [12, 6.2, 8]), roof), [0.2, 3.2, 6.2], 'a house of three');
   assert.deepEqual(covering(12, 8, wall([0, 0, 0], [4, 0.2, 4]), wall([0, 3, 0], [12, 3.2, 8]), wall([0, 6, 0], [12, 6.2, 8])), [0.2, 3.2], 'a small cellar');
   assert.deepEqual(covering(12, 8, FLOOR, wall([0, 3, 0], [12, 3.2, 2.5]), wall([0, 6, 0], [12, 6.2, 8])), [0.2], 'a hall with a gallery');
+  const [yard, house] = [wall([0, 0, 0], [24, 0.2, 24]), [wall([10, 3, 10], [22, 3.2, 18]), wall([10, 6, 10], [22, 6.2, 18])]];
+  assert.deepEqual(covering(24, 24, yard, ...house), [0.2, 3.2], 'a house in its yard');
+  assert.deepEqual(covering(24, 24, yard, house[0], wall([10, 3.2, 10], [22, 6, 10.2])), [], 'a platform in a yard, open to the sky');
   // solid from the ground up: nobody stands under them
   const ledges = [wall([0, 0, 0], [40, 0.2, 20]), wall([0, 0, 20], [40, 3, 32]), wall([0, 0, 32], [40, 6, 40])];
   assert.deepEqual(covering(40, 40, ...ledges, wall([0, 9, 0], [40, 9.5, 40])), [0.2], 'a cave with ledges');

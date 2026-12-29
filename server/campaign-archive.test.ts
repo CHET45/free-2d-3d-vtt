@@ -35,3 +35,32 @@ test('the archive holds the campaign and the flat scenes, never the keys of the 
   await archiveList({ campaignDir: path.join(root, 'campaign'), stateDir: path.join(root, 'server', 'state'), scenes: [] });
   assert.equal(fs.readFileSync(path.join(root, 'campaign', MARK_FILE), 'utf8'), mark, 'the next archive has the same mark');
 });
+
+test('the files are read ahead, and lie in the archive in their order all the same', async () => {
+  const root = scratch('campaign-ahead');
+  const names = Array.from({ length: 60 }, (_, i) => `campaign/library/thing-${String(i).padStart(2, '0')}.json`);
+  const files = names.map((name, i) => {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `thing ${i}`);
+    return { name, file, size: fs.statSync(file).size };
+  });
+  const parts: Uint8Array[] = [];
+  let gone = 0;
+  let began = false;
+  for await (const p of archiveBytes(files, () => { gone++; })) {
+    parts.push(p);
+    if (began || !Buffer.from(p).toString().startsWith('thing 0')) continue;
+    began = true;
+    await new Promise((done) => setTimeout(done, 400));
+    // the next ones are in memory by now, the last ones are not
+    for (const i of [3, 50]) fs.rmSync(files[i].file);
+  }
+  const zip = await readZip(Buffer.concat(parts), { entries: 100, bytes: 1e6 });
+  assert.ok(zip.ok, zip.ok ? '' : JSON.stringify(zip.issues));
+  assert.deepEqual([...zip.value.keys()].slice(1), names.filter((_, i) => i !== 50));
+  assert.equal(gone, 1);
+  assert.equal(Buffer.from(zip.value.get(names[3])!).toString(), 'thing 3');
+  // a file that cannot be read ends the archive, whoever reads it ahead
+  await assert.rejects(async () => { for await (const _ of archiveBytes([files[0], { ...files[1], file: root }])); });
+});

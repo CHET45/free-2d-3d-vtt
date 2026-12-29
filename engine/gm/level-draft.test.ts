@@ -4,7 +4,7 @@ import { placeLevel } from '../../shared/level.ts';
 import type { Box3, LevelPage } from '../../shared/level.ts';
 import type { Seen } from '../../shared/level-doors.ts';
 import {
-  addDoor, addFloor, addPlace, doorAmong, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, takeFloors, tipLevel, twinName,
+  addDoor, addFloor, addPlace, doorAmong, draftOfLevel, dropDoor, dropFloor, dropPlace, editDoor, editFloor, editPlace, flipHinge, guessDoors, levelBody, moveFloor, roofOf, sameLevel, setRoof, setTurn, setWidth, standAs, takeFloors, tipLevel, twinName, withSky,
 } from './level-draft.ts';
 import type { LevelDraft } from './level-draft.ts';
 
@@ -125,4 +125,25 @@ test('storeys: taken as the page found them, added by a click, moved in metres, 
   const named = editFloor(editFloor(taken, 'floor-1', { told: true }), 'floor-2', { name: ' Чердак ', told: true });
   assert.deepEqual(levelBody(named).floors?.map((f) => ({ ...f, y: Math.round(f.y) })), [{ id: 'floor-1', y: 0 }, { id: 'floor-2', y: 320, name: 'Чердак', told: true }], 'nothing to tell of a storey without a name');
   assert.equal(tipLevel(taken, draft).floors, undefined, 'those of the model that lay are not its storeys');
+});
+
+test('what the table guessed goes back and forth: a sky with its size, a model as it lay', () => {
+  const [inner, whole]: Box3[] = [{ min: [0, -20, 0], max: [1200, 300, 600] }, { min: [-90_000, -90_000, -90_000], max: [90_000, 90_000, 90_000] }];
+  const guessed = { sky: { nodes: ['n9'], inner, whole, scales: [0.01, 0.002] as [number, number] } };
+  const saved: LevelDraft = { ...draft, hidden: ['n9'], cut: 250, entry: [100, 0, 100] };
+  const back = withSky(saved, saved, guessed, true);
+  assert.deepEqual([back.hidden, back.box, back.scale], [undefined, whole, 0.002], 'under its sky the level would be too wide to show');
+  const again = withSky(back, saved, guessed, false);
+  assert.ok(sameLevel(again, saved));
+  assert.deepEqual(again.box, inner);
+  assert.deepEqual(withSky({ ...back, cut: 80_000, entry: [0, 80_000, 0] }, saved, guessed, false), { ...draft, hidden: ['n9'] }, 'a roof on the sky goes with it');
+  const small = withSky(withSky({ ...saved, scale: 0.001 }, saved, guessed, true), saved, guessed, false);
+  assert.equal(small.scale, 0.001, 'a size of the GM\'s own stays');
+
+  const stood = tipLevel(draft, draft);
+  const lay = standAs(stood, stood, 0);
+  assert.deepEqual([lay.tip, lay.box], [undefined, draft.box]);
+  assert.ok(sameLevel(standAs(lay, stood, 1), stood));
+  const both = standAs(withSky(saved, saved, guessed, true), saved, 1);
+  assert.deepEqual(withSky(both, saved, guessed, false).box, tipLevel(draft, draft).box, 'the box of the level stood up');
 });

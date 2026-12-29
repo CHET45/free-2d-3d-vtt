@@ -55,6 +55,7 @@ import { mountDaytime2d } from './daytime.ts';
 import { mountFogTool2d } from './fog.ts';
 import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
+import { backToView } from './view-keep.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
 import { bindTakeOff } from '../../engine/gm/table/take-off.ts';
 import { mountCopies2d, ringSpot2d, startPlacing2d } from './place.ts';
@@ -190,6 +191,8 @@ function attach(ctx: App2d, scene: ScenePage): void {
     if (fresh) scenes.edit();
     else scenes.back();
   }
+  // with the console open again: the limits of the view go by it
+  backToView(scene.id, ctx);
   // the fight is by rounds: the round bar with «‹» and «Следующий раунд»
   attachRound(table, { extra: turnActions(table) });
   socket.on('connect', () => void clock.measure());

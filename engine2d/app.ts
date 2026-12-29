@@ -33,7 +33,7 @@ import { createPictures, createSource, drawPicture } from './pictures.ts';
 import { CLOSE_PX, CLOSE_TOUCH_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
 import type { FigureAt } from './ruler.ts';
 import { restView, turnView, type Eased } from './turn-view.ts';
-import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, overBox, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
+import { blend, clampView, createBeside, createFitRoom, ctrlWheelFactor, fitView, lookAt, overBox, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -97,6 +97,8 @@ export interface App2d extends TableHost {
   setView(v: View, glide?: boolean): void;
   /** The whole map (Home, «Вся карта»), beside the docked panel when one is open. */
   fit(glide?: boolean): void;
+  /** Whether the whole map is shown, moved by no hand since: a change of the window fits it again. */
+  whole(): boolean;
   /** A bar over the bottom panel covers `px` of the screen from its lower edge: a map shown whole stands above it. */
   keepAbove(px: number): void;
   /** The view to a map point, keeping the scale unless it is far out. */
@@ -120,7 +122,10 @@ export interface App2d extends TableHost {
    * shows one (`map.grid.show`).
    */
   setGrid(on: boolean): void;
-  /** While the GM sets the map up, its grid and the labels of its places are not drawn: the draft stands in for them, and «Глазами игрока» waits. */
+  /**
+   * While the GM sets the map up, its grid and the labels of its places are not drawn: the draft stands in for them, and
+   * «Глазами игрока» waits. The map stands whole beside the docked panel then (view.ts `createBeside`).
+   */
   setEditing(on: boolean): void;
   editing(): boolean;
   locked(): boolean;
@@ -421,7 +426,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   };
   const look = (x: number, z: number, smooth = true): void => {
     const near = Math.max(view.scale, fitView(size, screen, fitRoom.fit()).scale * LOOK_SCALE);
-    setView(lookAt(screen, size, x, z, near), smooth);
+    // while the map is set up the console stands open: what is shown must not land under it
+    setView(lookAt(screen, size, x, z, near, editing ? fitRoom.spot() : {}), smooth);
     whole = false;
   };
   /** A move by hand: the view stops being «the whole map». */
@@ -883,6 +889,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   }, { passive: false });
 
   dockWidth = () => ui.shell.dock.width();
+  const beside = createBeside({ dock: dockWidth, whole: () => whole, fit: () => fit(true) });
+  ui.shell.onChange(beside.changed);
   new ResizeObserver(resize).observe(root);
   resize();
   watchDpr(resize);
@@ -916,6 +924,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
       setView(v, smooth);
     },
     fit,
+    whole: () => whole,
     keepAbove(px) {
       fitRoom.over(px);
       if (whole) fit();
@@ -963,6 +972,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     editing: () => editing,
     setEditing(on) {
       editing = on;
+      beside.set(on);
       if (on) focusPlace(null);
       placeLabels();
       for (const layer of ['grid', 'under', 'tokens', 'fog', 'over'] as const) markDirty(layer);

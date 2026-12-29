@@ -67,7 +67,7 @@ points, Defense and attacks already, and the attacks lie on the bottom panel. A 
 **End the fight** ends it.
 
 The abilities and things of a new table are the starter set, tied to no system. For D&D there is a ready kit beside it, “5e (SRD 5.1)”:
-33 spells and class features, each with its animation and icon, and 41 things for dungeons, taverns and roads. While
+34 spells and features, each with its animation and icon, and 41 things for dungeons, taverns and roads. While
 nobody has played yet, the card of first steps offers the choice; **Take instead of the starter set** puts the kit in, and the
 starter abilities and things you have not changed go away (copies stay in `campaign/backups`). If you pressed **Add to your
 own** by mistake, the same button stays while nobody has played.
@@ -78,6 +78,8 @@ as you left it when the table is updated.
 
 A fresh copy has only the characters of the example, and by default players cannot create their own.
 
+- **You take ready ones.** **Figures** → **Ready heroes** → **Take**: a fighter, a wizard or a bard of the 1st level with the whole
+  sheet, the attacks and abilities on the bottom panel. The table asks at once whom to give the hero to.
 - **You make them.** **Figures** → under **Place from the characters** press **+ Character**. Its sheet opens; type the name.
   Then **⋯** beside the character → **Give to a player…**
 - **They make them.** **Players** → **What the players may do** → tick **Create characters of their own**.
@@ -109,6 +111,7 @@ The same things under other names:
 | a picture dragged from a folder onto the map | the same: a new figure, a portrait, a new map or a picture for the players, asked at the spot |
 | the hit points on a token | `-7` or `+5` in the bar of the bottom panel, or the number in the menu of the right click |
 | monsters of a compendium | **Figures** → **Ready opponents** |
+| pregenerated characters | **Figures** → **Ready heroes** |
 | the turn tracker, the combat tracker | **Party** → **Turn on the turn order**; `T` is the next turn |
 | walls, doors, dynamic lighting | **Scenes** → **Set up the map**: walls, doors and darkness. A map in `.dd2vtt` or `.uvtt` brings its own |
 | the fog of war by hand | **Tools** → **Fog**, `F` |

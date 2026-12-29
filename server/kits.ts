@@ -108,6 +108,8 @@ function baseFiles(base: string | null): Map<string, string> {
 function sources(p: KitPlaces, r: Record_): Map<string, string> {
   const out = r[BASE_KEY] === false ? new Map<string, string>() : baseFiles(p.base);
   for (const id of takenOf(r)) for (const [file, from] of kitFiles(p, id)) out.set(file, from);
+  // an ability given out of a kit that was not taken whole (a ready hero's)
+  for (const id of kitIds(p.kits)) for (const [file, from] of kitFiles(p, id)) if (!out.has(file) && typeof r[file] === 'string') out.set(file, from);
   // what was given once is renewed while it is untouched, even when nothing asks for it any more
   for (const [file, from] of baseFiles(p.base)) if (!out.has(file) && typeof r[file] === 'string') out.set(file, from);
   return out;
@@ -271,14 +273,42 @@ export function takeKit(p: KitPlaces, id: string, instead = false): TakeResult {
   if (readKit(p.kits, id) === null) return { ok: false, error: 'Такого набора нет.' };
   if (instead && !mayReplace(p, id)) return { ok: false, error: 'Стартовые способности и вещи уже в игре: набор можно только добавить к ним.' };
   const r = readRecord(p.record);
-  const before = { ...r };
   const taken = takenOf(r);
+  const files = kitFiles(p, id);
+  const out = giveOrNothing(p, r, files, !taken.includes(id),
+    () => ({ ...r, [KITS_KEY]: [...new Set([...taken, id])].sort(), ...(instead ? { [BASE_KEY]: false } : {}) }),
+    'Набор не записан: файл не читается, занят или на диске нет места. На столе всё осталось как было.');
+  if (!('added' in out)) return out;
+  const removed = instead ? removeStarter(p, r, files) : [];
+  return { ok: true, added: out.added.length, updated: out.updated.length, removed: removed.length, kept: out.kept.length, files: [...out.added, ...out.updated, ...removed] };
+}
+
+/**
+ * Some abilities of a kit without the rest of it, for a ready hero who casts them: whichever the campaign has under these
+ * names stay as they are, the others come. The kit does not count as taken.
+ */
+export function giveAbilities(p: KitPlaces, id: string, abilities: readonly string[]): TakeResult {
+  const all = kitFiles(p, id);
+  const files = new Map<string, string>();
+  for (const name of abilities) {
+    const from = all.get(`abilities/${name}.json`);
+    if (from === undefined) return { ok: false, error: 'Таких способностей в наборе нет.' };
+    files.set(`abilities/${name}.json`, from);
+  }
+  const r = readRecord(p.record);
+  const out = giveOrNothing(p, r, files, true, () => r, 'Способности не записаны: файл не читается, занят или на диске нет места. На столе всё осталось как было.');
+  if (!('added' in out)) return out;
+  return { ok: true, added: out.added.length, updated: out.updated.length, removed: 0, kept: out.kept.length, files: [...out.added, ...out.updated] };
+}
+
+/** `give` and then the record (`record()`), or neither: a disk that refuses on the way leaves the campaign as it was. */
+function giveOrNothing(p: KitPlaces, r: Record_, files: Map<string, string>, taking: boolean, record: () => Record_, error: string): Given | (TakeResult & { ok: false }) {
+  const before = { ...r };
   const out: Given = { added: [], updated: [], kept: [] };
-  let files: Map<string, string>;
   try {
-    files = kitFiles(p, id);
-    give(p, r, files, !taken.includes(id), out);
-    save(p, { ...r, [KITS_KEY]: [...new Set([...taken, id])].sort(), ...(instead ? { [BASE_KEY]: false } : {}) });
+    give(p, r, files, taking, out);
+    save(p, record());
+    return out;
   } catch (e) {
     try {
       for (const file of out.added) {
@@ -290,8 +320,6 @@ export function takeKit(p: KitPlaces, id: string, instead = false): TakeResult {
     } catch {
       // what is left lies there untouched and is taken as the kit's own the next time
     }
-    return { ok: false, error: 'Набор не записан: файл не читается, занят или на диске нет места. На столе всё осталось как было.', why: reason(e, 'записи') };
+    return { ok: false, error, why: reason(e, 'записи') };
   }
-  const removed = instead ? removeStarter(p, r, files) : [];
-  return { ok: true, added: out.added.length, updated: out.updated.length, removed: removed.length, kept: out.kept.length, files: [...out.added, ...out.updated, ...removed] };
 }

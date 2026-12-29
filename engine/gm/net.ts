@@ -28,6 +28,7 @@ import type { Floors } from '../floors/core.ts';
 import type { GmData, GmModule, Reveal, TrapProp } from './define.ts';
 import { startGm, type GmShell } from './gm.ts';
 import { attachSight } from './sight.ts';
+import type { SightTold } from './sight.ts';
 import { ensure, mountObjectsTab } from './objects/tab.ts';
 import { installGmFxDebug } from './table/abilities/debug-gm.ts';
 import { mountAbilitiesTab } from './table/abilities/tab.ts';
@@ -145,10 +146,12 @@ export interface GmRaised {
 
 /** What a scene made of a file adds to its page. */
 export interface LevelSettings {
+  /** What the file calls a part of the model (shared/level-file.ts names them by numbers). */
+  called(part: string): string;
   /** What its table shows of it, the replay's too: its storeys, null when it is of one, and the wall opened before a figurine. */
   floors(table: Table3D): Floors | null;
-  /** «Настроить уровень»; `blind`: why the fog of the level hides everything, or null. */
-  editor(table: Table3D, blind: Promise<string | null>): SceneEditor;
+  /** «Настроить уровень»; `sight`: what the fog makes of the walls of the level. */
+  editor(table: Table3D, sight: Promise<SightTold>): SceneEditor;
 }
 
 /** What the card of a place offers once the table is there. */
@@ -159,7 +162,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const box = el('div', 'gm-net');
   const socket = connect('gm');
   // the sight geometry is read off the build now, before the table lifts or hides any piece of it
-  const blind = raised ? Promise.resolve(null) : attachSight(ctx, socket, toast);
+  const sight = raised ? Promise.resolve({ blind: null, under: 0 }) : attachSight(ctx, socket, toast, { called: settings?.called });
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
   setPlacer(table, (req, at) => startPlacing(table, req, at));
@@ -176,7 +179,7 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   // before the tabs: the head of «Объекты» shows the same steps
   mountUndo(table);
   const floors = settings?.floors(table) ?? null;
-  const editor = raised?.editor ?? settings?.editor(table, blind);
+  const editor = raised?.editor ?? settings?.editor(table, sight);
   const scenes = mountScenesTab(shell, table, {
     note: noteHost,
     known: play.campaign,

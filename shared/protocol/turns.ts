@@ -12,9 +12,10 @@ export type TurnOp =
   | { kind: 'next'; round?: number }
   /**
    * «Назад»: the counter one down, what ran out in that round comes back; nothing in the first round. With an order of
-   * turns: the turn before this one, which from the first of the list is the one the round before ended at.
+   * turns: the turn before this one, which from the first of the list is the one the round before ended at. `round` and
+   * `at` as of `pass`; a page of an older version sends neither.
    */
-  | { kind: 'back' }
+  | { kind: 'back'; round?: number; at?: Id | null }
   /** Switches the order of turns on, with the visible figurines of the players' characters in it, or off. */
   | { kind: 'queue'; on: boolean }
   /** «Следующий ход»; after the last of the list the next round begins, as by `next`. `unseen`: the helper's page said so of the turn (`TurnQueueView`). */

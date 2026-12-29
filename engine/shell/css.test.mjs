@@ -145,6 +145,7 @@ test('a pinch on a panel zooms no page on a touch screen: the panels pan, the sc
 
 test('what stands over the panel for long keeps clear of the dock beside it, and of the dock across a phone on its side', () => {
   const ask = read(join(engine, 'table', 'ui', 'roll-ask.css'));
+  assert.match(shell, /\.sh-options \{[^}]*max-width: calc\(var\(--sh-right, 100%\) - 2 \* var\(--gutter, 16px\)\);/);
   assert.match(shell, /\.sh-above > \.sh-wait \{ max-width: min\(100%, var\(--sh-free, 100%\) - 2 \* var\(--gutter, 16px\)\); \}/);
   assert.match(ask, /\.sh-above > \.roll-ask-host \{[^}]*max-width: min\(100%, var\(--sh-free, 100%\) - 2 \* var\(--gutter, 16px\)\)/);
   const side = shell.slice(shell.indexOf('@media (pointer: coarse) and (max-height: 500px)'));

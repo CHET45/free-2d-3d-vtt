@@ -327,6 +327,8 @@ test('with the console open the panel gives things up and stands left of the doc
   assert.ok(x - w / 2 >= 12);
   // what stands over the panel for long has the room between the edges of the stage and the dock around the same middle
   assert.ok(Math.abs(parseFloat(b.hud.style.getPropertyValue('--sh-free')) - 2 * (990 - x)) < 1e-6);
+  // the strip of a tool ends before the dock
+  assert.equal(b.hud.style.getPropertyValue('--sh-right'), '990px');
 });
 
 test('when even the least panel cannot stand beside the dock, the dock ends above it and the panel takes the stage', () => {
@@ -337,6 +339,9 @@ test('when even the least panel cannot stand beside the dock, the dock ends abov
   assert.equal(b.shell.dock.root.classList.contains('sh-lift'), true);
   assert.equal(parseFloat(b.hud.style.getPropertyValue('--sh-hx')), 500);
   assert.equal(b.hud.style.getPropertyValue('--sh-free'), '1000px', 'the dock ends above');
+  assert.equal(b.hud.style.getPropertyValue('--sh-right'), '390px', 'the strip still ends before it');
+  measured(b, { stage: 800 });
+  assert.equal(b.hud.style.getPropertyValue('--sh-right'), '800px', 'no scene left beside the dock');
 });
 
 test('beside the dock the panel would lose its chips: it stays centred whole and the dock ends above it', () => {

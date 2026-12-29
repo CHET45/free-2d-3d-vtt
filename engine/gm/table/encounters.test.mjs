@@ -55,7 +55,7 @@ function open({ encounters, tokens = TOKENS, chars = CHARS } = {}) {
 test('the block is folded over the quick NPC, and an older server that keeps none leaves it empty', () => {
   const b = open();
   const page = b.shell.panel.querySelector('.gm-page[data-tab="tokens"]');
-  assert.ok(page.children[0].contains(b.block));
+  assert.ok(page.children[1].contains(b.block));
   assert.equal(b.block.querySelectorAll('.gm-enc').length, 0);
   assert.equal(text(b.block.querySelector('summary')), 'Заготовки встреч');
 });

@@ -452,4 +452,12 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'Разведанное в тумане войны осталось как есть: сохранённое с началом сессии не прочитано.': 'What was explored in the fog of war stays as it is: what was kept with the start of the session could not be read.',
   'Точка начала вечера не прочитана ({0}): «Вернуть к началу» недоступно, пока запись не начнётся снова. Файл сохранён в {1}': 'The start of the evening could not be read ({0}): “Back to the start” is not available until recording starts again. The file is kept in {1}',
   'Точка начала вечера не прочитана ({0}): «Вернуть к началу» недоступно, пока запись не начнётся снова': 'The start of the evening could not be read ({0}): “Back to the start” is not available until recording starts again',
+  'Сервер остановился, не дописав действие, начатое в {0}. Оно могло записаться наполовину. Проверьте:\n{1}': 'The server stopped before it had written an action begun at {0}. The action may be written by half. Look at:\n{1}',
+  'Сервер остановился, не дописав действие. Оно могло записаться наполовину: проверьте, чем кончилось последнее, что делали за столом.': 'The server stopped before it had written an action. The action may be written by half: look at how the last things done at the table ended.',
+  'лист «{0}»': 'the sheet “{0}”',
+  'фигурки, раунд и очередь ходов': 'the figurines, the round and the order of turns',
+  'фигурки, раунд и очередь ходов сцены «{0}»': 'the figurines, the round and the order of turns of the scene “{0}”',
+  'вещи на сцене': 'the things on the scene',
+  'вещи сцены «{0}»': 'the things of the scene “{0}”',
+  'файл кампании {0}': 'the file {0} of the campaign',
 };

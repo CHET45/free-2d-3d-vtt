@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { nameKey } from '../shared/ids.ts';
+import { turnOp } from '../shared/validate/table.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { DEFAULT_SWITCHES } from '../shared/model.ts';
 import type { Character, SceneObject, Token, TurnState } from '../shared/model.ts';
@@ -87,6 +88,23 @@ describe('«Следующий раунд» and «Назад»', () => {
     assert.equal(code(again), 'ok');
     assert.equal(again.ok && again.touched.turn, undefined, 'nothing to take back in the first round');
     assert.deepEqual(w.turn, { round: 1 });
+  });
+
+  test('«Назад» of two pages at once takes one round back, and one turn back in an order of turns; an older page names neither', () => {
+    const w = table({ turn: { round: 3 } });
+    const env = opEnv();
+    for (let page = 0; page < 2; page++) assert.equal(code(turnSet(w, GM, { kind: 'back', round: 3, at: null }, env)), 'ok');
+    assert.deepEqual(w.turn, { round: 2 });
+    turnSet(w, GM, { kind: 'back' }, env);
+    assert.deepEqual(w.turn, { round: 1 });
+    turnSet(w, GM, { kind: 'queue', on: true }, env);
+    turnSet(w, GM, { kind: 'join', tokens: ['t-rin', 't-aoi'] }, env);
+    turnSet(w, GM, { kind: 'next' }, env);
+    const list = w.turn!.queue!.list.map((s) => s.token);
+    turnSet(w, GM, { kind: 'at', token: list[1]! }, env);
+    for (let page = 0; page < 2; page++) turnSet(w, GM, { kind: 'back', round: 2, at: list[1]! }, env);
+    assert.deepEqual([w.turn!.round, w.turn!.queue!.at], [2, list[0]], 'one turn for two presses');
+    for (const op of [{ kind: 'back' }, { kind: 'back', round: 2, at: 't-rin' }]) assert.deepEqual(turnOp(op, '', [], {}), op);
   });
 
   test('the counter stops at the top of LIMITS.rounds', () => {

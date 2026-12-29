@@ -1,9 +1,12 @@
 // The static sight geometry as the core wants it: closed, outward-wound solids. Each part (one kit call, one tagged
 // mesh) is welded on a millimetre grid; its connected pieces are checked one by one. A closed piece keeps its faces
-// and is turned outward when it is inside out (a mirrored matrix), also when it is several solids that touch along edges,
-// as a wall of blocks in one mesh; an open one (a plane, a box squashed flat) becomes
+// and is turned outward when it is inside out (a mirrored matrix), also when it is several solids that touch along edges
+// or lie one in another, as a wall of blocks in one mesh or a beam sunk into its posts; an open one (a plane, a box squashed flat) becomes
 // one prism per triangle, THICKNESS deep behind the face, so a floor drawn as a plane stays a floor and does not bury
 // what lies under it (see the rules in sight.ts and cells.ts). Pure: no three, no DOM.
+
+import { sheetSteps, swollenSteps } from './sheets.ts';
+import { thinSteps } from './thin.ts';
 
 /** Vertices are welded and stored on this grid, metres. */
 export const QUANTUM = 0.001;
@@ -77,6 +80,15 @@ class Welder {
   }
 }
 
+export interface SolidsOptions {
+  thickness?: number;
+  /**
+   * For a scene over its budget: triangles within so many metres of one surface are merged, and an open surface is
+   * thickened as a whole. Left out, every triangle stays as it is and an open one gets a prism of its own.
+   */
+  merge?: number;
+}
+
 /** Grows like an array, ends as a typed one. */
 class U32 {
   a = new Uint32Array(1024);
@@ -111,6 +123,9 @@ const FLAT = 1e-9;
 /** Faces at an edge this near to each other, radians, lie on one another: the sides of two blocks that touch. */
 const ONE_ANGLE = 0.01;
 
+/** Solids at one edge, and rounds over the edges where it is not clear which face is whose: past them a piece counts as open. */
+const MOST_ROUND = 32, PASSES = 8;
+
 /** A face at an edge: where it lies round it, whether going past it one enters a solid (1) or leaves one (-1), its triangle. */
 interface Face { angle: number; by: 1 | -1; t: number }
 
@@ -133,39 +148,48 @@ function facesRound(at: (i: number, axis: number) => number, a: number, b: numbe
   })).sort((p, q) => p.angle - q.angle);
 }
 
-/** Whether faces round an edge bound solids that lie side by side: one is never inside two of them, nor in one that is inside out. */
-function sideBySide(faces: readonly Face[]): boolean {
-  // where two lie on one another one leaves the first before one enters the second; all inside out, the other way about
-  return [[-1, 1], [1, -1]].some((order) => {
-    let [inside, least, most] = [0, 0, 0];
-    for (let i = 0; i < faces.length;) {
-      let end = i;
-      while (end < faces.length && faces[end].angle - faces[i].angle <= ONE_ANGLE) end++;
-      for (const by of order) {
-        for (let k = i; k < end; k++) if (faces[k].by === by) inside += by;
-        least = Math.min(least, inside);
-        most = Math.max(most, inside);
-      }
-      i = end;
-    }
-    return most - least <= 1;
-  });
+/** The faces round an edge in heaps of those that lie on one another. */
+function heapsRound(faces: readonly Face[]): Face[][] {
+  const out: Face[][] = [];
+  for (const f of faces) {
+    const last = out.at(-1);
+    if (last !== undefined && f.angle - last[0].angle <= ONE_ANGLE) last.push(f);
+    else out.push([f]);
+  }
+  return out;
 }
 
-/** The two faces of each solid at an edge; `way`: 1 when the solids are wound outward, -1 when inside out. */
-function* solidsRound(faces: readonly Face[], way: number): Generator<[Face, Face]> {
-  const left = faces.filter((f) => f.by !== way);
-  for (const f of faces) {
-    if (f.by !== way) continue;
-    // a face that lies on this one ends another solid, or this one a whole turn on
-    const turn = (g: Face): number => {
-      const by = (g.angle - f.angle + 2 * Math.PI) % (2 * Math.PI);
-      return by <= ONE_ANGLE || by >= 2 * Math.PI - ONE_ANGLE ? 2 * Math.PI : by;
-    };
-    const end = left.reduce((p, q) => (turn(q) < turn(p) ? q : p));
-    left.splice(left.indexOf(end), 1);
-    yield [f, end];
+/**
+ * The two faces of each solid at an edge; `way`: 1 when the solids are wound outward, -1 when inside out. Going round, a
+ * solid ends that began last; of faces that lie on one another those that end a solid come first, and of several that could
+ * end it the one that is known to be of it (`one`). null: nothing tells yet which.
+ */
+function solidsRound(heaps: ReadonlyArray<readonly Face[]>, way: number, one: (f: Face, g: Face) => boolean): Array<[Face, Face]> | null {
+  const open: Face[] = [];
+  const pairs: Array<[Face, Face]> = [];
+  let sure = true;
+  const end = (ends: Face[]): void => {
+    while (ends.length > 0 && open.length > 0) {
+      const { angle } = open[open.length - 1];
+      const top = open.filter((f) => Math.abs(f.angle - angle) <= ONE_ANGLE);
+      const known = top.flatMap((f) => ends.filter((g) => one(f, g)).map((g): [Face, Face] => [f, g]))[0];
+      if (known === undefined && !(top.every((f) => one(f, top[0])) && ends.every((g) => one(g, ends[0])))) sure = false;
+      const [f, g] = known ?? [open[open.length - 1], ends[0]];
+      open.splice(open.indexOf(f), 1);
+      ends.splice(ends.indexOf(g), 1);
+      pairs.push([f, g]);
+    }
+  };
+  const early: Face[][] = [];
+  for (const heap of heaps) {
+    const ends = heap.filter((f) => f.by !== way);
+    end(ends);
+    early.push(ends);
+    open.push(...heap.filter((f) => f.by === way));
   }
+  // the ones that went on past the first face
+  for (const ends of early) end(ends);
+  return sure ? pairs : null;
 }
 
 /** The third corner and the triangle of each face that runs an edge one way, and of each that runs it the other way. */
@@ -173,8 +197,8 @@ type Ends = [Array<[corner: number, t: number]>, Array<[corner: number, t: numbe
 
 /**
  * Signed volume (positive: outward wound) of triangles a, b, c, and whether they are closed: every edge has exactly one
- * opposite, or as many as there are of it, where solids touch along it. Solids that touch are wound all one way: one inside
- * out among the others would be taken for a hollow in them, and a room under it for solid rock.
+ * opposite, or as many as there are of it, where solids touch along it or lie one in another. They are wound all one way: one
+ * inside out among the others would be taken for a hollow in them, and a room under it for solid rock.
  */
 function shell(at: (i: number, axis: number) => number, tris: ArrayLike<number>, from: number, to: number): { closed: boolean; volume: number } {
   return drain(shellSteps(at, tris, from, to));
@@ -231,22 +255,43 @@ function* shellSteps(at: (i: number, axis: number) => number, tris: ArrayLike<nu
       }
     }
     seen = 0;
+    for (const [k, t] of edges) {
+      if ((++seen & (STEP - 1)) === 0) yield;
+      const a = Math.floor(k / 67_108_864), b = k - a * 67_108_864;
+      if (a < b && !shared.has(k)) solid[find(t)] = find(edges.get(key(b, a))!);
+    }
+    const way = Math.sign(volume);
+    /** false: it is left for when more is known. */
+    const join = (heaps: ReadonlyArray<readonly Face[]>): boolean => {
+      const pairs = solidsRound(heaps, way, (p, q) => find(p.t) === find(q.t));
+      for (const [f, g] of pairs ?? []) {
+        // nothing lies between the two: they bound no solid
+        if (Math.abs(f.angle - g.angle) <= ONE_ANGLE) closed = false;
+        solid[find(f.t)] = find(g.t);
+      }
+      return pairs !== null;
+    };
+    let doubtful: Face[][][] = [];
     for (const [k, ends] of shared) {
       if ((++seen & (STEP - 1)) === 0) yield;
-      const a = Math.floor(k / 67_108_864);
-      const faces = facesRound(at, a, k - a * 67_108_864, ends);
-      if (!sideBySide(faces)) {
+      if (ends[0].length > MOST_ROUND) {
         closed = false;
         break;
       }
-      for (const [f, g] of solidsRound(faces, Math.sign(volume))) solid[find(f.t)] = find(g.t);
+      const a = Math.floor(k / 67_108_864);
+      const heaps = heapsRound(facesRound(at, a, k - a * 67_108_864, ends));
+      if (!join(heaps)) doubtful.push(heaps);
+    }
+    for (let pass = 1; doubtful.length > 0 && closed; pass++) {
+      const left: Face[][][] = [];
+      for (const heaps of doubtful) {
+        if ((++seen & (STEP - 1)) === 0) yield;
+        if (!join(heaps)) left.push(heaps);
+      }
+      if (left.length === doubtful.length || (left.length > 0 && pass === PASSES)) closed = false;
+      doubtful = left;
     }
     if (closed) {
-      for (const [k, t] of edges) {
-        if ((++seen & (STEP - 1)) === 0) yield;
-        const a = Math.floor(k / 67_108_864), b = k - a * 67_108_864;
-        if (a < b && !shared.has(k)) solid[find(t)] = find(edges.get(key(b, a))!);
-      }
       const volumes = new Map<number, number>();
       for (let t = from; t < to; t++) {
         if (((t - from) & (STEP - 1)) === STEP - 1) yield;
@@ -269,23 +314,25 @@ export function solidCheck(m: SightMesh, i: number): { closed: boolean; volume: 
 /**
  * Welds, splits, checks and fixes the parts. Each part is nine numbers per triangle (three vertices, world metres),
  * as a non-indexed three geometry holds them after its world matrix. `sizes`: of each solid, the longest side of the
- * connected piece it came from, metres (the slabs of one open surface share it), for `fitSolids`.
+ * connected piece it came from, metres (the slabs of one open surface share it), for `fitSolids`; `of`: the part it is of.
  */
-export function buildSolids(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): { mesh: SightMesh; report: SolidsReport; sizes: Float64Array } {
+export function buildSolids(parts: Iterable<ArrayLike<number>>, o: SolidsOptions = {}): { mesh: SightMesh; report: SolidsReport; sizes: Float64Array; of: Uint32Array } {
   return drain(buildSolidsSteps(parts, o));
 }
 
 /** buildSolids in steps of a few thousand triangles (engine/core/steps.ts runs them in slices of time): the same result. */
-export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: { thickness?: number } = {}): Generator<void, { mesh: SightMesh; report: SolidsReport; sizes: Float64Array }, void> {
+export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: SolidsOptions = {}): Generator<void, { mesh: SightMesh; report: SolidsReport; sizes: Float64Array; of: Uint32Array }, void> {
   const depth = o.thickness ?? THICKNESS;
   const weld = new Welder();
   const out = new U32();
   const solids = new U32();
   const report: SolidsReport = { parts: 0, closed: 0, flipped: 0, thickened: 0, dropped: 0 };
-  const sizes: number[] = [];
+  const sizes: number[] = [], of: number[] = [];
   // triangles seen since the last step
   let work = 0;
   const at = (i: number, axis: number) => weld.x(i, axis);
+  const place = (v: number): [number, number, number] => [at(v, 0), at(v, 1), at(v, 2)];
+  const vertex = (p: readonly number[]): number => weld.index(p[0], p[1], p[2]);
   const longest = (g: readonly number[]): number => {
     let side = 0;
     for (let axis = 0; axis < 3; axis++) {
@@ -300,15 +347,16 @@ export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: { thick
     return side;
   };
 
-  const prism = (a: number, b: number, c: number): void => {
+  const prism = (a: number, b: number, c: number, before = 0, behind = depth): void => {
     const ex = at(b, 0) - at(a, 0), ey = at(b, 1) - at(a, 1), ez = at(b, 2) - at(a, 2);
     const fx = at(c, 0) - at(a, 0), fy = at(c, 1) - at(a, 1), fz = at(c, 2) - at(a, 2);
     let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
     const len = Math.hypot(nx, ny, nz);
     if (!(len > 1e-12)) return;
     nx /= len; ny /= len; nz /= len;
-    const back = (v: number) => weld.index(at(v, 0) - nx * depth, at(v, 1) - ny * depth, at(v, 2) - nz * depth);
-    const a2 = back(a), b2 = back(b), c2 = back(c);
+    const moved = (v: number, by: number) => weld.index(at(v, 0) + nx * by, at(v, 1) + ny * by, at(v, 2) + nz * by);
+    const a2 = moved(a, -behind), b2 = moved(b, -behind), c2 = moved(c, -behind);
+    if (before > 0) [a, b, c] = [moved(a, before), moved(b, before), moved(c, before)];
     const tris = [a, b, c, a2, c2, b2];
     for (const [p, q, p2, q2] of [[a, b, a2, b2], [b, c, b2, c2], [c, a, c2, a2]]) tris.push(p, p2, q2, p, q2, q);
     const kept = tris.length / 3;
@@ -367,15 +415,18 @@ export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: { thick
       if (!g) groups.set(r, (g = []));
       g.push(tris[t], tris[t + 1], tris[t + 2]);
     }
-    for (const g of groups.values()) {
-      work += g.length / 3;
+    for (const whole of groups.values()) {
+      work += whole.length / 3;
       if (work >= STEP) {
         work = 0;
         yield;
       }
+      const thin = o.merge === undefined ? null : yield* thinSteps(place, whole, o.merge);
+      let g = thin?.tris ?? whole;
       const s = yield* shellSteps(at, g, 0, g.length / 3);
       if (s.closed && Math.abs(s.volume) > FLAT) {
         const flip = s.volume < 0;
+        if (thin !== null) g = yield* swollenSteps(place, vertex, thin, flip ? -1 : 1);
         solids.push(out.n / 3);
         for (let t = 0; t < g.length; t += 3) {
           out.push(g[t]);
@@ -386,25 +437,48 @@ export function* buildSolidsSteps(parts: Iterable<ArrayLike<number>>, o: { thick
         if (flip) report.flipped++;
       } else {
         const before = solids.n;
-        for (let t = 0; t < g.length; t += 3) {
-          if ((++work & (STEP - 1)) === 0) yield;
-          prism(g[t], g[t + 1], g[t + 2]);
+        if (thin !== null) {
+          yield* sheetSteps(place, vertex, thin, depth, (tris) => {
+            solids.push(out.n / 3);
+            for (const v of tris) out.push(v);
+          }, prism);
+        } else {
+          for (let t = 0; t < g.length; t += 3) {
+            if ((++work & (STEP - 1)) === 0) yield;
+            prism(g[t], g[t + 1], g[t + 2]);
+          }
         }
         if (solids.n > before) report.thickened++;
         else report.dropped++;
       }
       if (solids.n > sizes.length) {
         const size = longest(g);
-        while (sizes.length < solids.n) sizes.push(size);
+        while (sizes.length < solids.n) {
+          sizes.push(size);
+          of.push(report.parts - 1);
+        }
       }
     }
   }
   yield;
   const indices = out.done();
   solids.push(indices.length / 3);
-  const vertices = new Float32Array(weld.count * 3);
-  for (let i = 0; i < weld.count * 3; i++) vertices[i] = weld.q[i] * QUANTUM;
-  return { mesh: { vertices, indices, solids: solids.done() }, report, sizes: Float64Array.from(sizes) };
+  let count = weld.count;
+  if (o.merge !== undefined) {
+    // the points of the merged triangles are nobody's now: they would weigh in the file and against the limits
+    const place = new Int32Array(weld.count);
+    for (const i of indices) place[i] = 1;
+    count = 0;
+    for (let i = 0; i < weld.count; i++) {
+      if (place[i] === 0) continue;
+      weld.q.copyWithin(count * 3, i * 3, i * 3 + 3);
+      place[i] = count++;
+    }
+    for (let i = 0; i < indices.length; i++) indices[i] = place[indices[i]];
+  }
+  const vertices = new Float32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) vertices[i] = weld.q[i] * QUANTUM;
+  return { mesh: { vertices, indices, solids: solids.done() }, report, sizes: Float64Array.from(sizes), of: Uint32Array.from(of) };
 }
 
 /** Nine floats per triangle, the input of `indexTriangles` / `createSight`. */

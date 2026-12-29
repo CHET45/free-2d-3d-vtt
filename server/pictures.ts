@@ -12,6 +12,7 @@ import type { Result } from '../shared/issue.ts';
 import { IMAGE_RE } from '../shared/map2d.ts';
 import type { AssetId, AssetMeta } from '../shared/model.ts';
 import type { CampaignPicture, PictureUse, PicturesLook, RemovedPicture } from '../shared/protocol.ts';
+import { fewAtOnce } from './few-at-once.ts';
 import { copyName } from './map2d.ts';
 import { openNames } from './names.ts';
 import { WHY } from './scenes.ts';
@@ -64,8 +65,8 @@ export interface PicturesApi {
   handle(method: string | undefined, at: string, body: unknown): Promise<SceneAnswer | null>;
   /** The file behind an address of a picture that is not in campaign/assets/, for the GM alone. */
   file(at: string): string | null;
-  /** `idle`: nothing names it any more, and it is not of today. */
-  all(): Promise<Array<Found & { idle: boolean; sound?: true }>>;
+  /** `idle`: nothing names it any more, and it is not of today. `uses` false: at once, and nothing is idle: who names them is not looked for. */
+  all(uses?: boolean): Promise<Array<Found & { idle: boolean; sound?: true }>>;
   /** Looks again and puts them into the bin: what goes is unused now, not when the page was drawn. Answers how many went. */
   clean(): Promise<number>;
   bin(): Promise<Found[]>;
@@ -91,10 +92,10 @@ export async function filesUnder(dir: string): Promise<string[]> {
 }
 
 export async function sized(files: string[]): Promise<Found[]> {
-  const all = await Promise.all(files.map(async (file) => {
+  const all = await fewAtOnce(files, async (file) => {
     const st = await stat(file).catch((e: unknown) => { if (absent(e)) return null; throw e; });
     return st && { file, size: st.size, at: st.mtimeMs };
-  }));
+  });
   return all.filter((f) => f !== null);
 }
 
@@ -121,10 +122,11 @@ export function openPictures(o: PicturesOptions): PicturesApi {
   // half written (`settle` has put what it holds in its place)
   const silent = [assetsDir, path.join(backupsDir, 'assets'), binDir, path.join(o.campaignDir, '.runtime', 'tmp')].map((d) => d + path.sep);
 
-  async function scan(): Promise<Picture[]> {
+  /** `uses` false: what is there, without the search for who names it; then nothing counts as idle. */
+  async function scan(uses = true): Promise<Picture[]> {
     o.settle();
     const everything = (await Promise.all([o.campaignDir, o.scenesDir, o.stateDir, ...(o.kitDir ? [o.kitDir] : [])].map(filesUnder))).flat();
-    const found = await names.of(await sized(everything.filter((f) => !BYTES_RE.test(f) && !silent.some((d) => f.startsWith(d)))));
+    const found = !uses ? new Map<string, ReadonlySet<string>>() : await names.of(await sized(everything.filter((f) => !BYTES_RE.test(f) && !silent.some((d) => f.startsWith(d)))));
     const users = new Map<string, string[]>();
     for (const [file, named] of found) for (const n of named) users.set(n, [...users.get(n) ?? [], file]);
     const before = o.clock() - FRESH_MS;
@@ -135,7 +137,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
       const f = there.get(a.id);
       const by = users.get(a.id) ?? [];
       // by the file, not the index alone: the same picture sent again keeps its first date there
-      return f ? [{ ...f, at: Math.max(a.at, f.at), id: a.id, scene: null, name: a.name, w: a.w, h: a.h, by, ...(a.kind === 'sound' ? { sound: true as const, idle: false } : { idle: by.length === 0 && a.at < before && f.at < before }) }] : [];
+      return f ? [{ ...f, at: Math.max(a.at, f.at), id: a.id, scene: null, name: a.name, w: a.w, h: a.h, by, ...(a.kind === 'sound' ? { sound: true as const, idle: false } : { idle: uses && by.length === 0 && a.at < before && f.at < before }) }] : [];
     });
 
     const ofScenes = await Promise.all(o.scenes().map(async (id): Promise<Picture[]> => {
@@ -152,7 +154,7 @@ export function openPictures(o: PicturesOptions): PicturesApi {
         const name = path.basename(f.file);
         const by = (users.get(name) ?? []).filter((u) => homes.some((d) => u.startsWith(d)));
         if (current.has(name) && !by.includes(mapFile)) by.push(mapFile);
-        return { ...f, id: name, scene: id, name, by, idle: by.length === 0 && kept > 1 && f.at < before };
+        return { ...f, id: name, scene: id, name, by, idle: uses && by.length === 0 && kept > 1 && f.at < before };
       });
     }));
     return [...pictures, ...ofScenes.flat()];

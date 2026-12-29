@@ -77,6 +77,22 @@ const touchedOf = <T>(r: OpResult<T>) => {
 };
 
 describe('char:create', () => {
+  test('the GM makes a whole sheet at once: counters under the ids it names, and what spends them', () => {
+    const w = table();
+    const add = (id: string) => ({ op: 'add', name: 'Ячейки', cur: 2, max: 2, id, reset: 'long' }) as const;
+    const { id } = ok(charCreate(w, GM, { kind: 'pc', name: 'Рин', init: { counters: [add('slots'), add('slots')], ops: [
+      { op: 'set', set: { level: 1, class: 'Волшебница' } },
+      { op: 'add', list: 'features', item: { name: 'Заклинания', when: 'passive', text: '', source: 'class', counter: 'slots', bonuses: [] } },
+    ] } }, opEnv()));
+    const c = w.char(id)!;
+    assert.deepEqual([c.class, c.features[0].counter, c.vitals.counters[0]], ['Волшебница', 'slots', { id: 'slots', name: 'Ячейки', cur: 2, max: 2, reset: 'long', pinned: true }]);
+    assert.notEqual(c.vitals.counters[1].id, 'slots', 'an id that is taken is replaced');
+    // a sheet that does not hold together makes nobody
+    const before = [...w.chars()].length;
+    assert.notEqual(code(charCreate(w, GM, { kind: 'pc', name: 'Мио', init: { ops: [{ op: 'remove', list: 'attacks', id: 'none' }] } }, opEnv())), 'ok');
+    assert.equal([...w.chars()].length, before);
+  });
+
   test('the GM makes an NPC with an id that does not hold its name, the defaults and the default look', () => {
     const w = table();
     const r = charCreate(w, GM, { kind: 'npc', name: 'Болотник 2 яруса' }, opEnv());

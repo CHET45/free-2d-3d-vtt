@@ -14,6 +14,7 @@ import { mayEditObjects } from '../shared/permissions.ts';
 import type { Ack, LibOp, LibraryListing, RemovedItem } from '../shared/protocol.ts';
 import { decodeJsonText } from '../shared/validate.ts';
 import type { Actor } from '../shared/view.ts';
+import { fewAtOnce } from './few-at-once.ts';
 import { readCapped, removeGuarded, replaceGuarded, sha256 } from './store/atomic.ts';
 import type { Backups } from './store/backups.ts';
 
@@ -110,10 +111,10 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
   /** What tells one state of the folder from another without reading its files. */
   async function printOf(): Promise<string> {
     const names = await jsonNames(dir);
-    return JSON.stringify(await Promise.all(names.map(async (name) => {
+    return JSON.stringify(await fewAtOnce(names, async (name) => {
       const s = await stat(path.join(dir, name)).catch(() => null);
       return s === null ? [name] : [name, s.size, s.mtimeMs];
-    })));
+    }));
   }
 
   async function keptItems(): Promise<LibraryItem[]> {
@@ -129,15 +130,17 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
   async function list(): Promise<Listing> {
     const items: LibraryItem[] = [];
     const issues: Issue[] = [];
-    for (const name of await jsonNames(dir)) {
+    const names = await jsonNames(dir);
+    const read = await fewAtOnce(names, async (name) => (isId(name.slice(0, -'.json'.length)) ? readCapped(path.join(dir, name), LIMITS.fileBytes.library) : null));
+    for (const [i, name] of names.entries()) {
       const id = name.slice(0, -'.json'.length);
       // Issue has no member for the file, and its path stays the pointer inside it
       const one = (issue: Issue) => issues.push({ ...issue, msg: `${name}: ${issue.msg}` });
-      if (!isId(id)) {
+      const r = read[i];
+      if (r === null) {
         one({ path: '', code: 'name', msg: NAME_RULE, level: 'error' });
         continue;
       }
-      const r = await readCapped(path.join(dir, name), LIMITS.fileBytes.library);
       // removed between the listing and the read: it is no longer part of the library
       if (r.state === 'missing') continue;
       if (r.state === 'busy') {

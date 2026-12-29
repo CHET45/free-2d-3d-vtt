@@ -74,7 +74,8 @@ button.sh-chip:hover { background: var(--bg3); }
 /* beside a dock it ends before the dock: under it lie the last lines of what is read there */
 .sh-above > .sh-wait { max-width: min(100%, var(--sh-free, 100%) - 2 * var(--gutter, 16px)); }
 /* The strip of the tool in the hand (hud-buttons.ts): right over the panel, under the toasts */
-.sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px; }
+.sh-options { order: 10; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 13px;
+  box-sizing: border-box; max-width: calc(var(--sh-right, 100%) - 2 * var(--gutter, 16px)); translate: min(0px, var(--sh-right, 100%) - var(--gutter, 16px) - var(--sh-hx) - 50%); }
 .sh-options[hidden] { display: none; }
 .sh-opt { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
 /* a dock that covers the scene of a phone (shell.ts): the strip would lie over what is typed there, and its tool has nothing

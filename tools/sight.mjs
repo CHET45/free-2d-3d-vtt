@@ -172,6 +172,7 @@ export async function sightTool(args, { log = console.log, fail = console.error,
     if (sight.bytes.length > budget.bytes) over.push(`байт ${fmt(sight.bytes.length)} > ${fmt(budget.bytes)}`);
     log(`Бюджет сцены: треугольников ${fmt(tris)} из ${fmt(budget.tris)}, байт ${fmt(sight.bytes.length)} из ${fmt(budget.bytes)}; `
       + `замкнутых тел ${fmt(mesh.solids.length - 1)}; закрывают обзор сейчас ${occluders}, делят клетки ${splitters} (двери, клетки, состояния)`);
+    if (sight.merged > 0) log(`  Как нарисовано, сцена больше пределов: треугольники одной поверхности слиты, с точностью ${sight.merged * 1000} мм.`);
     log(`  Пределы сервера: треугольников ${fmt(LIMITS.sight.tris)}, вершин ${fmt(LIMITS.sight.vertices)}, байт ${fmt(LIMITS.sight.bytes)}.`);
     const same = existsSync(file) && sightHash(new Uint8Array(readFileSync(file))) === sight.hash;
     log(same ? `${rel} совпадает со сборкой.` : `${rel} ${existsSync(file) ? 'от другой сборки' : 'нет'}.`);
