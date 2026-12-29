@@ -4,7 +4,8 @@ import { FakeEvent, dom, byText, click, text } from '../../table/ui/fake-html.mj
 import { gm, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mountWorkshopDesk } from './workshop-desk.ts';
+import { nothing, render } from 'lit-html';
+import { mountWorkshopDesk, workshopRow } from './workshop-desk.ts';
 
 const later = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
@@ -68,7 +69,7 @@ test('a new character: what the file asks of abilities is read before «Прин
   document.body.append(host);
   mountWorkshopDesk(host, b.table, { onShow: () => {} });
   dom.flush();
-  assert.deepEqual([...host.querySelectorAll('a')].map((a) => a.getAttribute('download')), ['rin.character.zip', 'rin.gm.character.zip']);
+  assert.deepEqual([...host.querySelectorAll('a[download]')].map((a) => a.getAttribute('download')), ['Рин.character.zip', 'Рин.gm.character.zip']);
   assert.match(text(host), /игроку его не отдавайте/);
   const input = host.querySelector('input[type="file"]');
   input.files = [{ name: 'rin.character.zip' }];
@@ -82,7 +83,7 @@ test('beside the archive of a character: the whole one while the GM keeps an abi
   const item = (of) => ({ id: 'wand', name: 'Жезл', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], attack: null, ability: of, counter: null, by: '' });
   const records = (of) => ({ people: [], diary: [], pages: [], inventory: { vis: {}, items: [item(of)] } });
   let bench;
-  const seen = (host) => [[...host.querySelectorAll('a')].map((a) => a.getAttribute('href').replace('/gm/api/workshop/', '')), /не старее этой версии/.test(text(host))];
+  const seen = (host) => [[...host.querySelectorAll('a[download]')].map((a) => a.getAttribute('href').replace('/gm/api/workshop/', '')), /не старее этой версии/.test(text(host))];
   const shown = (abilities, of) => {
     dom.reset();
     const b = bench = tableBench({ role: 'gm' });
@@ -100,4 +101,45 @@ test('beside the archive of a character: the whole one while the GM keeps an abi
   // the ability is opened to the players while the page stands
   bench.delta({ abilities: [ability('doom')] });
   assert.deepEqual(seen(document.body.lastChild), [['file/rin'], true]);
+});
+
+test('the workshop opens in a tab of its own: empty from the archives, with the character from his «⋯»; a template has no such row', () => {
+  dom.reset();
+  const { table } = tableBench();
+  const host = document.createElement('div');
+  document.body.append(host);
+  mountWorkshopDesk(host, table, { onShow: () => {} });
+  dom.flush();
+  const link = byText(host, 'a', 'Открыть мастерскую');
+  assert.deepEqual([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')], ['/gm/workshop/', '_blank', 'noopener']);
+  render(workshopRow(gm('rin', 'Рин', { kind: 'pc' })), host);
+  assert.equal(byText(host, 'a', 'Править в мастерской').getAttribute('href'), '/gm/workshop/?char=rin');
+  assert.equal(workshopRow(gm('ogre', 'Огр', { kind: 'npc' })), nothing);
+});
+
+test('a new character came with an archive: the advice to give it to a player stays only while nobody holds it', async () => {
+  dom.reset();
+  globalThis.fetch = async (url) => ({
+    ok: true, status: 200,
+    json: async () => (url.includes('/read') ? { look: { ...LOOK, id: 'mio', name: 'Мио', fresh: true, owner: null, changes: [] } } : url.includes('/accept') ? { name: 'Мио' } : { things: [] }),
+  });
+  const b = tableBench({ role: 'gm' });
+  b.connect(snapshot({ you: { role: 'gm' } }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  mountWorkshopDesk(host, b.table, { onShow: () => {} });
+  const input = host.querySelector('input[type="file"]');
+  input.files = [{ name: 'Мио.character.zip' }];
+  input.dispatchEvent(new FakeEvent('change'));
+  await later();
+  click(byText(host, 'button', 'Принять'));
+  await later();
+  const said = () => text(host.querySelector('[role="status"]'));
+  assert.equal(said(), '«Мио» теперь в кампании.', 'the character itself has not come yet');
+  b.delta({ chars: [gm('mio', 'Мио', { kind: 'pc', owner: null })] });
+  dom.flush();
+  assert.equal(said(), '«Мио» теперь в кампании. Отдайте персонажа игроку: «⋯» → «Назначить игроку…».');
+  b.delta({ chars: [gm('mio', 'Мио', { kind: 'pc', owner: 'Аня', rev: 2 })] });
+  dom.flush();
+  assert.equal(said(), '«Мио» теперь в кампании.', 'given: nothing left to advise');
 });

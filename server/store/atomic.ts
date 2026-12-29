@@ -71,6 +71,14 @@ export const unwrittenText = (msg: string): string => (msg.includes(FULL) ? 'С�
   : msg.includes(HELD) ? 'Стол не сохраняется: файл кампании держит другая программа. Закройте её (это может быть редактор, антивирус или OneDrive) и не останавливайте стол: изменения пока только в памяти, он запишет их сам.'
   : `Стол не сохраняется: ${msg}. Проверьте диск, где лежит кампания, и не останавливайте стол: он запишет всё сам, как только сможет.`);
 
+/** For the GM whose request the disk refused; null: `reason` alone knows no way out. */
+export function undoneText(why: string): string | null {
+  if (why.includes(GONE)) return 'Не получилось: папки кампании нет на прежнем месте. Подключите её диск или верните папку туда, где она была, и попробуйте ещё раз.';
+  if (why.includes(FULL)) return 'Не получилось: нет места на диске. Освободите место там, где лежит кампания, и попробуйте ещё раз.';
+  if (why.includes(HELD)) return 'Не получилось: файл кампании держит другая программа. Закройте её (это может быть редактор, антивирус или OneDrive) и попробуйте ещё раз.';
+  return null;
+}
+
 /** So many files are named to the GM, the rest are counted. */
 const NAMED = 5;
 /** The words for a GM whose files gave way to the table; `files`: each with the folder its bytes are in. Not empty. */
@@ -607,12 +615,18 @@ function pause(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+const SETTLE_MS = 300;
+/** Those that were waited for in vain: a disk that hangs costs a process that exits this wait once, not at every file it asks about. */
+const hung = new WeakSet<Flight>();
 /**
- * Waits, at most a third of a second, until a rename already given to the system is done: started after the check of
+ * Waits, at most `SETTLE_MS`, until a rename already given to the system is done: started after the check of
  * the bytes, it could otherwise put an older state over the last one a process writes before it exits.
  */
 export function settleFlight(flight: Flight): void {
-  for (let i = 0; i < 60 && flight.moving !== null && fs.existsSync(flight.moving); i++) pause(5);
+  const going = () => flight.moving !== null && fs.existsSync(flight.moving);
+  if (hung.has(flight) || !going()) return;
+  // by the clock: a pause of 5 ms takes 15 on Windows
+  for (const till = performance.now() + SETTLE_MS; going(); pause(5)) if (performance.now() >= till) return void hung.add(flight);
 }
 
 /**
@@ -625,8 +639,7 @@ export function replaceGuardedSync(file: string, bytes: Buffer, expect: string |
   try {
     mayWrite(file);
     if (other) {
-      // who stopped it has waited for it (`settleFlight`)
-      if (!other.flight.stopped) settleFlight(other.flight);
+      settleFlight(other.flight);
       if (other.flight.moving !== null && fs.existsSync(other.flight.moving)) return 'busy';
     }
     if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';

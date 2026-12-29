@@ -44,6 +44,8 @@ try {
   must((await (await ask('/scene.json')).json()).id === 'example-2d', 'the table opens on the flat example');
   must((await ask('/')).status === 200, 'the page of the players is built');
   const gm = key();
+  must((await (await ask('/gm/workshop/', { headers: { cookie: `gmkey=${gm}` } })).text()).includes('<script type="module"'), 'the character workshop is built');
+  for (const file of ['CREDITS.md', 'licenses/Apache-2.0.txt']) must((await ask(`/gm/workshop/${file}`, { headers: { cookie: `gmkey=${gm}` } })).status === 200, `with ${file}`);
   docker(['exec', '-T', 'table', 'sh', '-c', `cp scenes/example-2d/map.webp /data/campaign/assets/${'a1'.repeat(10)}.webp`]);
   const made = await ask('/gm/api/scenes/new', {
     method: 'POST', headers: { 'Content-Type': 'application/json', cookie: `gmkey=${gm}`, origin: SITE },

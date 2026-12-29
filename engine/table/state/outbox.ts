@@ -52,6 +52,8 @@ export interface Outbox<P> {
   /** The unsent or in-flight patch of one lane, or null. */
   peek(entity: EntityKey, lane: Lane): P | null;
   pending(entity?: EntityKey): boolean;
+  /** The presses (`step` of push) with an edit here that has no answer yet: `sent`, those with one that has left; else with a draft. */
+  steps(sent: boolean): Set<string>;
   /**
    * Forget the unsent and the in-flight patch of one lane; an answer to the latter no longer counts. A text refused
    * with `conflict` needs it: a draft typed meanwhile carries the outdated base and would only be refused again.
@@ -249,6 +251,17 @@ export function createOutbox<P>(deps: OutboxDeps<P>): Outbox<P> {
 
     pending(entity) {
       return entity === undefined ? entities.size > 0 : entities.has(entity);
+    },
+
+    steps(sent) {
+      const out = new Set<string>();
+      for (const lanes of entities.values()) {
+        for (const slot of lanes.values()) {
+          const step = sent ? slot.sentStep : slot.step;
+          if (step !== undefined && (sent ? slot.flying ?? slot.again : slot.dirty) !== null) out.add(step);
+        }
+      }
+      return out;
     },
 
     drop(entity, lane) {

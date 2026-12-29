@@ -84,6 +84,8 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     });
   };
 
+  /** He closed it without choosing: a link that comes back asks him no more. */
+  let shut = false;
   /** Gives the focus back to what had it before the lobby opened (the menu's button), once it closes. */
   let giveBack: (() => void) | null = null;
 
@@ -92,6 +94,7 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
       keepTabInModals();
       giveBack = focusReturn(() => host);
       isOpen = true;
+      shut = false;
       byHand = manual;
       step = 'main';
       claimNote = createNote = renameNote = mainNote = null;
@@ -113,8 +116,15 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     giveBack = null;
   }
 
-  /** No lobby when the choice is made already or one character makes it. */
-  function decide(): void {
+  function shutIt(): void {
+    shut = true;
+    close();
+  }
+
+  /** No lobby when the choice is made already or one character makes it. `again`: the link came back, and nothing else. */
+  function decide(again = false): void {
+    // the words stay until the page is told of the table, whatever was chosen here before
+    if (store.atDoor()) return show(false);
     if (store.mainChar() !== null || store.watching()) {
       if (!byHand) close();
       return;
@@ -128,7 +138,7 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
         return;
       }
     }
-    show(false);
+    if (!again || !shut) show(false);
   }
 
   /** Puts the character played on the scene when it may be; says why when acting is what stops it. */
@@ -216,7 +226,29 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
   function watch(): void {
     store.setWatching(true);
     store.setMainChar(null);
-    close();
+    // at the door there is nothing to see yet: it asks first (`askToWatch`), and closes once it is shown the table
+    if (!store.atDoor()) close();
+  }
+
+  /** The link to the server, by its number: each has its own word of who watches. */
+  let link = 0;
+  let askedOn = -1;
+  let watchNote: string | null = null;
+  /** A page at the door that chose to watch says so, once a link: the server keeps the choice for the link alone. */
+  async function askToWatch(): Promise<void> {
+    if (!store.atDoor() || !store.watching() || store.phase() !== 'ready' || askedOn === link) return;
+    const on = (askedOn = link);
+    watchNote = null;
+    view.refresh();
+    const res = await store.watchDoor();
+    // the link went meanwhile: it is asked anew over the next one
+    if (on !== link) return;
+    askedOn = -1;
+    if (!res.ok && store.atDoor()) {
+      store.setWatching(false);
+      watchNote = sentence(errorText(res));
+    }
+    view.refresh();
   }
 
   function toRename(): void {
@@ -230,7 +262,8 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     view.refresh();
   }
 
-  async function rename(): Promise<void> {
+  /** `carry`: his characters go with him; false: he is another player at the same computer, and they stay where they are. */
+  async function rename(carry: boolean): Promise<void> {
     const input = renameInput;
     if (!input || busy.has('rename')) return;
     const to = parseText(input.value, { max: LIMITS.playerName, required: true });
@@ -244,17 +277,16 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     busy.add('rename');
     renameNote = null;
     view.refresh();
-    // the choice to leave the characters behind is on the follow-up list: a rename always asks to carry them
-    const res = await store.rename(to, true);
+    const res = await store.rename(to, carry);
     busy.delete('rename');
     if (!res.ok) {
       renameNote = sentence(errorText(res));
       view.refresh();
       return;
     }
-    table.toast(t`Теперь вы «${res.name}». Перенесено персонажей: ${res.carried}`);
+    table.toast(carry && hadCharacters ? t`Теперь вы «${res.name}». Перенесено персонажей: ${res.carried}` : t`Теперь вы «${res.name}»`);
     // a new spelling of the same name keeps its characters: the server carries nothing because nothing has to move
-    const leftBehind = res.carried === 0 && hadCharacters && nameKey(res.name) !== fromKey;
+    const leftBehind = carry && res.carried === 0 && hadCharacters && nameKey(res.name) !== fromKey;
     mainNote = leftBehind ? t`Имя «${res.name}» уже занято: персонажи остались за прежним именем.` : null;
     step = 'main';
     view.refresh();
@@ -265,7 +297,7 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
   const onKey = (e: KeyboardEvent) => {
     if (!isOpen || e.key !== 'Escape') return;
     if (step === 'rename') back();
-    else if (byHand) close();
+    else if (byHand && !store.atDoor()) shutIt();
     else return;
     e.stopPropagation();
   };
@@ -292,7 +324,8 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
           ? t('Ведущий видит вашу просьбу: как только он пустит вас, стол откроется сам.')
           : t('Ведущий сейчас не на связи: он увидит просьбу, когда придёт. Страницу можно не закрывать.')}`}</p>
       <p class="hint">${t('Другой браузер, окно инкогнито или очищенная память браузера для стола тоже новое устройство.')}</p>
-      <div class="lobby-actions"><button class="btn" type="button" @click=${watch}>${t('Смотреть без персонажа')}</button>
+      ${watchNote ? html`<p class="lobby-error" role="alert">${watchNote}</p>` : nothing}
+      <div class="lobby-actions"><button class="btn" type="button" ?disabled=${store.atDoor() && (offline || askedOn === link)} @click=${watch}>${t('Смотреть без персонажа')}</button>
         <button class="btn" type="button" ?disabled=${offline} @click=${toRename}>${t('Сменить имя')}</button>
         ${state === 'refused' ? html`<button class="btn primary" type="button" @click=${() => location.reload()}>${t('Попроситься ещё раз')}</button>` : nothing}</div>`;
   }
@@ -386,15 +419,26 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
 
   function renameStep(): Tpl {
     const me = store.me();
-    const offline = store.phase() !== 'ready';
+    const off = store.phase() !== 'ready' || busy.has('rename');
+    const mine = store.myChars();
+    // with characters Enter only leads to the question, never to an answer: somebody else at the same computer would take them away unawares
+    const enter = (e: KeyboardEvent): void => {
+      if (e.key !== 'Enter') return;
+      if (mine.length === 0) return void rename(true);
+      e.preventDefault();
+      host.querySelector<HTMLElement>('.lobby-whose')?.focus();
+    };
     return html`<h2 id="lobby-title">${t('Новое имя')}</h2>
-      ${store.myChars().length ? html`<p class="hint">${t('Персонажи привязаны к имени. Их можно перенести на новое, если оно свободно.')}</p>` : nothing}
+      ${mine.length ? html`<p class="hint lobby-whose" tabindex="-1">${mine.length > 1 ? t`За ником «${me.name}» персонажи: ${mine.map((c) => c.name).join(', ')}. Вы берёте их с собой или вы другой игрок за этим компьютером?`
+        : t`За ником «${me.name}» персонаж «${mine[0].name}». Вы берёте его с собой или вы другой игрок за этим компьютером?`}</p>` : nothing}
       <input class="inp" aria-label=${t('Новое имя')} maxlength=${LIMITS.playerName} .value=${me.role === 'player' ? me.name : ''}
-        ${ref(takeRename)} @input=${clearInvalid} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && void rename()}>
+        ${ref(takeRename)} @input=${clearInvalid} @keydown=${enter}>
       ${renameNote ? html`<p class="lobby-error" role="alert">${renameNote}</p>` : nothing}
       <div class="lobby-actions">
         <button class="btn" type="button" @click=${back}>${t('Отмена')}</button>
-        <button class="btn primary" type="button" ?disabled=${offline || busy.has('rename')} @click=${() => void rename()}>${t('Сменить')}</button>
+        ${mine.length ? html`<button class="btn" type="button" ?disabled=${off} @click=${() => void rename(false)}>${t('Я другой игрок')}</button>
+        <button class="btn primary" type="button" ?disabled=${off} @click=${() => void rename(true)}>${mine.length > 1 ? t('Взять их с собой') : t('Взять его с собой')}</button>`
+          : html`<button class="btn primary" type="button" ?disabled=${off} @click=${() => void rename(true)}>${t('Сменить')}</button>`}
       </div>`;
   }
 
@@ -403,7 +447,7 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     if (!isOpen) return nothing;
     return html`<div class="lobby" data-modal role="dialog" aria-modal="true" aria-labelledby="lobby-title">
       <div class="panel lobby-card" tabindex="-1" ${ref(takeCard)}>
-        ${byHand ? html`<button class="icon-btn small lobby-close" type="button" aria-label=${t('Закрыть')} @click=${close}>×</button>` : nothing}
+        ${!store.atDoor() && (byHand || store.me().role === 'player') ? html`<button class="icon-btn small lobby-close" type="button" aria-label=${t('Закрыть')} @click=${shutIt}>×</button>` : nothing}
         ${step === 'rename' && !byLink(store.me()) ? renameStep() : mainStep()}
         <p class="lobby-foot">${otherLang}</p>
       </div>
@@ -432,22 +476,34 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
     view.refresh();
   });
 
-  // while the page waits and has not asked to watch, nothing of the table shows behind the words (style.css)
-  const shade = (): void => void document.body.classList.toggle('at-door', store.waiting() !== null && !store.watching());
+  // behind the words of a page at the door nothing of the scene shows (style.css); who plays or watches while he waits sees on
+  const shade = (): void => void document.body.classList.toggle('at-door', store.atDoor());
   shade();
+  let dark = store.atDoor();
   // the GM is asked: the page says so; let in, it asks whom to play as after any joining
   let waited = store.waiting() !== null;
+  let askedFor = store.waiting()?.name ?? '';
   store.on('selection', () => {
     shade();
+    const was = dark;
+    dark = store.atDoor();
+    void askToWatch();
     const waits = store.waiting() !== null;
+    if (waits && waited && was !== dark) {
+      // shown the table as a watcher, or sent back to the door for want of room
+      if (dark) show(false);
+      else if (store.watching() && step === 'main') close();
+    }
+    askedFor = store.waiting()?.name ?? askedFor;
     if (waits === waited) return;
     waited = waits;
     if (waits) {
       if (step === 'rename') back();
-      if (!store.watching()) show(false);
+      if (dark || !store.watching()) show(false);
     } else if (store.me().role === 'player') {
       store.setWatching(false);
-      table.toast(t`Ведущий пустил вас под именем «${store.me().name}»`);
+      // he may have taken another name instead: then nobody let him in
+      if (nameKey(store.me().name) === nameKey(askedFor)) table.toast(t`Ведущий пустил вас под именем «${store.me().name}»`);
       decide();
     }
   });
@@ -456,11 +512,14 @@ export function mountLobby(table: Table, busyHere: () => boolean = () => false):
   store.on('phase', () => {
     const before = phase;
     phase = store.phase();
+    if (before === 'ready' && phase !== 'ready') link++;
     if (phase !== 'ready' || before === 'ready') return;
     seen = true;
-    decide();
+    decide(true);
+    void askToWatch();
   });
   if (seen) decide();
+  void askToWatch();
 
   return { open: () => show(true), close, refresh: () => view.refresh() };
 }

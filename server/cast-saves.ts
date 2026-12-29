@@ -28,6 +28,8 @@ export interface CastSaves {
 }
 
 export function createCastSaves(o: {
+  /** The scene on the table. */
+  scene: string;
   w: Pick<World, 'char' | 'token'>;
   journal: Pick<Journal, 'castAt' | 'saves'>;
   rollAsks: Pick<RollAsks, 'askSaves' | 'dropSave' | 'saves'>;
@@ -70,7 +72,8 @@ export function createCastSaves(o: {
   return {
     ask({ id, tokens, own }) {
       const gm = o.journal.castAt(id)?.gm;
-      if (!gm?.save) return { ok: false, code: 'not-found' };
+      // a cast of another scene took figurines of that one: one here may have the id of one there
+      if (!gm?.save || (gm.scene !== undefined && gm.scene !== o.scene)) return { ok: false, code: 'not-found' };
       const { stat } = gm.save;
       const had = new Map((gm.saves ?? []).map((s) => [s.token, s]));
       const rolled: JournalSave[] = [];

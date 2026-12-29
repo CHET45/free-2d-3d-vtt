@@ -15,10 +15,12 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import http from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dataDir, KIT_DIR, KITS, launcher, places, ROOT, sceneFolders } from '../tools/paths.mjs';
+import { dataDir, KIT_DIR, KITS, launcher, places, ROOT, sceneFolders, unfinished } from '../tools/paths.mjs';
+import { alive } from '../tools/one-at-a-time.mjs';
 import { SQUEEZED } from '../tools/squeeze.mjs';
+import { buildingPage } from './building-page.mjs';
 import { gmDevPath, privateDevPath } from './dev-source-paths.mjs';
 import { isTvEnter, TV_HEADERS, tvPage } from './tv-enter.mjs';
 import { ENTER_HEADERS, enterPage, GM_ENTER, gmLink } from './gm-enter.mjs';
@@ -265,8 +267,9 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
-function notFound(res) {
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+function notFound(res, headers = {}) {
+  // a file that a build has not written yet is there a moment later
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end('Not found');
 }
 
@@ -322,10 +325,32 @@ async function squeezed(file, since, accept) {
 /** A page of the table in the language the GM set for browsers that chose none (shared/i18n.ts reads the `lang`). */
 export const withLang = (html, lang) => html.replace(/<html lang="[^"]*"/, () => `<html lang="${lang}"`);
 
-/** @param lang the language to write into the page; without one, or for Russian, the file goes out as it was built */
-async function sendFile(req, res, root, rel, lang = 'ru') {
+/** No build writes a folder for so long: a mark this old is of one that was killed, whoever has its pid now. */
+const BUILDING_MS = 10 * 60_000;
+/**
+ * Whether a build writes the pages of this folder now (tools/build.mjs): its files are missing, or cut off in the middle. One
+ * that was killed leaves its mark with its pid for good; then the folder is served as it is, and so it is by a mark from the
+ * future, of a clock that was set back since (a file system may round a time up a little).
+ */
+function beingBuilt(root) {
+  try {
+    const age = Date.now() - statSync(unfinished(root)).mtimeMs;
+    return age > -3_000 && age < BUILDING_MS && alive(Number(readFileSync(unfinished(root), 'utf8')));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param lang the language to write into the page; without one, or for Russian, the file goes out as it was built
+ * @param headers what goes with the file, whatever it is; without them a page of html has those of every page
+ */
+async function sendFile(req, res, root, rel, lang = 'ru', headers = null) {
   const file = normalize(join(root, rel));
   if (!file.startsWith(root + sep)) return notFound(res);
+  // asked before anything is read: what is read in the middle of a build must not stay in the browser's cache
+  const building = beingBuilt(root);
+  if (building && extname(file).toLowerCase() === '.html') return buildingPage(res, lang);
   try {
     const s = await stat(file);
     if (!s.isFile()) return notFound(res);
@@ -336,13 +361,13 @@ async function sendFile(req, res, root, rel, lang = 'ru') {
     const hashed = rel.startsWith('assets/');
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-      'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Cache-Control': building ? 'no-store' : hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Content-Length': body.length,
       ...(SQUEEZED.has(extname(file).toLowerCase()) ? { Vary: 'Accept-Encoding' } : {}),
       ...(small ? { 'Content-Encoding': small.name } : {}),
-      ...(extname(file).toLowerCase() === '.html' ? PAGE_HEADERS : {}),
+      ...(headers ?? (extname(file).toLowerCase() === '.html' ? PAGE_HEADERS : {})),
     });
     res.end(body);
   } catch {
@@ -581,7 +606,7 @@ export function startTunnel(port, onLink, { exe = findCloudflared(), run = spawn
  * missing here is only read later, by the start itself.
  */
 export async function readAhead() {
-  for (const file of ['session.ts', 'scenes.ts', 'scene-data.ts', 'level.ts', 'place.ts', 'campaign-open.ts', 'campaign-restore.ts', 'campaign-archive.ts', 'portable-desk.ts', 'desk-http.ts', 'pictures.ts', 'storage.ts', 'kits.ts', 'home-screen.ts', 'new-version.ts', 'chronicle-files.ts', '../shared/source.ts', '../shared/lang/en.ts', '../shared/lang/checks-en.ts', '../engine/gm/lang/en.ts', 'lang/window-en.ts']) {
+  for (const file of ['session.ts', 'scenes.ts', 'scene-data.ts', 'level.ts', 'place.ts', 'campaign-open.ts', 'campaign-restore.ts', 'campaign-archive.ts', 'portable-desk.ts', 'desk-http.ts', 'pictures.ts', 'storage.ts', 'kits.ts', 'home-screen.ts', 'new-version.ts', 'workshop-page.ts', '../tools/workshop-fresh.mjs', 'chronicle-files.ts', '../shared/source.ts', '../shared/lang/en.ts', '../shared/lang/checks-en.ts', '../engine/gm/lang/en.ts', 'lang/window-en.ts']) {
     await import(pathToFileURL(join(HERE, file)).href);
   }
   // whether the sockets keep their limits: tried on two links of its own, once per process (session.ts asks for the answer)
@@ -606,7 +631,7 @@ export async function readAhead() {
  * @returns {Promise<{ port: number, once(): string, close(): Promise<void> }>} `once`: an address that opens the GM's page a
  *   single time, within PASS_MS, for a browser started by a command line (tools/open-page.mjs): it holds no key
  */
-export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, tunnelMissing = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, good = false, run, opened = '' }) {
+export async function startServer({ scene, port = 3000, host = null, publicUrl = null, proxy = null, tunnel = false, tunnelAhead = false, tunnelMissing = false, dev = false, campaignDir = places().campaignDir, scenesDir, distRoot = join(ROOT, 'dist'), stateDir = places().stateDir, keyFile = places().keyFile, carry, party, notice, good = false, run, opened = '', onLang }) {
   // dev mode serves the GM layer's sources: never to the network (devAddressProblem)
   const devProblem = devAddressProblem({ dev, host, publicUrl });
   if (devProblem) throw new Error(devProblem);
@@ -632,12 +657,15 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
   const { firstLayout } = await import(pathToFileURL(join(HERE, 'place.ts')).href);
   const { openDesk } = await import(pathToFileURL(join(HERE, 'portable-desk.ts')).href);
   const { openDeskHttp } = await import(pathToFileURL(join(HERE, 'desk-http.ts')).href);
+  const { attachmentHeader } = await import(pathToFileURL(join(ROOT, 'shared', 'file-name.ts')).href);
   const { PORTABLE_LIMITS } = await import(pathToFileURL(join(ROOT, 'shared', 'portable-assets.ts')).href);
   const { openPictures } = await import(pathToFileURL(join(HERE, 'pictures.ts')).href);
   const { openStorage } = await import(pathToFileURL(join(HERE, 'storage.ts')).href);
   const { giveAbilities, kitsState, takeKit } = await import(pathToFileURL(join(HERE, 'kits.ts')).href);
   const { iconFile, manifest, MANIFEST_PATH } = await import(pathToFileURL(join(HERE, 'home-screen.ts')).href);
   const { openNewVersion } = await import(pathToFileURL(join(HERE, 'new-version.ts')).href);
+  const { isBuilt, openWorkshopPage, workshopHeaders, WORKSHOP_PATH } = await import(pathToFileURL(join(HERE, 'workshop-page.ts')).href);
+  const { TABLE_WORKSHOP, workshopFresh } = await import(pathToFileURL(join(ROOT, 'tools', 'workshop-fresh.mjs')).href);
   const { SOURCE_URL } = await import(pathToFileURL(join(ROOT, 'shared', 'source.ts')).href);
   const { UPLOAD_CAPS } = await import(pathToFileURL(join(HERE, 'assets.ts')).href);
   const { distDir, findScene, listScenes, pageDir, sceneClash, sceneKind } = await import(pathToFileURL(join(ROOT, 'tools', 'config.mjs')).href);
@@ -678,7 +706,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
 
   const distPlayer = distDir(kind, scene, 'player', distRoot);
   /** The pages with the flat map raised (engine/map3d), at `/3d/` and `/gm/3d/`; a scene of code has none. */
-  const raisedDir = (page) => (kind === '2d' && (dev || existsSync(join(distDir(kind, scene, page, distRoot), 'index.html'))) ? distDir(kind, scene, page, distRoot) : null);
+  const raisedDir = (page) => {
+    if (kind !== '2d') return null;
+    const dir = distDir(kind, scene, page, distRoot);
+    return dev || existsSync(join(dir, 'index.html')) || beingBuilt(dir) ? dir : null;
+  };
   /** `rel`: the path under the page's own; without such a page its reader goes to the flat one, `home`. */
   const serveRaised = (req, res, path, search, home, page) => {
     const dir = raisedDir(page);
@@ -960,6 +992,26 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     settle: () => table.flushSync(),
     log: (line) => log.write(line),
   });
+  const workshopDir = join(distRoot, basename(TABLE_WORKSHOP));
+  const askWorkshop = openWorkshopPage({
+    fresh: () => workshopFresh(workshopDir),
+    async build() {
+      const { buildApart } = await import(pathToFileURL(join(ROOT, 'tools', 'build-apart.mjs')).href);
+      const { error } = await buildApart('--table', { script: join(ROOT, 'tools', 'build-workshop.mjs') });
+      if (error) log.write(`Мастерская не собралась: ${error}`);
+      return error;
+    },
+  });
+  /** The character workshop: `rel`, a file of its page. */
+  async function workshop(req, res, rel, search) {
+    const headers = workshopHeaders([req.headers.host, site === null ? undefined : new URL(site).host]);
+    if (rel !== 'index.html') return await isBuilt(workshopDir, rel) ? sendFile(req, res, workshopDir, rel, 'ru', headers) : notFound(res, headers);
+    const lang = table?.lang() ?? 'ru';
+    const answer = await askWorkshop(lang, search);
+    if (answer.page) return sendFile(req, res, workshopDir, rel, lang, headers);
+    res.writeHead(200, answer.headers);
+    res.end(answer.html);
+  }
   /** «Архивы мастерской»: an archive comes and goes as bytes, everything else as JSON. */
   async function deskApi(req, res, path, query) {
     const body = req.method === 'POST' ? await readBody(req, PORTABLE_LIMITS.file) : null;
@@ -969,7 +1021,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     if (!('file' in answer)) return sendJson(res, answer.code, answer.body);
     res.writeHead(200, {
       'Content-Type': 'application/zip', 'Content-Length': answer.file.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': `attachment; filename="${answer.file.name}"`,
+      // the plain name for a client that reads no other; the name of the character for every browser of today
+      'Content-Disposition': attachmentHeader(answer.file.name, answer.file.title),
     });
     res.end(answer.file.bytes);
   }
@@ -1042,6 +1095,8 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     // engine/net/scene-follow.ts
     if (opened && path.endsWith('/scene.json')) res.setHeader('X-Campaign', opened);
     if (path === '/scene.json' && req.method === 'GET') {
+      // to a page that keeps a personal link: the table looks at none, so it is to say who plays (engine/net/player-link.ts)
+      if (table?.admits({}) === true) res.setHeader('X-Entry', 'names');
       const data = level ?? map2d;
       if (!data) return sendJson(res, 200, { id: scene });
       return void data.forPlayers().then((page) => sendJson(res, 200, { id: scene, rev: page?.rev })).catch(() => notFound(res));
@@ -1155,6 +1210,11 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
         res.writeHead(302, { Location: onward('/gm/', url.search) });
         return res.end();
       }
+      if (path === '/gm/workshop') {
+        res.writeHead(302, { Location: onward(WORKSHOP_PATH, url.search) });
+        return res.end();
+      }
+      if (path.startsWith(WORKSHOP_PATH)) return void workshop(req, res, path.slice(WORKSHOP_PATH.length) || 'index.html', url.searchParams).catch(() => res.destroy());
       if (path === '/gm/3d' || path.startsWith('/gm/3d/')) return serveRaised(req, res, path, url.search, '/gm/', 'gm3d');
       const rel = path.slice('/gm/'.length) || 'index.html';
       if (dev) return serveDev(req, res, path, rel === 'index.html' ? 'gm' : null);
@@ -1216,6 +1276,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     hooks: HOOKS,
     isGmCookie: (header) => keyMatches(cookieKey(header)),
     log: (line) => log.write(line),
+    onLang,
     sightBuild: level ? level.sightBuild : gmBuild,
     // production reads the built page's id again now and then, so a rebuild while running stops the old geometry
     // serving at once; dev mode hashes the sources on each GM check instead (a reload follows every edit)

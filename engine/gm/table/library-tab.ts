@@ -5,6 +5,7 @@ import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
+import { ofPlayers } from '../../../shared/model.ts';
 import type { Id } from '../../../shared/model.ts';
 import type { RemovedItem, RosterEntry } from '../../../shared/protocol.ts';
 import type { CharView } from '../../../shared/view.ts';
@@ -17,6 +18,7 @@ import { mountView } from '../../table/ui/view.ts';
 import type { Tpl, View } from '../../table/ui/view.ts';
 import type { GmTab } from '../console.ts';
 import { removedList } from '../removed-list.ts';
+import { listedPlayers } from './listed-players.ts';
 import { heroesBlock } from './heroes.ts';
 import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
@@ -37,15 +39,18 @@ export function charChips(c: CharView, onScene: number): string[] {
 }
 
 /**
- * Whom a character can be given to: the names at the table now, then the owners the campaign already knows,
- * each name once however it is spelled.
+ * Whom a character can be given to: the names at the table now, then the players of the GM's list of personal links and
+ * the owners the campaign already knows, each name once however it is spelled. A player added a minute ago has no
+ * character and is not at the table yet: the list of links is the only place that knows him.
  */
-export function ownerChoices(roster: readonly RosterEntry[], chars: readonly CharView[]): { here: string[]; known: string[] } {
+export function ownerChoices(
+  roster: readonly RosterEntry[], chars: readonly CharView[], listed: readonly string[] = [],
+): { here: string[]; known: string[] } {
   const here: string[] = [];
   for (const r of roster) if (!here.some((n) => sameName(n, r.name))) here.push(r.name);
   const known: string[] = [];
-  for (const { owner } of chars) {
-    if (owner && !here.some((n) => sameName(n, owner)) && !known.some((n) => sameName(n, owner))) known.push(owner);
+  for (const name of [...listed, ...chars.map((c) => c.owner)]) {
+    if (name && !here.some((n) => sameName(n, name)) && !known.some((n) => sameName(n, name))) known.push(name);
   }
   known.sort(collator.compare);
   return { here, known };
@@ -59,7 +64,7 @@ export function deleteConfirm(name: string, onScene: number): string {
   return onScene > 0 ? t`Удалить «${name}»? Его фигурки на сцене (${onScene}) тоже исчезнут` : t`Удалить «${name}»?`;
 }
 
-/** «+ Персонаж» and «+ Шаблон»: the server makes it, its sheet opens with the name ready to be typed over. */
+/** «+ Персонаж» and «+ Пустой шаблон» (once «+ Шаблон», which was taken for a choice among ready ones): the server makes it, its sheet opens with the name ready to be typed over. */
 export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openSheet'>, kind: 'pc' | 'npc', made?: () => void): Promise<void> {
   const res = await table.store.createChar({ kind, name: kind === 'pc' ? t('Новый персонаж') : t('Новый шаблон') });
   if (!res.ok) {
@@ -69,9 +74,6 @@ export async function createNew(table: Pick<Table, 'store' | 'toast' | 'openShee
   made?.();
   table.openSheet({ char: res.id, token: null }, { fresh: true });
 }
-
-/** A character for a player, or already with one, and a companion of theirs: whoever plays it must see it. */
-const ofPlayers = (c: CharView): boolean => c.kind === 'pc' || c.owner !== null;
 
 /** What the place mode gets for «Поставить»: the character's own look, and «Скрытно» for all but the players' own. */
 export function placeRequest(table: Pick<Table, 'store' | 'toast'>, c: CharView, count: number): PlaceRequest {
@@ -96,7 +98,7 @@ export function placeRequest(table: Pick<Table, 'store' | 'toast'>, c: CharView,
  */
 export function assignList(table: Table, char: CharView, done: () => void, off: boolean): Tpl {
   const { store } = table;
-  const { here, known } = ownerChoices(store.roster(), store.chars());
+  const { here, known } = ownerChoices(store.roster(), store.chars(), listedPlayers(table));
   const give = (owner: string | null): void => {
     store.patchChar(char.id, { owner });
     done();
@@ -135,7 +137,11 @@ export interface FigureFind {
   set(text: string): void;
 }
 
-export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): View {
+/** What a page adds to the «⋯» of a character. */
+export type CharRow = (c: CharView) => Tpl | typeof nothing;
+
+/** `top`: a host on top of the section, where «Готовые герои» stand while no player has a character. */
+export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind, top: HTMLElement | null = null, more: CharRow = () => nothing): View {
   const { store, ctx } = table;
   let visible = false;
   /** The row whose «⋯» is open, and what it shows. */
@@ -236,6 +242,7 @@ export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): Vie
           menu = { id: c.id, view: 'assign' };
           view.refresh();
         }}>${t('Назначить игроку…')}</button>
+        ${more(c)}
         ${twoStep(t('Удалить'), deleteConfirm(c.name, onScene), () => remove(c), { cls: 'gm-danger', disabled: off })}
       </div>` : nothing}
       ${open === 'assign' ? assignList(table, c, closeMenu, off) : nothing}
@@ -243,11 +250,11 @@ export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): Vie
   };
 
   const heroes = heroesBlock(table, {
-    host: tab.body,
+    host: top?.parentElement ?? tab.body,
     assign: (c, done, off) => assignList(table, c, done, off),
     place,
     chips: (c) => charChips(c, store.tokensOf(c.id).length),
-  }, () => view.refresh());
+  }, () => refresh());
 
   const template = (): Tpl => {
     const off = store.phase() !== 'ready';
@@ -258,17 +265,28 @@ export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): Vie
     return html`${heroes.template(off)}<div class="gm-lib-top"><h3 class="gm-group-title gm-lib-title">${t('Поставить из персонажей')}</h3>
         ${hiddenBox(off, t('Игроки не увидят фигурки, пока вы их не покажете. Персонажи игроков и их спутники всегда на виду'))}</div>
       <div class="gm-lib-head">
-        <button class="btn" type="button" ?disabled=${off} @click=${() => make('pc')}>${t('+ Персонаж')}</button>
-        <button class="btn" type="button" ?disabled=${off} @click=${() => make('npc')}>${t('+ Шаблон')}</button>
+        <button class="btn" type="button" ?disabled=${off} title=${t('Новый пустой персонаж для игрока: откроется его лист')} @click=${() => make('pc')}>${t('+ Персонаж')}</button>
+        <button class="btn" type="button" ?disabled=${off}
+          title=${t('Новый пустой шаблон NPC: откроется его лист. Противники с готовыми числами лежат выше, в «Готовых противниках»')} @click=${() => make('npc')}>${t('+ Пустой шаблон')}</button>
       </div>
       ${chars.length === 0
-        ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Шаблон» — для NPC, которых ставят много раз.')}</p>`
+        ? html`<p class="gm-empty">${t('Персонажей пока нет. «+ Персонаж» — для игрока, «+ Пустой шаблон» — для NPC, которых ставят много раз.')}</p>`
         : found.length === 0 ? html`<p class="gm-empty">${t('Ничего не нашлось.')}</p>`
         : html`<ul class="gm-llist">${repeat(found, (c) => c.id, (c) => row(c, off))}</ul>`}
       ${removedList(removed, off || returning, (r) => void bringBack(r), t('Персонаж вернётся с тем же листом и тем же владельцем. Фигурку поставьте сами.'))}`;
   };
 
   const view = mountView(tab.body, store, ['chars', 'tokens', 'roster', 'phase'], template, () => visible);
+  const above = top && mountView(top, store, ['chars', 'tokens', 'roster', 'phase'], () => {
+    const block = heroes.template(store.phase() !== 'ready', 'top');
+    // an empty host would still take its gap of the section
+    top.hidden = block === nothing;
+    return block;
+  }, () => visible);
+  const refresh = (): void => {
+    above?.refresh();
+    view.refresh();
+  };
   const offHidden = onPlaceHidden(() => view.refresh());
   // Above the drag (30), the sheet (20) and the selection (10): one Escape closes the open «⋯» first
   const offKey = ctx.input.bindKey('Escape', () => visible && closeMenu(), 40);
@@ -276,7 +294,7 @@ export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): Vie
     visible = true;
     askedFor = null;
     heroes.shown();
-    view.refresh();
+    refresh();
   });
   tab.onHide(() => {
     visible = false;
@@ -285,10 +303,11 @@ export function mountLibraryTab(tab: GmTab, table: Table, find: FigureFind): Vie
 
   return {
     host: tab.body,
-    refresh: view.refresh,
+    refresh,
     dispose() {
       offHidden();
       offKey();
+      above?.dispose();
       view.dispose();
     },
   };

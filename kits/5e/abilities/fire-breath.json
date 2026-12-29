@@ -13,6 +13,7 @@
   "target": { "kind": "direction", "area": { "shape": "cone", "length": 15, "angle": 53 } },
   "roll": {
     "damage": "2d6",
+    "grows": [6, 11, 16],
     "save": {
       "stat": 1,
       "half": true

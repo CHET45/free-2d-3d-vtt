@@ -4,7 +4,7 @@
 // «Снять» for whoever may take it off.
 
 import { conditionName } from '../../../shared/conditions.ts';
-import { roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
+import { lastingLabel, roundsLabel, roundsLeft, startRound } from '../../../shared/lasting.ts';
 import type { Rounds } from '../../../shared/lasting.ts';
 import { FIRST_ROUND, passTurn } from '../../../shared/turn.ts';
 import type { Condition, Id } from '../../../shared/model.ts';
@@ -68,7 +68,7 @@ export function fallenHere(s: FallSource, id: Id): boolean {
 }
 
 /** A foe who lies there: the turn steps over him once everybody who sees him knows it. */
-function foeDown(s: FallSource & Pick<TableStore, 'charOf'>, id: Id): boolean {
+export function foeDown(s: FallSource & Pick<TableStore, 'charOf'>, id: Id): boolean {
   const c = s.charOf(id);
   return c !== undefined && c.kind !== 'pc' && c.owner === null && fallenHere(s, id);
 }
@@ -104,6 +104,39 @@ export function turnNames(s: FallSource & Pick<TableStore, 'charOf' | 'nameOf'>,
   const name = (x: TurnQueueView['list'][number]): string => x.known?.name ?? s.nameOf(x.token);
   const after = [...queue.list.slice(i + 1), ...queue.list.slice(0, i)].find((x) => x.over !== true);
   return { now: name(queue.list[i]), next: after === undefined || foeDown(s, after.token) ? '' : name(after) };
+}
+
+/**
+ * What stands on the faces of the order in place of a portrait: the first letter of the name; where others begin with the
+ * same one, the first letter after it as well that none of them has there: «Гр» and «Го» for Гром and гоблин. A name the
+ * others go on from («гоблин» beside «гоблин-шаман») keeps the one letter. No two names have the same: what is taken already
+ * gives way to another letter of the name, to two of them, at last to a number. The order the names stand in changes nothing.
+ */
+export function faceLetters(names: readonly string[]): Map<string, string> {
+  const plain = (name: string): string => name.trim().toLocaleLowerCase('ru');
+  const words = [...new Set(names.map(plain))].sort().map((word) => ({ word, letters: [...word] }));
+  const faces = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { word, letters } of words) {
+    const first = letters[0]?.toLocaleUpperCase('ru') ?? '?';
+    const rest = letters.map((x, at) => ({ x, at })).filter(({ x, at }) => at > 0 && /[\p{L}\p{N}]/u.test(x));
+    const alike = words.filter((w) => w.word !== word && w.letters[0] === letters[0]);
+    const own = alike.length === 0 ? [] : rest.filter(({ x, at }) => alike.every((w) => w.letters[at] !== x));
+    const tries = function* (): Generator<string> {
+      for (const { x } of own) yield first + x;
+      yield first;
+      for (const { x } of rest) yield first + x;
+      for (const a of rest) for (const b of rest) if (b.at > a.at) yield first + a.x + b.x;
+      for (let n = 2; ; n++) yield first + n;
+    };
+    for (const face of tries()) {
+      if (taken.has(face)) continue;
+      taken.add(face);
+      faces.set(word, face);
+      break;
+    }
+  }
+  return new Map(names.map((name) => [name, faces.get(plain(name))!]));
 }
 
 /** One lasting thing on a figurine as its chip shows it. */
@@ -184,7 +217,7 @@ export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
     const short = counts ? `${e.count}:` : name;
     const span = active !== null ? t`${active}-й раунд` : roundsLabel(rounds);
     out.push({
-      key: `e:${e.id}`, kind: 'effect', id: e.id, name, short, label: `${short} ${span}`, span, rounds, active,
+      key: `e:${e.id}`, kind: 'effect', id: e.id, name, short, label: active !== null ? `${short} ${span}` : lastingLabel(short, rounds), span, rounds, active,
       stages: active !== null ? (e.stages ?? []).slice(0, active) : [],
       color: e.color, from: e.by === '' ? UNKNOWN_SOURCE : tokenName(s, e.by), since, left: roundsLeft(rounds),
       canDrop: gm || mine || (caster !== undefined && isMine(me, caster)), hidden: e.hidden === true,
@@ -200,13 +233,20 @@ export function lastingChips(s: ChipSource, tokenId: Id): LastingChip[] {
   for (const cond of conditionsOf(tok, c)) {
     const name = cond.n === null ? conditionName(cond.id) : `${conditionName(cond.id)} ${cond.n}`;
     out.push({
-      key: `c:${cond.id}`, kind: 'condition', id: cond.id, name, short: name, label: `${name} ${roundsLabel(cond.rounds)}`, span: roundsLabel(cond.rounds), active: null, stages: [],
+      key: `c:${cond.id}`, kind: 'condition', id: cond.id, name, short: name, label: lastingLabel(name, cond.rounds), span: roundsLabel(cond.rounds), active: null, stages: [],
       rounds: cond.rounds, color: null, from: null, since: startRound(round, cond.rounds), left: roundsLeft(cond.rounds),
       canDrop: gm || mine, hidden: false,
     });
   }
   return out;
 }
+
+/**
+ * What a chip under a figurine writes after its name: «ещё 2 р.», «последний раунд», «∞», or «3-й раунд» of an effect that
+ * counts its rounds. Never «1/2»: beside a name the round of the duration read as a half.
+ */
+export const chipTail = (chip: Pick<LastingChip, 'active' | 'rounds' | 'span' | 'left'>): string =>
+  chip.active !== null ? chip.span : chip.rounds === null ? '∞' : chip.left;
 
 /** The lines of a chip's details: what, from whom, since which round, what is left. */
 export function chipDetails(chip: LastingChip): string[] {

@@ -73,6 +73,9 @@ function relOf(campaignDir: string, file: string): string {
   return rel.split(path.sep).join('/');
 }
 
+/** Files a GM may edit by hand; the switches, the relay and the index of files are the server's own. */
+const BY_HAND: ReadonlySet<string> = new Set(['tables', 'objects', 'masks', 'walls', 'sketches', 'players']);
+
 /**
  * `corrupt`: the file could not be used. Its bytes were copied to backups as .corrupt (beside the file when the
  * spec has no backups) and stay in place until the first write; `from` tells what is used instead.
@@ -414,8 +417,7 @@ export async function openOwned<T>(
   function reportOutside(): void {
     if (older) {
       env.log(`Файл ${rel} из вернувшейся папки кампании старее стола и перезаписан; копия ${spec.backups ? 'в backups' : 'рядом с ним'}`);
-      // what the server alone keeps nobody edits
-      if (edited && spec.collection === 'tables') env.overwritten?.(rel, `backups/${spec.collection}/${spec.id}`);
+      if (edited && BY_HAND.has(spec.collection)) env.overwritten?.(rel, `backups/${spec.collection}/${spec.id}`);
       return;
     }
     // the GM can act on a changed table; the index and the relay state are the server's own bookkeeping

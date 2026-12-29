@@ -12,7 +12,7 @@ import type { Actor } from '../shared/view.ts';
 import type { ChronicleBody } from './chronicle.ts';
 import { NO_PRINT, printOf } from './name-binds.ts';
 import type { NameBinds, Print } from './name-binds.ts';
-import { createNameDoor } from './name-door.ts';
+import { atDoor, createNameDoor } from './name-door.ts';
 import type { NameDoor } from './name-door.ts';
 import { passOf } from './player-keys.ts';
 import type { Pass, PlayerKeys } from './player-keys.ts';
@@ -281,23 +281,26 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
   const lockedOut = (s: TableSocket): Promise<Ack<never>> | null =>
     (keys.keyed() && s.data.actor.role !== 'gm' ? Promise.resolve({ ok: false, code: 'forbidden' }) : null);
 
+  /** Seats a page anew: under the name, or (null) as a watcher, at the door or past it. */
+  function become(s: TableSocket, name: string | null): void {
+    o.letGo(s);
+    const was = s.data.actor;
+    s.data.actor = name === null ? { role: 'spectator' } : { role: 'player', name, key: nameKey(name) };
+    delete s.data.bound;
+    // a page that leaves the door hears the table from now on: the whole of it comes before any change of it
+    o.begin(s);
+    forgetViewer(was, s);
+    if (name !== null) o.record({ kind: 'rename', from: was.role === 'player' ? was.name : '', to: name, carried: 0 }, was);
+    evictScreens(s);
+    announceRoster();
+  }
   const door = createNameDoor({
     binds, sockets, clock,
     keyed: () => keys.keyed(),
     privateNames: o.privateNames,
     open: () => keys.keyed() || w.campaign.policy.anyDevice,
     owners: () => new Set([...w.chars()].flatMap((c) => (c.owner === null ? [] : [nameKey(c.owner)]))),
-    become(s, name) {
-      o.letGo(s);
-      const was = s.data.actor;
-      s.data.actor = name === null ? { role: 'spectator' } : { role: 'player', name, key: nameKey(name) };
-      delete s.data.bound;
-      forgetViewer(was, s);
-      if (name !== null) o.record({ kind: 'rename', from: was.role === 'player' ? was.name : '', to: name, carried: 0 }, was);
-      evictScreens(s);
-      o.begin(s);
-      announceRoster();
-    },
+    become,
     tellGm: (list) => void io.to('gm').emit('knocks', list),
     settled: reachChanged,
   });
@@ -337,14 +340,19 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       return;
     }
     if (a.role === 'spectator') {
-      // nameless screens push out the oldest nameless one instead of filling the players' places; those who wait for
-      // the GM's word are counted apart, so that no crowd of watchers pushes a player out of the door
-      const waits = (s: TableSocket): boolean => s.data.want !== undefined;
+      // nameless screens push out the oldest nameless one instead of filling the players' places; those at the door
+      // are counted apart, so that no crowd of watchers pushes a player out of it. One that waits and watches meanwhile
+      // is a watcher as any other, and goes back to the door for a new one
       const watchers = players()
-        .filter((s) => s !== socket && s.data.actor.role === 'spectator' && !isTv(s.data.actor) && waits(s) === waits(socket))
+        .filter((s) => s !== socket && s.data.actor.role === 'spectator' && !isTv(s.data.actor) && atDoor(s) === atDoor(socket))
         .sort((x, y) => Number(door.refused(y)) - Number(door.refused(x)) || x.data.since - y.data.since);
-      while (watchers.length >= (waits(socket) ? LIMITS.knocks : LIMITS.spectators)) {
+      while (watchers.length >= (atDoor(socket) ? LIMITS.knocks : LIMITS.spectators)) {
         const out = watchers.shift()!;
+        if (out.data.watches === true && out.data.want !== undefined) {
+          delete out.data.watches;
+          become(out, null);
+          continue;
+        }
         out.emit('bye', 'watchers');
         out.disconnect(true);
       }

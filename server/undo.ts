@@ -10,7 +10,7 @@ import type { MaskAction } from '../shared/mask.ts';
 import type { Id, Token, TurnState, UndoStep } from '../shared/model.ts';
 import type { Ack, Requests, UndoHead, UndoLeft, UndoTop } from '../shared/protocol.ts';
 import type { SketchPoint } from '../shared/sketch.ts';
-import { castOfStep } from '../shared/step.ts';
+import { castOfStep, knewOfStep } from '../shared/step.ts';
 import { roundOf } from '../shared/turn.ts';
 import { captureWorld } from './chronicle-diff.ts';
 import { turnGift } from './gifts.ts';
@@ -65,6 +65,8 @@ interface Step {
 export interface Undo {
   /** Before a request of a GM's page, or of his helper's, runs; gives back what to call when it is over, null when it is no step's. */
   watch(s: TableSocket, event: keyof Requests, req: unknown, mark: string | null): ((answer: unknown) => void) | null;
+  /** Whether `mark` is of a press that deals the damage of a line, dealt meanwhile by a press its page did not know of. */
+  late(mark: string | null): boolean;
   /** The GM handed a thing over. */
   gave(g: Gift): void;
   /** Takes the newest step back, or with `again` does the last one again. */
@@ -89,6 +91,8 @@ export function createUndo(o: {
   tell(h: UndoHead): void;
   /** A press that dealt the damage of a cast's line stands now (1), or stands no more (-1). */
   dealt(line: string, by: 1 | -1): void;
+  /** How many such presses stand at the line. */
+  dealtAt(line: string): number;
   /** A thing went back to the one who gave it, or over again. */
   gift(g: { item: string; qty: number; from: GiftSide; to: GiftSide }): void;
 }): Undo {
@@ -271,9 +275,9 @@ export function createUndo(o: {
       }
       case 'gift': {
         const r = turnGift(w, x.gift, !x.on, o.opEnv);
-        if (r.gift === null) return r.left!;
+        if (r.gift === null) return r.left[0]!;
         mergeTouched(touched, r.touched);
-        if (r.left !== null) left.push(r.left);
+        left.push(...r.left);
         const [from, to] = [w.char(x.gift.from)!, w.char(x.gift.to)!];
         o.gift({ item: r.gift.item.name, qty: r.gift.qty, ...(x.on ? { from: to, to: from } : { from, to }) });
         return { kind: 'gift', on: !x.on, gift: r.gift };
@@ -333,6 +337,11 @@ export function createUndo(o: {
 
   return {
     watch, run, head,
+    late(mark) {
+      const [line, knew] = [castOfStep(mark), knewOfStep(mark)];
+      // the requests of one press do not stand in each other's way
+      return line !== null && knew !== null && o.dealtAt(line) > knew && !done.some((s) => s.mark === mark);
+    },
     gave: (gift) => add(null, { other: { kind: 'gift', on: true, gift } }),
     greet() {
       const h = head();

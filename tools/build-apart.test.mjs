@@ -96,3 +96,10 @@ test('a build given up before its turn does not begin; one that does not end is 
   give.abort();
   assert.deepEqual(await done, { error: null, dropped: true });
 });
+
+test('the window is told once of pages that were not squeezed, whichever process found it', async (t) => {
+  t.after(() => delete process.env.DND3D_PLAIN_TOLD);
+  const s = script("mark(process.env.DND3D_PLAIN_TOLD ?? 'not told'); process.env.DND3D_PLAIN_TOLD = '1';");
+  for (let i = 0; i < 2; i++) assert.equal((await buildApart('inn', { script: s.script })).error, null);
+  assert.deepEqual(s.log(), ['not told', '1']);
+});

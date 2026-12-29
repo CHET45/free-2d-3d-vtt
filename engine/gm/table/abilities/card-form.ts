@@ -82,7 +82,7 @@ function hitOps(a: AbilityGm, how: string): SaveOp[] {
 /** Another damage or healing; '' none. */
 function damageOps(a: AbilityGm, formula: string): SaveOp[] {
   if (formula !== '') return [{ path: '/roll/damage', value: formula }];
-  return [...(a.roll?.damage === undefined ? [] : ['/roll/damage']), ...(a.roll?.heals ? ['/roll/heals'] : [])].map((path) => ({ path, remove: true }));
+  return (['damage', 'heals', 'plus', 'grows'] as const).filter((key) => a.roll?.[key] !== undefined).map((key) => ({ path: `/roll/${key}`, remove: true }));
 }
 
 /** Another counter to spend, by its name on the sheet; '' none. */
@@ -171,9 +171,18 @@ export function cardForm(d: CardFormDeps): Tpl {
       ${hit === 'own' ? html`<label class="gm-field"><span>${t('Кубики попадания')}</span><input class="inp" type="text" name="hit-dice" maxlength=${LIMITS.rollFormula} ?disabled=${off} ${dice(roll.hit ?? '', put('/roll/hit'), false)}></label>` : nothing}
       <label class="gm-field"><span>${t('Урон или лечение')}</span><input class="inp" type="text" name="damage" placeholder=${roll.attack ? t('как у атаки в листе') : '2d6+3'} maxlength=${LIMITS.rollFormula} ?disabled=${off}
         title=${t('Кубики бросаются сами, хиты меняете вы: «Урон целям» в журнале')} ${dice(roll.damage ?? '', (formula) => d.save(damageOps(a, formula)), true)}></label>
-      ${roll.damage !== undefined ? html`<label class="gm-check"><input type="checkbox" name="heals" .checked=${roll.heals === true} ?disabled=${off}
+      ${roll.damage !== undefined ? html`<label class="gm-field"><span>${t('Прибавить из листа')}</span><select class="inp" name="plus" ?disabled=${off}
+          @change=${(e: Event) => {
+            const { value } = e.target as HTMLSelectElement;
+            d.save([value === '' ? { path: '/roll/plus', remove: true } : { path: '/roll/plus', value }]);
+          }}>
+          <option value="" ?selected=${roll.plus === undefined}>${t('ничего')}</option>
+          <option value="ce" ?selected=${roll.plus === 'ce'}>${t`модификатор: «${d.statName}»`}</option>
+          <option value="level" ?selected=${roll.plus === 'level'}>${t('уровень')}</option></select></label>
+        <label class="gm-check"><input type="checkbox" name="heals" .checked=${roll.heals === true} ?disabled=${off}
         @change=${(e: Event) => d.save([(e.target as HTMLInputElement).checked ? { path: '/roll/heals', value: true } : { path: '/roll/heals', remove: true }])}>${t('это лечение')}</label>` : nothing}
     </div>
+    ${roll.grows ? html`<p class="ab-hint">${t`Ещё один такой же кубик с уровней персонажа: ${roll.grows.join(', ')}.`}</p>` : nothing}
     <div class="ab-card-target">
       <label class="gm-field"><span>${t('Спасбросок целей')}</span><select class="inp" name="save" ?disabled=${off}
         title=${t('Его напомнят карточка и «Урон целям», там же стоит «Попросить спасброски»')} @change=${(e: Event) => {
@@ -185,7 +194,7 @@ export function cardForm(d: CardFormDeps): Tpl {
       ${saved ? html`<label class="gm-check"><input type="checkbox" name="save-half" .checked=${saved.half === true} ?disabled=${off}
         @change=${(e: Event) => d.save([(e.target as HTMLInputElement).checked ? { path: '/roll/save/half', value: true } : { path: '/roll/save/half', remove: true }])}>${t('при успехе половина')}</label>` : nothing}
     </div>
-    ${d.noDc.length > 0 ? html`<p class="ab-hint">${t`Сложность берётся из листа («${d.dcName}»), когда там выбрана «${d.statName}»: «Правка», «Основное». Не выбрана: ${d.noDc.join(', ')}.`}</p>` : nothing}
+    ${d.noDc.length > 0 ? html`<p class="ab-hint">${!saved ? t`Модификатор берётся из листа, когда там выбрана «${d.statName}»: «Правка», «Основное». Не выбрана: ${d.noDc.join(', ')}.` : t`Сложность берётся из листа («${d.dcName}»), когда там выбрана «${d.statName}»: «Правка», «Основное». Не выбрана: ${d.noDc.join(', ')}.`}</p>` : nothing}
     <div class="ab-card-target">
       <label class="gm-field"><span>${t('Тратит счётчик')}</span><input class="inp" type="text" name="spend" list="ab-counters" placeholder=${t('ничего')} maxlength=${LIMITS.counterName} ?disabled=${off}
         title=${t('Счётчик из «Ресурсов» листа: заряды, ячейки. Стол спишет сам и не даст применить, когда не хватает')}

@@ -75,9 +75,17 @@ export interface StoreDeps {
 export interface TableStore {
   // ── read; entities already include unconfirmed local edits ──
   phase(): Phase;
+  /** The scene and the world on it this page is told of (`Snapshot.world`): another one after a move, a start of the session, a return to its start or an earlier arrangement; null before the first snapshot. */
+  world(): string | null;
+  /** The scene on the table; '' before the first snapshot. */
+  scene(): string;
   me(): Me;
   /** This page waits for the GM under a name that does not know this browser; null: it does not. Topic 'selection'. */
   waiting(): AtDoor | null;
+  /** The page is told nothing of the table while it waits; one that plays or watches while it waits is told on. */
+  atDoor(): boolean;
+  /** Asks to watch while it waits: the snapshot of a watcher comes before the answer. */
+  watchDoor(): Promise<{ ok: true } | Fail>;
   settings(): Settings;
   campaign(): CampaignSettings;
   char(id: Id): CharView | undefined;
@@ -145,11 +153,16 @@ export interface TableStore {
   /**
    * Every edit, drop and removal `fn` makes is one step of the GM's Ctrl+Z (server/undo.ts): a press that sends a request
    * for each figurine of a group. A call inside another is a part of it. `line`: the line of the cast whose damage the
-   * press deals; the server marks it (shared/step.ts).
+   * press deals; the server marks it (shared/step.ts), and refuses the press as 'dealt' when more presses than `knew` stand there.
    */
-  asStep<T>(fn: () => T, line?: string): T;
+  asStep<T>(fn: () => T, line?: string, knew?: number): T;
   /** Edits of this page that the server has not answered yet, of any entity: a step not yet taken down there. */
   unsent(): boolean;
+  /**
+   * The steps of the presses at a line (`asStep`) with an edit among those, as the server gets them: what has left first,
+   * the older before the newer. One refused or given up is there no more.
+   */
+  unanswered(): readonly string[];
   /** The edits still waiting leave at once (Outbox.sendNow): the page is hidden, or goes (`last`). */
   sendNow(last: boolean): boolean;
   /** 'mine': send my text again on top of theirs. 'theirs': drop mine. */
@@ -330,6 +343,13 @@ export function createStore(deps: StoreDeps): TableStore {
   let rids = 0;
   /** The press whose edits are being made (`asStep`). */
   let step: string | undefined;
+  /** The presses at lines whose edits may have no answer yet, the older before the newer. */
+  let atLines: string[] = [];
+  function unanswered(): string[] {
+    const [sent, drafts] = [true, false].map((x) => new Set([...charBox.steps(x), ...tokenBox.steps(x)]));
+    atLines = atLines.filter((s) => sent.has(s) || drafts.has(s));
+    return [...atLines.filter((s) => sent.has(s)), ...atLines.filter((s) => !sent.has(s))];
+  }
   const stepped = <T extends object>(req: T, mark: string | undefined): T => (mark === undefined ? req : { ...req, step: mark });
   /** The final move whose answer still counts, per figurine; an older one's answer is ignored. */
   const dropFlights = new Map<Id, Flight>();
@@ -368,19 +388,7 @@ export function createStore(deps: StoreDeps): TableStore {
   function setPhase(next: Phase): void {
     if (phase === next) return;
     phase = next;
-    if (next !== 'ready') saidWatch = false;
     emit([{ topic: 'phase' }]);
-  }
-
-  /**
-   * A page that waits for the GM is told nothing of the table. One that chose to watch meanwhile says so, once a link: the
-   * server then sends it what a watcher without a name gets (`door:watch`).
-   */
-  let saidWatch = false;
-  function watchAtDoor(): void {
-    if (saidWatch || atDoor === null || deps.tab.get(WATCH_KEY) !== '1' || phase !== 'ready') return;
-    saidWatch = true;
-    void ask('door:watch', {});
   }
 
   /** Only a synced page of this protocol sends; before the snapshot an edit could meet an entity that is gone. */
@@ -723,6 +731,8 @@ export function createStore(deps: StoreDeps): TableStore {
 
   /** What the server last said of this page at the door of a name. */
   let atDoor: AtDoor | null = null;
+  /** And whether it is told nothing of the table meanwhile (`Snapshot.door`). */
+  let dark = false;
 
   /** The scene and the world on it this page's edits were made in (`Snapshot.world`). */
   let world: { scene: string; mark: string } | undefined;
@@ -746,6 +756,7 @@ export function createStore(deps: StoreDeps): TableStore {
     const another = known && !sameViewer(mirror.me, s.you);
     const door = atDoor !== null || s.waiting !== undefined;
     atDoor = s.waiting ?? null;
+    dark = s.door === true;
     if (another) {
       leaveEdits();
       forget();
@@ -763,8 +774,6 @@ export function createStore(deps: StoreDeps): TableStore {
     const changes = taken(() => reduce(mirror, { type: 'snapshot', snapshot: s }, held));
     const turned = phase !== 'ready';
     phase = 'ready';
-    if (turned) saidWatch = false;
-    watchAtDoor();
     const more = followUps(true, mainBefore);
     emit([
       ...(another ? [{ topic: 'me' } as const] : []),
@@ -1056,7 +1065,8 @@ export function createStore(deps: StoreDeps): TableStore {
       if (current !== undefined) textConflict(id, lane as TextField, patch, current, true);
       else lost(id, patch, res);
     } else lost(id, patch, res);
-    refused.add(id);
+    // a press that came second is no edit to look for on the sheet
+    if (res.code !== 'dealt') refused.add(id);
     deps.onReject('char', id, res);
   }
 
@@ -1095,7 +1105,6 @@ export function createStore(deps: StoreDeps): TableStore {
   wire.on('settings', (s: Settings) => onServer({ type: 'settings', settings: s }));
   wire.on('waiting', (w: AtDoor | null) => {
     atDoor = w;
-    watchAtDoor();
     emit([{ topic: 'selection' }]);
   });
   wire.on('roster', (r: RosterEntry[]) => onServer({ type: 'roster', roster: r }));
@@ -1105,8 +1114,12 @@ export function createStore(deps: StoreDeps): TableStore {
 
   return {
     phase: () => phase,
+    world: () => (world === undefined ? null : JSON.stringify([world.scene, world.mark])),
+    scene: () => world?.scene ?? '',
     me: () => mirror.me,
     waiting: () => atDoor,
+    atDoor: () => dark,
+    watchDoor: () => ask('door:watch', {}),
     settings: () => mirror.settings,
     campaign: () => mirror.campaign,
     char: charView,
@@ -1184,7 +1197,6 @@ export function createStore(deps: StoreDeps): TableStore {
     watching: () => deps.tab.get(WATCH_KEY) === '1',
     setWatching(on) {
       deps.tab.set(WATCH_KEY, on ? '1' : null);
-      watchAtDoor();
       emit([{ topic: 'selection' }]);
     },
     activeCaster() {
@@ -1199,17 +1211,19 @@ export function createStore(deps: StoreDeps): TableStore {
       if (ownVitals(t) && t.token !== null) patchToken(t.token, edit);
       else patchChar(t.char, edit);
     },
-    asStep(fn, line) {
+    asStep(fn, line, knew) {
       if (step !== undefined) return fn();
-      step = line === undefined ? newId() : castStep(newId(), line);
+      step = line === undefined ? newId() : castStep(newId(), line, knew);
       try {
         return fn();
       } finally {
+        if (line !== undefined) atLines = [...unanswered(), step];
         step = undefined;
       }
     },
     refused: (id) => refused.has(id),
     unsent: () => charBox.pending() || tokenBox.pending() || dropFlights.size > 0,
+    unanswered,
     sendNow(last) {
       const sheets = charBox.sendNow(last);
       return tokenBox.sendNow(last) || sheets;

@@ -121,6 +121,8 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
   let name = '';
   let find = '';
   let bad = false;
+  /** «Сохранить выбранные» was pressed with no name: said in words under the field until a letter is typed. */
+  let unnamed = false;
   let busy = false;
   /** The encounter whose «⋯» is open, and what is typed as its new name. */
   let menu: Id | null = null;
@@ -164,6 +166,7 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
     const tokens = chosen.ids();
     if (text === undefined || tokens.length === 0) {
       bad = text === undefined;
+      unnamed = bad;
       view.refresh();
       f.querySelector('input')?.focus();
       return;
@@ -270,9 +273,10 @@ export function mountEncounters(host: HTMLElement, table: Table, shell: Pick<GmS
         <label class="gm-field gm-quick-name"><span>${t('Название встречи')}</span><input class="inp" name="encounter" type="text" autocomplete="off" maxlength=${LIMITS.title}
           .value=${live(name)} aria-invalid=${bad ? 'true' : 'false'} ?disabled=${off} @input=${(e: Event) => {
             name = (e.currentTarget as HTMLInputElement).value;
-            if (bad) { bad = false; view.refresh(); }
+            if (bad) { bad = false; unnamed = false; view.refresh(); }
           }}></label>
         <button class="btn" type="submit" ?disabled=${off || n === 0}>${t`Сохранить выбранные (${n})`}</button></form>
+      ${unnamed ? html`<p class="gm-play-error" role="alert">${t('Сначала назовите встречу: впишите название в поле «Название встречи».')}</p>` : nothing}
       <p class="gm-note">${n === 0
         ? touchPage() ? t('Выберите фигурки на сцене: «Инструменты» → «Несколько фигурок». Персонажи игроков в заготовку не входят.') : t('Выберите фигурки на сцене: Shift и щелчок по каждой или рамка с Shift. Персонажи игроков в заготовку не входят.')
         : t('Запомнятся места, поворот и подписи. Хиты каждый раз берутся из листа, состояния не сохраняются.')}</p>

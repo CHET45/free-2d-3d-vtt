@@ -64,6 +64,11 @@ test('the lines: the roster, online names first, owners offline after, one line 
   ]);
 });
 
+test('a ready character given to a player stands on his line, as it does in the party', () => {
+  const lines = playerLines([], [...chars(), gm('guard', 'Страж', { owner: 'Новенький' })], [{ name: 'Новенький', key: NEW }]);
+  assert.deepEqual(lines.find((l) => l.name === 'Новенький').chars, [{ id: 'guard', name: 'Страж' }]);
+});
+
 test('what can be given: free player characters first, then the ones others hold; never an NPC or one of his own', () => {
   const { free, taken } = giveChoices('Baz', chars());
   assert.deepEqual(free.map((c) => c.id), ['free']);

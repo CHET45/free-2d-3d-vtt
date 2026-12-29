@@ -549,9 +549,14 @@ test('the card of an ability just made stands open; the dice it throws and what 
   m.arrive({ roll: { hit: 'ce', damage: '2d8+3' } });
   await m.pick('heals', (el) => { el.checked = true; });
   assert.deepEqual(m.last(), [{ path: '/roll/heals', value: true }]);
-  m.arrive({ roll: { hit: 'ce', damage: '2d8+3', heals: true } });
+  await m.pick('plus', (el) => { el.value = 'ce'; });
+  assert.deepEqual(m.last(), [{ path: '/roll/plus', value: 'ce' }]);
+  m.arrive({ roll: { hit: 'ce', damage: '2d8+3', plus: 'ce', grows: [5, 11], heals: true } });
+  assert.match(text(m.b.body.querySelector('.ab-card-form')), /с уровней персонажа: 5, 11\./);
+  await m.pick('plus', (el) => { el.value = ''; });
+  assert.deepEqual(m.last(), [{ path: '/roll/plus', remove: true }]);
   await m.leave('damage', '');
-  assert.deepEqual(m.last(), [{ path: '/roll/damage', remove: true }, { path: '/roll/heals', remove: true }]);
+  assert.deepEqual(m.last(), ['damage', 'heals', 'plus', 'grows'].map((key) => ({ path: `/roll/${key}`, remove: true })));
   await m.pick('hit', (el) => { el.value = ''; });
   assert.deepEqual(m.last(), [{ path: '/roll/hit', remove: true }]);
 });

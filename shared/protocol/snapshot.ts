@@ -53,6 +53,11 @@ export interface Snapshot {
   knocks?: Knock[];
   /** This page waits for the GM under a name; absent: it does not. */
   waiting?: Waiting;
+  /**
+   * With `waiting`: the page stands at the door, and nothing here is of the table (`door:watch`, server/door-gate.ts). Absent
+   * for one that plays or watches while it waits.
+   */
+  door?: true;
   table: TableView;
   /** Still running, in this viewer's version. */
   casts: CastEvent[];

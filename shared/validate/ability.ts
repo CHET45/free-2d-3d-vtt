@@ -119,6 +119,8 @@ const ABILITY_ROLL: Shape<AbilityRoll> = {
   attack: { read: listOf(entityId, { min: 1, max: 8, unique: true }), optional: true },
   hit: { read: (v, path, out, got) => (v === 'ce' ? 'ce' : rollFormula(v, path, out, got)), optional: true },
   damage: { read: (v, path, out, got) => rollFormula(v, path, out, got), optional: true },
+  plus: { read: oneOf('ce', 'level'), optional: true },
+  grows: { read: listOf(int(LIMITS.level), { min: 1, max: LIMITS.level[1], unique: true }), optional: true },
   heals: { read: exactly(true), optional: true },
   doubles: { read: (v, path, out, got) => rigId(v, path, out, got), optional: true },
   near: { read: decimal(LIMITS.range, 2), optional: true },

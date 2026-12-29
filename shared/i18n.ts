@@ -172,6 +172,26 @@ export function keepLang(): void {
   }
 }
 
+/** Whether this browser named its language itself, in the menu or in the address: the table's does not move its pages then. */
+export const ownLang = (): boolean => isLang(kept()) || isLang(new URLSearchParams(page.location?.search ?? '').get('lang'));
+
+export type TableLangStep = 'stay' | 'offer' | 'reload';
+/**
+ * What an open page does when the table speaks another language than it shows. A browser with a choice of its own stays; a
+ * television, where nobody types, starts anew, once per language; a player is offered the change, until he says no to it.
+ * @param o.page the language the page shows; `table`: the campaign's; `refused`, `tried`: the language already said no to, already reloaded for
+ */
+export function tableLangStep(o: { page: Lang; table: Lang; own: boolean; tv: boolean; refused?: string | null; tried?: string | null }): TableLangStep {
+  if (o.own || o.page === o.table) return 'stay';
+  if (o.tv) return o.tried === o.table ? 'stay' : 'reload';
+  return o.refused === o.table ? 'stay' : 'offer';
+}
+
+/** The page anew, at the same address: a browser without a choice of its own comes back in the language of the table. */
+export function reloadPage(): void {
+  page.location?.reload();
+}
+
 /** Another language for this browser: kept, and the page starts anew in it. */
 export function setLang(to: Lang): void {
   const { location } = page;

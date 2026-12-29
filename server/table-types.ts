@@ -158,6 +158,8 @@ export interface TableOptions {
   clock?(): number;
   pollMs?: number;
   log(line: string): void;
+  /** The GM changed the language of the table: the server's window goes over to it (tools/run.mjs). */
+  onLang?(lang: Lang): void;
   probe?: TableServerProbe;
   /** The deadline of a roll; tests fire it by hand. */
   timers?: Timers;

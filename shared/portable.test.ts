@@ -53,6 +53,27 @@ test('round trip carries current sheet, ability animation and custom stat labels
   assert.equal(printPortable(r.value), text);
 });
 
+test('the mark of stat names typed by the GM goes with the file, and a file without it reads as untouched', () => {
+  const typed = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+  const own = readPortable(printPortable(makePortable(char(), [], [], typed, [], undefined, true)));
+  assert.equal(own.ok, true, JSON.stringify(own));
+  assert.deepEqual([own.value.statLabels, own.value.statLabelsOwn, own.warnings], [typed, true, []]);
+  const plain = readPortable(printPortable(makePortable(char(), [], [], typed)));
+  assert.equal(plain.ok && plain.value.statLabelsOwn, undefined);
+  assert.equal(JSON.parse(printPortable(makePortable(char(), [], [], typed))).statLabelsOwn, undefined, 'older tables read the file as before');
+});
+
+test('a spoiled mark of typed stat names is skipped with a warning, and the names are read as untouched', () => {
+  const typed = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+  for (const spoiled of [false, 'true', 1, null, {}]) {
+    const file = { ...JSON.parse(printPortable(makePortable(char(), [], [], typed))), statLabelsOwn: spoiled };
+    const r = readPortable(JSON.stringify(file));
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual([r.value.statLabels, r.value.statLabelsOwn], [typed, undefined]);
+    assert.deepEqual(r.warnings.map((w) => [w.path, w.level]), [['/statLabelsOwn', 'warn']], JSON.stringify(spoiled));
+  }
+});
+
 test('legacy sheets migrate and report missing media and ability definitions', () => {
   const r = readPortable(JSON.stringify({ kind: 'pc', id: 'rin', name: 'Рин', owner: 'Ира', notes: 'Мои старые записи.',
     portrait: artId, abilities: ['flash'], defense: 16, subtitle: '5 ур., разведчик' }));
@@ -190,7 +211,7 @@ test('ability export includes the assigned definitions and those the owner\'s it
 test('dice that heal and the name of the counter an ability spends stay in the file', () => {
   const c = char();
   c.abilities = ['flash'];
-  const a: Ability = { ...ability(), roll: { damage: '1d8+2', heals: true }, choice: { kind: 'energy', counter: 'zaryady', name: 'Заряды', min: 1, max: 1 } };
+  const a: Ability = { ...ability(), roll: { damage: '1d8+2', plus: 'level', grows: [5, 11], heals: true }, choice: { kind: 'energy', counter: 'zaryady', name: 'Заряды', min: 1, max: 1 } };
   const r = readPortable(printPortable(makePortable(c, [a], [])));
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.deepEqual([r.value.abilities[0].roll, r.value.abilities[0].choice], [a.roll, a.choice]);

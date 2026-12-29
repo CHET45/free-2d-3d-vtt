@@ -3,15 +3,17 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CALM_WINDOW_MS, GATE_MS, GRACE_MS, MAX_MS, SETTLE_MAX_MS, createLoadingCore } from './core.ts';
+import { CALM_MIN_FRAMES, CALM_WINDOW_MS, FLAT_PACE, GATE_MS, GRACE_MS, MAX_MS, SETTLE_MAX_MS, createLoadingCore } from './core.ts';
+import type { Pace } from './core.ts';
+import { listenLoads, trackLoad, trackPicture } from './track.ts';
 
 /** Frames of 16 ms that cover the calm window. */
 const CALM_FRAMES = Math.ceil(CALM_WINDOW_MS / 16) + 2;
 
-function page({ visible = true } = {}) {
+function page({ visible = true, pace }: { visible?: boolean; pace?: Pace } = {}) {
   let t = 0;
   let busy = false;
-  const core = createLoadingCore({ now: () => t, visible: () => visible, busy: () => busy });
+  const core = createLoadingCore({ now: () => t, visible: () => visible, busy: () => busy, ...(pace ? { pace } : {}) });
   return {
     core,
     advance(ms: number) {
@@ -243,4 +245,77 @@ test('a failed load counts as finished', async () => {
   await flush();
   p.frames(Math.ceil((2 * GRACE_MS) / 16) + CALM_FRAMES + 4);
   assert.equal(p.core.state().done, true);
+});
+
+test('a flat map opens sooner, and not before a frame could ask for what it needs', async () => {
+  const p = page({ pace: FLAT_PACE });
+  const table = p.core.hold('table');
+  p.frames(5);
+  table();
+  // a slow phone: the pause is long over, and no frame was drawn with the table
+  p.advance(5 * FLAT_PACE.graceMs);
+  assert.equal(p.core.state().stage, 'table');
+  p.advance(5 * FLAT_PACE.graceMs);
+  assert.notEqual(p.core.state().stage, 'graphics');
+  // the first frame asks for a portrait
+  let came!: () => void;
+  p.core.track(new Promise<void>((r) => (came = r)));
+  p.frames(200);
+  assert.equal(p.core.state().done, false);
+  came();
+  await flush();
+  p.frames(Math.ceil((2 * FLAT_PACE.graceMs + FLAT_PACE.calmMs) / 16) + 6);
+  assert.equal(p.core.state().done, true);
+  // the frames of a slow page count, not the time alone
+  const slow = page({ pace: FLAT_PACE });
+  slow.core.hold('build')();
+  slow.frames(2 * FLAT_PACE.graceFrames + CALM_MIN_FRAMES - 1, 200);
+  assert.equal(slow.core.state().done, false);
+  slow.frames(4, 200);
+  assert.equal(slow.core.state().done, true);
+});
+
+test('a picture something stands in for holds the screen while other loads still end, and not for good', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const tick = async (ms: number) => {
+    for (; ms > 0; ms -= 500) {
+      now += 500;
+      t.mock.timers.tick(500);
+      await flush();
+    }
+  };
+  const loads: Array<Promise<unknown>> = [];
+  const stop = listenLoads((l) => void loads.push(l));
+  const over: boolean[] = [];
+  const picture = () => {
+    const img = new EventTarget();
+    trackPicture(img as HTMLImageElement);
+    const at = loads.length - 1;
+    over[at] = false;
+    void loads[at].then(() => (over[at] = true));
+    return img;
+  };
+  const [came, broke, second] = [picture(), picture(), picture()];
+  picture();
+  let map!: () => void;
+  void trackLoad(new Promise<void>((done) => (map = done)));
+  came.dispatchEvent(new Event('load'));
+  broke.dispatchEvent(new Event('error'));
+  await flush();
+  assert.deepEqual(over, [true, true, false, false]);
+  // the map itself takes half a minute: the link is slow, not dead
+  await tick(30_000);
+  assert.deepEqual(over, [true, true, false, false]);
+  map();
+  await tick(12_000);
+  second.dispatchEvent(new Event('load'));
+  await tick(12_000);
+  assert.deepEqual(over, [true, true, true, false]);
+  await tick(4_000);
+  assert.deepEqual(over, [true, true, true, true]);
+  stop();
+  trackPicture(new EventTarget() as HTMLImageElement);
+  assert.equal(loads.length, 5, 'with the screen gone nothing is counted');
 });

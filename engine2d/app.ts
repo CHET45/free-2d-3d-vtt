@@ -15,8 +15,8 @@ import type { InputMode } from '../engine/input-core.ts';
 import { createFloors, type Floor, type Floors } from '../engine/floors/core.ts';
 import { mountFloorSwitcher, type FloorSwitcher } from '../engine/floors/switcher.ts';
 import { createInput, type Input } from '../engine/input.ts';
-import { createLoadingCore } from '../engine/loading/core.ts';
-import { mountLoadingScreen } from '../engine/loading/screen.ts';
+import { createLoadingCore, FLAT_PACE } from '../engine/loading/core.ts';
+import { mountLoadingScreen, SHORT_FADE_MS } from '../engine/loading/screen.ts';
 import { listenLoads, trackLoad } from '../engine/loading/track.ts';
 import { curtain, onCurtain } from '../engine/net/scene-curtain.ts';
 import { installShellDebug } from '../engine/shell/debug.ts';
@@ -210,7 +210,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   document.title = scene.meta.title;
 
   // ── The loading screen: up until the picture, the table's first snapshot and calm frames ──
-  const loading = createLoadingCore({ now: () => performance.now(), visible: () => document.visibilityState === 'visible' });
+  const loading = createLoadingCore({ now: () => performance.now(), visible: () => document.visibilityState === 'visible', pace: FLAT_PACE });
   const releaseBuild = loading.hold('build');
   const stopListening = listenLoads((p) => void loading.track(p));
   let loaded = false;
@@ -219,7 +219,7 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     stopListening();
     loaded = true;
     uiUp?.ready();
-  });
+  }, undefined, SHORT_FADE_MS);
 
   // ── Canvas layers ─────────────────────────────────────────────────────────
   const stack = document.createElement('div');
@@ -268,8 +268,8 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     gone: (canvas) => (canvas as HTMLCanvasElement).getContext('2d')?.isContextLost?.() === true,
     // everything the table shows is on the server
     stuck() {
-      if (worthReload(() => sessionStorage)) location.reload();
-      else showFatal(root, t('Карта не рисуется'), t('Браузер отобрал память у картинки карты и не возвращает её. Закройте лишние вкладки и программы, потом обновите страницу.'));
+      if (!worthReload(() => sessionStorage)) return showFatal(root, t('Карта не рисуется'), t('Браузер отобрал память у картинки карты и не возвращает её. Закройте лишние вкладки и программы, потом обновите страницу.'));
+      location.reload();
     },
     after(fn, ms) {
       const id = setTimeout(fn, ms);

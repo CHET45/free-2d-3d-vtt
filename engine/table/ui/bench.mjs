@@ -55,6 +55,7 @@ export function snapshot(o = {}) {
     problems: [],
     fxCatalog: 0,
     ...(o.waiting ? { waiting: o.waiting } : {}),
+    ...(o.door ? { door: true } : {}),
   };
 }
 
@@ -210,9 +211,19 @@ export function tableBench({ role = 'player', name = 'Аня', assetUrl, stage =
   const socket = fakeSocket(role, name);
   const app = fakeApp();
   const toasts = [];
+  /** What of them is still on the screen: as on the pages, the last one about the same goes. */
+  const shown = [];
+  const abouts = [];
+  const toast = (t, about) => {
+    const old = about === undefined ? -1 : abouts.indexOf(about);
+    if (old >= 0) for (const list of [shown, abouts]) list.splice(old, 1);
+    toasts.push(t);
+    shown.push(t);
+    abouts.push(about);
+  };
   // `stage`: what of the scene side stands in for the page's own
   // `assetUrl`: where the page finds pictures, as the workshop gives its own (no server's /media/)
-  const table = createTable(app.ctx, socket, { role, toast: (t) => toasts.push(t), clock, stage: { ...stage3d(app.ctx), ...stage }, ...(assetUrl ? { assetUrl } : {}) });
+  const table = createTable(app.ctx, socket, { role, toast, clock, stage: { ...stage3d(app.ctx), ...stage }, ...(assetUrl ? { assetUrl } : {}) });
   return {
     table,
     store: table.store,
@@ -220,6 +231,7 @@ export function tableBench({ role = 'player', name = 'Аня', assetUrl, stage =
     app,
     hud: app.ctx.ui.hud,
     toasts,
+    shown,
     connect(snap) {
       socket.connected = true;
       socket.fire('connect');

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import type { Notice, RollEvent } from '../shared/protocol.ts';
+import type { Delta, Notice, RollEvent, UndoHead } from '../shared/protocol.ts';
+import { LIMITS } from '../shared/limits.ts';
 import { checkOutcome } from '../shared/objects/traits/jjk/construct.ts';
 import {
   connectClient, GM_COOKIE, makeAbility, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign,
@@ -116,6 +117,46 @@ test('«Достать из списка» (does make without pay): the list com
     assert.equal(me.all('roll:throw').length, 0);
   } finally {
     me.close();
+    await t.close();
+  }
+});
+
+test('a large library is read before a making takes its place in the queue: the others go on, and the page that asked keeps its own order', async () => {
+  const root = scratch('make-large');
+  const campaignDir = path.join(root, 'campaign');
+  const knife = JSON.parse(fs.readFileSync(path.join(LIBRARY, 'made-knife.json'), 'utf8')) as Record<string, unknown>;
+  writeCampaign(campaignDir, {
+    chars: [makeChar('rin', { kind: 'pc', unique: true, owner: 'Мио', name: 'Рин', abilities: ['fetch'] }), makeChar('grom', { kind: 'pc', unique: true, owner: 'Аня', name: 'Гром' })],
+    abilities: [makeAbility('fetch', { name: 'Достать', range: 30, target: { kind: 'point' }, does: { kind: 'make', from: { list: 'gear' } } })],
+    table: { scene: 'example', tokens: [makeToken('t-rin', 'rin', { p: [0, 0, 0] }), makeToken('t-grom', 'grom', { p: [0, 0, 4] })] },
+    files: Object.fromEntries(Array.from({ length: LIMITS.library }, (_, i) => [`library/gear-${i}.json`, JSON.stringify({ ...knife, id: `gear-${i}`, group: 'Снаряжение', lists: ['gear'] })])),
+  });
+  const t = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  const anya = await connectClient(t.url, { role: 'player', name: 'Аня', protocol: PROTOCOL });
+  try {
+    const told = (what: 'objects' | 'turn') => anya.events.findIndex((e) => e.event === 'delta' && (e.args[0] as Delta)[what] !== undefined);
+    const made = gm.request('make', { caster: 't-rin', ability: 'fetch', item: 'gear-7', at: [1, 0, 1] });
+    const own = gm.request('turn:set', { op: { kind: 'next' } });
+    // goes beside the queue: the making is at the server by its answer
+    await gm.request('char:removed', {});
+    assert.ok((await anya.request('token:move', { id: 't-grom', p: [0, 0, 5], ry: 0, final: true })).ok);
+    assert.equal(told('objects'), -1, 'the move did not wait for the library');
+    const r = await made;
+    assert.ok(r.ok && (await own).ok, JSON.stringify(r));
+    await anya.sync();
+    assert.ok(told('objects') >= 0 && told('objects') < told('turn'), 'the thing first, then the round');
+    // the making and the round are two steps of Ctrl+Z, and the move of the player none
+    for (const what of ['round', 'thing']) {
+      await gm.sync();
+      const top = (gm.events.filter((e) => e.event === 'undo').at(-1)!.args[0] as UndoHead).back;
+      assert.ok(top !== null && (await gm.request('undo:step', { n: top.n })).ok, what);
+    }
+    await gm.sync();
+    assert.equal((gm.events.filter((e) => e.event === 'undo').at(-1)!.args[0] as UndoHead).back, null);
+  } finally {
+    gm.close();
+    anya.close();
     await t.close();
   }
 });

@@ -30,6 +30,8 @@ const STAGE: Record<Exclude<LoadingStage, 'assets'>, string> = {
 const POLL_MS = 120;
 const FUN_MS = 3500;
 const FADE_MS = 750;
+/** Of a flat map. */
+export const SHORT_FADE_MS = 300;
 
 /** The page's screen: the one from the HTML, else made here. One that is fading out goes at once: it takes itself away in a moment. */
 function element(): HTMLElement {
@@ -50,7 +52,7 @@ function element(): HTMLElement {
 }
 
 /** `veil`: over a page that waits for the next one (engine/net/scene-curtain.ts): its own title, and how far the table is. */
-export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; now(): VeilStep; atOnce?: boolean }): LoadingScreen {
+export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () => void, veil?: { title: string; now(): VeilStep; atOnce?: boolean }, fadeMs = FADE_MS): LoadingScreen {
   const root = element();
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel);
   const bar = q<HTMLElement>('.bl-bar i');
@@ -140,8 +142,9 @@ export function mountLoadingScreen(core: Pick<LoadingCore, 'state'>, onDone: () 
       if (pct) pct.textContent = '100 %';
       if (status) status.textContent = STAGE.done;
     }
+    if (fadeMs !== FADE_MS) root.style.transitionDuration = `${fadeMs}ms`;
     root.classList.add('bl-out');
-    window.setTimeout(() => root.remove(), FADE_MS);
+    window.setTimeout(() => root.remove(), fadeMs);
     onDone();
   };
 

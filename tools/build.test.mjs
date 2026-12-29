@@ -2,6 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SCENES } from './config.mjs';
@@ -31,6 +32,77 @@ function stageScene(name, { playerJs, sceneTs = 'export default {};\n', gmTs }) 
     rmSync(dist, { recursive: true, force: true });
   };
 }
+
+/** Runs a script of ESM in a process of its own; `says` waits for a word of it. */
+function script(t, body) {
+  const kid = spawn(process.execPath, ['--input-type=module', '-e', body], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  let out = '';
+  for (const from of [kid.stdout, kid.stderr]) from.on('data', (d) => (out += d));
+  const gone = new Promise((r) => kid.once('close', (code) => r(code)));
+  t.after(() => kid.kill());
+  const says = async (word) => {
+    for (const end = Date.now() + 60_000; !out.includes(word); await new Promise((r) => setTimeout(r, 20))) {
+      if (Date.now() > end || kid.exitCode !== null) assert.fail(`no «${word}» in:\n${out}`);
+    }
+  };
+  return { kid, gone, says, out: () => out };
+}
+const moduleAt = (name) => JSON.stringify(new URL(name, import.meta.url).href);
+
+test('ready pages wait for another window only while it is at these very pages, and not for long', { timeout: 120_000 }, async (t) => {
+  const name = testScene('build-turn');
+  t.after(stageScene(name, { playerJs: 'let a;' }));
+  /** Another window that builds these folders. */
+  const holds = async (what) => {
+    const other = script(t, `import { awaitTurn } from ${moduleAt('./one-at-a-time.mjs')};
+      const letGo = await awaitTurn(${JSON.stringify(join(ROOT, 'dist', '.building.json'))}, () => {}, { what: ${JSON.stringify(what)} });
+      process.on('message', () => { letGo(); process.exit(0); });
+      console.log('HOLDS');`);
+    await other.says('HOLDS');
+    return async () => { other.kid.send('go'); await other.gone; };
+  };
+  const start = (more = '') => script(t, `import { buildScene } from ${moduleAt('./build.mjs')};
+    const give = new AbortController();
+    process.on('message', () => give.abort(new Error('GIVEN UP')));
+    await buildScene(${JSON.stringify(name)}, { ifNeeded: true, signal: give.signal, ${more} }).then(() => console.log('READY'), (e) => console.log(e.message));
+    process.exit(0);`);
+  let done = await holds(['dist/_none/player']);
+  const past = start();
+  await past.says('READY');
+  assert.doesNotMatch(past.out(), /другое окно/);
+  await done();
+  done = await holds([`dist/${name}/player`]);
+  const after = start('readyWaitMs: 60_000');
+  await after.says(join('dist', '.building.json'));
+  assert.match(after.out(), /Страницы уже собирает другое окно/);
+  const gone = start('readyWaitMs: 60_000');
+  await gone.says('другое окно');
+  gone.kid.send('stay');
+  await gone.says('GIVEN UP');
+  await start('readyWaitMs: 300').says('READY');
+  assert.doesNotMatch(after.out(), /READY/);
+  await done();
+  await after.says('READY');
+});
+
+test('pages that could not be squeezed stop no start, and the window hears of it once', { timeout: 120_000 }, async (t) => {
+  const names = [testScene('build-plain-a'), testScene('build-plain-b')];
+  for (const n of names) t.after(stageScene(n, { playerJs: 'let word = 1;\n'.repeat(400) }));
+  const start = script(t, `import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const real = fs.writeFile;
+    fs.writeFile = async (file, ...rest) => {
+      if (/\\.tmp\\.(br|gz)$/.test(String(file))) throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' });
+      return real(file, ...rest);
+    };
+    syncBuiltinESMExports();
+    const { buildScene } = await import(${moduleAt('./build.mjs')});
+    for (const n of ${JSON.stringify(names)}) await buildScene(n, { ifNeeded: true });
+    console.log('READY');`);
+  assert.equal(await start.gone, 0, start.out());
+  assert.match(start.out(), /READY/);
+  assert.equal(start.out().split('Не все страницы удалось сжать (ENOSPC)').length - 1, 1, start.out());
+});
 
 test('a skipped build still refuses a players\' bundle that holds a forbidden phrase', async () => {
   const name = testScene('build-leak');

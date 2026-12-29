@@ -8,6 +8,8 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { defaultCharacter } from '../../../shared/model.ts';
 import { sheetCalc } from '../../../shared/sheet-calc.ts';
+import { starter } from '../../../shared/starter.ts';
+import { AGAIN_MS } from './turn-end.ts';
 
 beforeEach(() => dom.reset());
 afterEach(() => {
@@ -278,6 +280,12 @@ test('the label of a hit waits for its «Урон» past any number of seconds a
   b.socket.fire('roll', hit({ id: 'h2' }));
   b.socket.fire('roll', hit({ id: 'h3' }));
   assert.deepEqual(labels(), ['h3'], 'a missed one is over with the next attack');
+  // the phone slept and woke in the same turn
+  const wakes = snapshot({ campaign: { ...campaign(), energy: true }, chars: [sheetView()], tokens: [token('t-yuli', 'yuli')] });
+  wakes.table.turn = { round: 1, queue: { at: 't-yuli', list: [{ token: 't-yuli' }, { token: 'x' }] } };
+  b.socket.fire('snapshot', { ...wakes, journal: ['h2', 'h3'].map((id) => ({ id: `r-${id}`, at: 1, kind: 'roll', roll: hit({ id }) })) });
+  assert.deepEqual(labels(), ['h3']);
+  assert.equal(damageOn(b).length, 1);
   turn('t-yuli', { queue: { at: 't-yuli', list: [{ token: 't-yuli', init: 4 }] } });
   assert.deepEqual(labels(), ['h3'], 'the same turn');
   turn('x');
@@ -470,6 +478,38 @@ test('«Следующий d20» gives one roll advantage or disadvantage withou
   assert.deepEqual(rolls(b).map((r) => r.formula), ['1d6', '2d20kh1+6', '2d20kh1', '1d20+6', '2d20kl1+6']);
 });
 
+test('on a phone the open sheet has «Закончил ход» at its foot while the turn is his; one press, and it goes everywhere', async () => {
+  const b = player();
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  const main = openSheet(b);
+  const done = () => main.querySelector('.next-roll .sheet-turn-done');
+  const turn = (at) => { b.socket.fire('delta', { turn: { round: 1, queue: { at, list: [{ token: 't-yuli', init: 9 }, { token: 'x', init: 3 }] } } }); dom.flush(); };
+  turn('t-yuli');
+  assert.equal(done(), null, 'a computer has the strip of turns beside the sheet');
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: /max-width: 760px/.test(query), media: query, addEventListener() {}, removeEventListener() {} });
+  try {
+    turn('x');
+    assert.equal(done(), null);
+    turn('t-yuli');
+    const press = done();
+    assert.equal(text(press), 'Закончил ход');
+    click(press);
+    click(press);
+    await settle();
+    dom.flush();
+    assert.deepEqual(b.socket.requests('turn:set').map((q) => q.op), [{ kind: 'done', round: 1, at: 't-yuli' }]);
+    assert.equal(done().disabled, true, 'it keeps its place, or a row of the sheet would come up under the second tap');
+    turn('x');
+    assert.equal(done().disabled, true);
+    await new Promise((over) => setTimeout(over, AGAIN_MS + 400));
+    dom.flush();
+    assert.equal(done(), null);
+  } finally {
+    globalThis.matchMedia = was;
+  }
+});
+
 test('on a phone nothing between the strip «Следующий d20» and the page of the dock scrolls, so it stays at the lower edge', () => {
   const css = readFileSync(new URL('../table.css', import.meta.url), 'utf8');
   for (const [, body] of css.matchAll(/\.sheet-inner\s*\{([^}]*)\}/g)) assert.doesNotMatch(body, /overflow[^:]*:[^;]*(hidden|auto|scroll)/);
@@ -567,6 +607,15 @@ test('another\'s ability: who and what; one\'s own, a trial and a figurine this 
   assert.deepEqual(band(g), []);
   g.socket.fire('cast', used());
   assert.deepEqual(band(g), ['Гром 1: Волна грома']);
+});
+
+test('on an English page the damage of another\'s ability takes the place of its line too', () => {
+  starter.use({ 'Громовая волна': 'Thunderwave' });
+  const b = watching();
+  b.socket.fire('cast', starter.fill(used({ id: 'm3', name: 'Громовая волна', caster: { token: 'm3' } })));
+  assert.deepEqual(band(b), ['Гром 3: Thunderwave']);
+  b.socket.fire('roll', shownRoll({ id: 'r1', vis: 'all', char: { id: 'mirra', name: 'Мирра' }, figure: { token: 'm3', name: 'Гром 3' }, from: { kind: 'damage', ref: '' }, said: { kind: 'cast', of: 'Громовая волна', part: 'damage' } }));
+  assert.equal(band(b).length, 1);
 });
 
 test('a fight full of abilities takes two lines at most and never a roll\'s; its damage takes the line\'s place', () => {

@@ -220,6 +220,13 @@ test('on a phone held sideways the dock has the height of the bottom panel too, 
   assert.match(log.find(([s]) => s.join() === '.jr-bar')?.[1] ?? '', /overflow-x: auto/);
 });
 
+test('nothing shows through a window opened over the dock, and an attack of the sheet is as high as a finger', () => {
+  const pop = rules(shell).find(([s]) => s.join() === '.sh-glass.sh-pop')?.[1] ?? '';
+  assert.match(pop, /background: rgba\(17, 19, 24, \.98\)/);
+  const sheet = inMedia(read(join(engine, 'table', 'table.css')), '(pointer: coarse)');
+  assert.match(sheet.find(([s]) => s.join() === '.sheet-body table.attacks .fld')?.[1] ?? '', /min-width: 40px; min-height: 40px/);
+});
+
 test('⊕ «На панель» of a row of the sheet stands without hovering where nothing can hover', () => {
   const css = read(join(engine, 'table/ui/rolls.css'));
   const body = inMedia(css, '(hover: none)').find(([s]) => s.join() === '.sheet-body .qp')?.[1] ?? '';

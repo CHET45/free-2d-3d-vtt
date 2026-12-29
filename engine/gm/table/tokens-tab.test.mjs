@@ -251,9 +251,11 @@ function section(o = {}) {
 
 test("the characters' list stands in «Фигурки» under the figurines, headed «Поставить из персонажей»", () => {
   const { tab } = section();
-  const [, figs, chars] = tab.body.children;
+  const [, , figs, chars] = tab.body.children;
   assert.ok(figs.classList.contains('gm-figs'));
   assert.ok(chars.classList.contains('gm-from-chars'));
+  // between the search and the figurines: the place of «Готовые герои» while no player has a character
+  assert.deepEqual([...tab.body.children].map((x) => x.className), ['gm-part gm-seek', 'gm-part gm-heroes-top', 'gm-part gm-figs', 'gm-part gm-from-chars']);
   assert.ok(figs.querySelector('[data-token="g1"]'), 'the figurine in the upper part');
   assert.equal(text(chars.querySelector('.gm-lib-title')), 'Поставить из персонажей');
   const names = chars.querySelectorAll('.gm-lrow-name').map((n) => text(n));
@@ -263,7 +265,7 @@ test("the characters' list stands in «Фигурки» under the figurines, hea
 test("the portraits of «Фигурки» come from the table's own assetUrl (the workshop has no /media/ of a server)", () => {
   const pic = '831d34c74e9b029ccf34.png';
   const { tab } = section({ assetUrl: (id) => 'blob:workshop/' + id, portrait: pic });
-  const [, figs, chars] = tab.body.children;
+  const [, , figs, chars] = tab.body.children;
   const srcs = (root) => root.querySelectorAll('img').map((i) => i.getAttribute('src'));
   assert.deepEqual(srcs(figs), ['blob:workshop/' + pic], 'the figurine row');
   assert.deepEqual(srcs(chars), ['blob:workshop/' + pic], "the characters' list");
@@ -273,7 +275,7 @@ test('a long list of characters has a search by name, line under it and player; 
   const { tab } = section();
   assert.equal(tab.body.querySelector('.gm-seek input'), null);
   const many = section({ chars: Array.from({ length: 150 }, (_, i) => bench.gm(`foe-${i}`, `Страж ${i}`, { subtitle: i === 7 ? 'Хозяйка ёлки' : '', owner: i === 8 ? 'Мио' : null, kind: i === 8 ? 'pc' : 'npc' })) });
-  const [seek, , chars] = many.tab.body.children;
+  const [seek, , , chars] = many.tab.body.children;
   const names = () => chars.querySelectorAll('.gm-lrow-name').map((n) => text(n));
   assert.equal(names().length, 152);
   const find = (query) => {
@@ -289,7 +291,7 @@ test('a long list of characters has a search by name, line under it and player; 
   assert.equal(find('').length, 152);
   // a new one is seen: the search ends when it is made, and stays when it was refused
   const { store } = many.b.table;
-  for (const [add, res, left] of [['+ Персонаж', { ok: false, code: 'limit' }, 'мио'], ['+ Персонаж', { ok: true, id: 'foe-1' }, ''], ['+ Шаблон', { ok: true, id: 'foe-2' }, '']]) {
+  for (const [add, res, left] of [['+ Персонаж', { ok: false, code: 'limit' }, 'мио'], ['+ Персонаж', { ok: true, id: 'foe-1' }, ''], ['+ Пустой шаблон', { ok: true, id: 'foe-2' }, '']]) {
     find('мио');
     store.createChar = async () => res;
     click(byText(chars, 'button', add));
@@ -314,7 +316,7 @@ test('the search on the top of «Фигурки» finds the figurines of the sce
   const view = mountFigurines(tab, b.table);
   b.app.ctx.ui.shell.dock.show('gm');
   dom.flush();
-  const [seek, figs, chars] = tab.body.children;
+  const [seek, , figs, chars] = tab.body.children;
   assert.ok(seek.classList.contains('gm-seek'), 'before everything else of the section');
   const input = seek.querySelector('input');
   const found = (query) => {
@@ -344,9 +346,11 @@ test('a portrait of a long list is fetched when its row comes near the screen', 
 
 test("the characters' list keeps every function it had as a section: create, place, sheet, more", () => {
   const { tab } = section();
-  const chars = tab.body.children[2];
+  const chars = tab.body.children[3];
   const labels = chars.querySelectorAll('button').map((x) => text(x));
-  for (const l of ['+ Персонаж', '+ Шаблон', 'Поставить', 'Лист']) assert.ok(labels.includes(l), l);
+  for (const l of ['+ Персонаж', '+ Пустой шаблон', 'Поставить', 'Лист']) assert.ok(labels.includes(l), l);
+  // «+ Шаблон» was taken for a choice among ready ones: the button says it makes an empty one and where the ready ones are
+  assert.match(byText(chars, 'button', '+ Пустой шаблон').title, /пустой шаблон NPC.*«Готовых противниках»/);
   assert.ok(chars.querySelector('.gm-more'), '«⋯»: give to a player, delete');
   // a template places a number of figurines
   assert.ok(chars.querySelector('.gm-count'));

@@ -11,29 +11,60 @@ import type { SessionSocket } from './protocol.ts';
 import { forgetTyped } from '../shell/lang-link.ts';
 import { keepAwake } from './awake.ts';
 import { deviceSecret } from './device.ts';
-import { keep, keepKey, kept, KEY_OF_STORE, keyOf, laterKey, onLinkOpened, PAGE_STORE, TAB_STORE, useKey } from './player-key.ts';
+import { cameBy, keep, keepKey, kept, KEY_OF_STORE, keyOf, keyRefused, laterKey, NAME_STORE, onLinkOpened, PAGE_STORE, TAB_STORE, tryKey, useKey } from './player-key.ts';
+import { nameKey } from '../../shared/ids.ts';
 import { PROTOCOL } from './protocol.ts';
 import { SILENT_TEXT, watchSilence } from './silence.ts';
+import { answerBeside, nickBeside } from './tab-beside.ts';
+import { mountTabTitle } from './tab-title.ts';
+import { followTableLang } from './table-lang.ts';
 import { askName, createNotices, el, showKeyNeeded, switchToasts } from './ui.ts';
 import { t } from '../../shared/i18n.ts';
 
-const NAME_KEY = 'dnd3d-player-name';
-
-/** The name of this tab, else the last one of this browser; '' without one. The tab keeps it from then on (player-key.ts). */
-export function loadName(): string {
-  const own = kept(TAB_STORE, NAME_KEY);
-  const name = own ?? kept(PAGE_STORE, NAME_KEY) ?? '';
-  if (own === null && name !== '') keep(TAB_STORE, NAME_KEY, name);
-  return name;
+/** The name this tab plays under; '' before it has one. */
+const tabName = (): string => kept(TAB_STORE, NAME_STORE) ?? '';
+/**
+ * The name this tab plays under, else the last one of this browser: two players at one computer have a tab each. '' without one.
+ * With a personal link (`key`) the last one may be another player, so it is the name the link let in, '' when nobody here knows it.
+ */
+export function loadName(key: string | null = null): string {
+  if (key === null) return tabName() || (kept(PAGE_STORE, NAME_STORE) ?? '');
+  const last = cameBy(PAGE_STORE);
+  return tabName() || (cameBy()?.name ?? (last?.key === key ? last.name : ''));
 }
 function saveName(name: string): void {
-  for (const store of [TAB_STORE, PAGE_STORE]) keep(store, NAME_KEY, name);
+  for (const store of [TAB_STORE, PAGE_STORE]) keep(store, NAME_STORE, name);
 }
 
-/** The player's name: the one kept on this device, none with a personal link (the server names it), else asked. */
-export function pageName(key: string | null): Promise<string> {
-  const stored = loadName();
-  return stored || key ? Promise.resolve(stored) : askName().then((n) => (saveName(n), n));
+/** The nick typed in this tab is not the one of the browser: the card on how to look around was closed by somebody else. */
+let newHere = false;
+
+/** Whether the table lets players in by their names, whatever links they keep; no answer is no. */
+async function byNames(): Promise<boolean> {
+  try {
+    const res = await fetch('/scene.json', { cache: 'no-store', signal: AbortSignal.timeout(4_000) });
+    return res.headers.get('x-entry') === 'names';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The player's name: the one kept on this device, else asked; a table of personal links names him itself, and asks nobody. A new tab
+ * beside one that plays under the kept name asks too: another player may have opened it.
+ */
+export async function pageName(key: string | null): Promise<string> {
+  const stored = loadName(key);
+  if (tabName() || (key !== null && !(await byNames()))) return stored;
+  if (stored && !(await nickBeside(stored))) {
+    // the tab stays with him from now on, whoever comes in beside it
+    keep(TAB_STORE, NAME_STORE, stored);
+    return stored;
+  }
+  const name = await askName(stored, stored !== '');
+  newHere = stored !== '' && nameKey(name) !== nameKey(stored);
+  saveName(name);
+  return name;
 }
 
 /** So long a page that goes over to another link waits for the answers to its last edits. */
@@ -53,6 +84,9 @@ export interface PlayerLinkOptions {
 export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: Table, o: PlayerLinkOptions): { start(name: string): void } {
   const { toast } = o;
   let { key } = o;
+  /** The table admits by personal links, as far as the page was told; one that admits by names does not look at a link kept from before. */
+  let byLink = key !== null;
+  answerBeside(tabName);
   const status = el('button', 'panel net-status');
   status.type = 'button';
   const text = el('span', 'net-text');
@@ -65,7 +99,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   /** By a personal link the lobby has his own characters alone: with one, and playing it, there is nothing to change. */
   const showTitle = (): void => {
     const mine = store.myChars().length;
-    status.title = !key ? t('Щёлкните, чтобы сменить персонажа или имя')
+    status.title = !byLink ? t('Щёлкните, чтобы сменить персонажа или имя')
       : mine > 1 || (mine === 1 && store.mainChar() === null) ? t('Щёлкните, чтобы сменить персонажа') : '';
   };
   showTitle();
@@ -87,9 +121,13 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   } as const;
   const silent = watchSilence(socket, () => store.phase() === 'ready', () => showStatus());
   let linkLine: string | null = null;
+  const scene = document.title;
+  const titled = mountTabTitle(store, scene);
   const showStatus = (): void => {
     const phase = store.phase();
     const name = store.me().name;
+    // two players at one computer have a tab each and tell them apart by the nick
+    if (phase === 'ready' && name) titled(`${name} · ${scene}`);
     const [state, label] =
       phase === 'stale' ? ['offline', t('Страница устарела — обновите её (Ctrl+F5)')]
       : held && phase !== 'ready' ? ['offline', HELD_TEXT[held]]
@@ -118,6 +156,7 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     if (err?.message === 'protocol') held = null;
     if (err?.message === 'key') {
       held = 'key';
+      if (keyRefused()) another = true;
       keyNeeded();
     }
     const again = err?.message;
@@ -136,19 +175,23 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   let played = false;
   /** By another link this name answers: a page of somebody else begins anew. */
   let cutAs: string | null = null;
+  /** The key was given in place of one that did not fit. */
+  let another = false;
   const keyNeeded = (): void => {
     const later = laterKey();
     if (later !== null) comeBackBy(later);
-    else showKeyNeeded(comeBackBy, key ? 'link' : null, played);
+    else showKeyNeeded(comeBackBy, another ? 'another' : key ? 'link' : null, played);
   };
   /** The new link in place of the one the GM changed; a page that has shown nothing yet begins anew by it. */
   function comeBackBy(fresh: string): void {
-    if (!played) return useKey(fresh);
+    another = held === 'key';
+    if (!played) return useKey(fresh, another);
     sendLate();
     document.querySelector('.net-key[data-modal]')?.remove();
     cutAs = store.me().name;
     key = fresh;
-    keepKey(fresh);
+    byLink = true;
+    tryKey(fresh);
     showTitle();
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, key: fresh };
     socket.connect();
@@ -171,29 +214,47 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
   });
   /** A page opened anew, a link that was lost: the page comes back by this name. */
   const comeBackAs = (name: string): void => {
-    if (key) return;
+    // the name of a link is of this tab alone
+    if (byLink) keep(TAB_STORE, NAME_STORE, name);
     // another tab may have another player of this browser: his name stays the last one
-    if (loadName() !== name) saveName(name);
+    else if (tabName() !== name) saveName(name);
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, name };
   };
   socket.on('snapshot', ({ you, waiting }) => {
     forgetTyped();
     played = true;
+    another = false;
+    byLink = you.keyed === true;
+    showTitle();
     // somebody else's link: the page begins anew, once the words that were lost with the name are read
     if (cutAs !== null && you.name !== cutAs) return table.whenRead(() => location.reload());
     cutAs = null;
-    if (key && you.role === 'player') keyOf(you.name);
+    // a table that admits by names has not looked at the key
+    if (key && byLink && you.role === 'player') {
+      keepKey(key);
+      keyOf(you.name);
+    }
     // the name it waits for too: with the old one a reload would take the request away from the GM
     if (waiting) comeBackAs(waiting.name);
     else if (you.role === 'player') comeBackAs(you.name);
   });
+  // a name taken in the window of characters; a snapshot tells the store first, and only then this page how the table admits
+  let myName = '';
+  store.on('selection', () => queueMicrotask(() => {
+    const { role, name } = store.me();
+    if (name === myName) return;
+    myName = name;
+    if (role === 'player' && !store.waiting()) comeBackAs(name);
+  }));
   socket.on('waiting', (w) => {
     if (w) comeBackAs(w.name);
   });
   // the GM gave this player a personal link: the page plays on and comes back by it
   socket.on('key', (given, kept?: () => void) => {
     key = given;
+    byLink = true;
     keepKey(given);
+    if (store.me().role === 'player' && store.me().name) keyOf(store.me().name);
     if (typeof socket.auth === 'object') socket.auth = { ...socket.auth, key: given };
     kept?.();
     showTitle();
@@ -257,12 +318,15 @@ export function mountPlayerLink(host: TableHost, socket: SessionSocket, table: T
     toldTo = name;
   });
   showSwitches(store.settings());
+  followTableLang(table, { tv: false, line: noticeLine, relayout: () => host.ui.shell.relayout() });
 
   return {
     start(name) {
       const device = deviceSecret(PAGE_STORE);
       socket.auth = { role: 'player', name, ...(key ? { key } : {}), device, protocol: PROTOCOL };
       socket.connect();
+      if (newHere) host.ui.openHelp();
+      newHere = false;
     },
   };
 }

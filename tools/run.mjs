@@ -169,9 +169,10 @@ async function prepareScene(id, { signal, now, onPage }) {
       return { ...built, mark: { from, pages: checkedMark(id).pages } };
     }
     const mark = { from, pages: checkedMark(id).pages };
-    await buildScene(id, { ifNeeded: true });
+    await buildScene(id, { ifNeeded: true, signal });
     return { error: null, dropped: false, mark };
   } catch (err) {
+    if (signal.aborted) return { error: null, dropped: true };
     return { error: plain(err) || 'ошибка сборки', dropped: false };
   }
 }
@@ -239,9 +240,16 @@ async function child() {
     }
   };
   const carry = handed('DND3D_CARRY');
-  const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', tunnelMissing: process.env.DND3D_TUNNEL === 'none', carry, party: handed('DND3D_PARTY'), notice: process.env.DND3D_NOTICE || undefined, good: process.env.DND3D_NOTICE_GOOD === '1', opened: process.env.DND3D_OPENED || undefined, run: process.env.DND3D_RUN || undefined });
+  const server = await startServer({ scene, port, dev, host, publicUrl, proxy, tunnel: false, tunnelAhead: process.env.DND3D_TUNNEL === '1', tunnelMissing: process.env.DND3D_TUNNEL === 'none', carry, party: handed('DND3D_PARTY'), onLang: (lang) => void windowLang(lang), notice: process.env.DND3D_NOTICE || undefined, good: process.env.DND3D_NOTICE_GOOD === '1', opened: process.env.DND3D_OPENED || undefined, run: process.env.DND3D_RUN || undefined });
   // the pass of the GM's page goes to the parent alone, and only when it is going to open the page
   if (process.connected) process.send({ ready: true, once: process.env.DND3D_OPEN === '1' ? server.once() : undefined }, () => {});
+}
+
+/** The GM changed the language of the table: the window speaks it from the next line on, the parent's lines too. */
+async function windowLang(lang) {
+  await speakHere(lang);
+  say(lang === 'en' ? 'Язык стола теперь английский: на нём же говорит это окно.' : 'Язык стола теперь русский: на нём же говорит это окно.');
+  if (process.connected) process.send({ lang }, () => {});
 }
 
 /** A word to the server child. One that has just ended by itself may still look connected: what does not reach it is nobody's fault. */
@@ -440,7 +448,7 @@ async function parent() {
   if (kit && kit.added + kit.updated > 0) say(`Способности и предметы из комплекта: новых ${kit.added}, обновлено ${kit.updated}`);
   // the data folder is there now
   record(openLogFile(places().logFile));
-  if (began) say('Стол начинается на английском: такой язык у компьютера. Другой выбирают в «Настройках».');
+  if (began) say('Стол начинается на английском: такой язык у компьютера. Другой выбирают в меню «⋯» на странице ведущего.');
   if (!await choosePort()) return;
   if (ended?.kept) say(`Кампания из архива открыта: прошлый раз это прервалось и закончено сейчас. Что было раньше, лежит в папке ${ended.kept}`);
   let archive = await openArchive(run);
@@ -595,6 +603,7 @@ async function parent() {
           carry = m.carry && typeof m.carry === 'object' ? m.carry : null;
           party = Array.isArray(m.party) ? m.party : [];
         }
+        if (m && typeof m === 'object' && (m.lang === 'ru' || m.lang === 'en')) void speakHere(m.lang);
         if (m && typeof m === 'object' && m.ready) {
           ready = true;
           started();

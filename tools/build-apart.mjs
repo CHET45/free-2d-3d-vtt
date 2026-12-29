@@ -10,6 +10,7 @@ import { record } from '../server/window.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { isMain } from './main.mjs';
 import { places, settleData } from './paths.mjs';
+import { PLAIN_TOLD } from './squeeze.mjs';
 import { speakHere } from './tool-words.mjs';
 
 /** How long a build given up may take to write the page it is at. */
@@ -48,6 +49,7 @@ export function buildApart(name, { onPage = () => {}, signal, now, script = file
     };
     kid.on('message', (m) => {
       if (typeof m?.page === 'number') onPage(m.page, m.of);
+      if (m?.plainTold === true) process.env[PLAIN_TOLD] = '1';
       if (m && 'error' in m) error = m.error;
     });
     kid.once('error', (err) => end(plain(err)));
@@ -82,7 +84,7 @@ export async function runBuild(name, build) {
     error = plain(err) || 'ошибка сборки';
   }
   if (!process.connected) process.exit(0);
-  process.send({ error }, () => process.exit(0));
+  process.send({ error, plainTold: process.env[PLAIN_TOLD] !== undefined }, () => process.exit(0));
 }
 
 if (isMain(import.meta.url)) {

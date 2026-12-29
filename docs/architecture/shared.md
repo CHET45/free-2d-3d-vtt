@@ -21,7 +21,7 @@ What client and server both run: the model, the protocol (`protocol.ts` gathers 
 - A relay state file that still holds the old switch «Игроки» (`players`, `permit`, `freeze`) reads without it.
 - `shared/diagonal.ts` — how a diagonal step of the cells counts (`diagonal` of `campaign/settings.json`, absent: the straight line). A way is kept as its line, its longer and its shorter side, so the count goes on over the legs of a path and the moves of a round. `engine/settings/measure.ts` holds the rule for the page, set only on a flat map with cells (drawn flat or raised); the rulers, the read-outs of a drag and the ring of speed read it. The server limits no move by its length, and the range of an ability is a straight line on both sides. `withRise` adds a difference of height (a figurine's `Token.height` on a flat map) as one more side of a diagonal by the same rule: the ruler with the campaign's rule, the range (`reachFt` of `shared/fx/geometry.ts`, the 2D aim and `prepareCast` alike) always straight
 - `shared/sound.ts` `playing` says which track of the music's list plays at a moment of the server's clock, the same on the server and on every page; `nextChange` is the moment it changes, `heardOf` what everybody but the GM is told of it.
-- `shared/lasting.ts` reads a duration the same everywhere: `roundsLabel` «2/3»/«∞», `roundsLeft`, `startRound`.
+- `shared/lasting.ts` reads a duration the same everywhere: `roundsLabel` «2/3»/«∞» (inside a sentence only), `roundsLeft`, `lastingLabel` (a name with what is left, for a chip: never «Имя 1/2», which read as a half), `startRound`.
 - `shared/fx/` is the ability side: the block registry (`catalog.ts`, `code-catalog.ts`, `rules.ts`, `limits.ts`), validation, the timeline compiler, aim geometry, cast planning (`cast.ts`), the file writer and the reference; `shared/schema.ts` plugs these into the server's hooks.
 - Lasting effects: `Token.effects` (≤ LIMITS.tokenEffects), written by the server alone from a committed cast (`server/effects.ts` `leaveEffects`: one per fx block with `lasts`, on the figurine its `on` names), lasting `lasts.turns` rounds of the table (`ends: { left, of }`, its start `round`), ticked by `tickEffects`, a hook of the round tick beside the conditions («Назад» revives), taken off early with token:patch `dropEffect` by the GM or the owner of the bearer or of the caster (`mayDropEffect`; the chips, and the GM's block «ЭФФЕКТЫ» in «Инструменты», `engine/gm/table/effect-tools.ts`)
 - «Продлить» (`does` extend) gives `turns` more rounds and keeps the ones lasted
@@ -38,9 +38,15 @@ The Russian text in the code is the key: `t('Войти')`, and a phrase with va
 
 - The language is known when `i18n.ts` is first read, before any text is made: `?lang=en` in the address (remembered), what
   this browser chose in the menu «⋯», the `lang` of the page's `<html>`, Russian. A change loads the page anew. The server
-  writes the campaign's `lang` («Язык стола для новых игроков», `settings.json`) into the pages (`withLang` in
-  `server/server.mjs`). A GM who changes it there keeps the language of their own page (`keepLang`). A campaign nobody has
-  opened yet gets the language of the computer, or of `VTT_LANG` (`tools/first-language.mjs`).
+  writes the campaign's `lang` (`settings.json`) into the pages (`withLang` in `server/server.mjs`). The GM changes it with
+  the menu «⋯» of their page, which changes that page and the table at once (`mountLangPick` of
+  `engine/gm/table/campaign-rules.ts`, through `hudButtons.setLangPick`; the same menu on a player's or a helper's page
+  changes that page alone), or apart from their own with «Язык стола для игроков» of «Настройки», which keeps the language of
+  their page (`keepLang`). A page that is open when the table changes its language and whose browser chose none
+  (`ownLang`) follows by `tableLangStep`: a player gets a chip with the name of the language and a cross, which makes the
+  language they read their own choice; a television loads itself anew, once for a language (`engine/net/table-lang.ts`). The
+  server's window goes over at once (`onLang` of the table's options, `windowLang` in `tools/run.mjs`). A campaign nobody
+  has opened yet gets the language of the computer, or of `VTT_LANG` (`tools/first-language.mjs`).
 - `shared/lang/en.ts` goes into every page. `engine/gm/lang/en.ts` holds what only the GM reads: `engine/gm/lang/use.ts`, the
   first import of a GM page, adds it, and the players' build refuses any file of `engine/gm/`. The words of the effect blocks
   (`shared/fx/`) are there too: only the GM's editor and the workshop show them. `shared/lang/help-en.ts` has the

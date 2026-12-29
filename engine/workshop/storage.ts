@@ -2,7 +2,8 @@ import { t } from '../../shared/i18n.ts';
 import type { PortableCharacter } from '../../shared/portable.ts';
 import { SANDBOX_VERSION, type SandboxState } from './sandbox-world.ts';
 
-export interface Draft { bundle: PortableCharacter; filename: string; notices: string[] }
+/** `changed`: edited since it was opened, downloaded or sent to the campaign; a draft of a version before does not say. */
+export interface Draft { bundle: PortableCharacter; filename: string; notices: string[]; changed?: boolean }
 
 /** Version 2 adds the sandboxes, one per character id, beside the one draft. */
 const DB_VERSION = 2;
@@ -45,6 +46,16 @@ export function draftStorage() {
     read: async () => upgradeDraft(await access<Draft>('drafts', 'readonly', (s) => s.get('current'))),
     save: (draft: Draft) => access<void>('drafts', 'readwrite', (s) => s.put(draft, 'current')).then(() => undefined),
   };
+}
+
+/**
+ * The tabs of the workshop in one browser: all of them keep their character in the one draft, so of two the last to change is
+ * what the browser holds. Each says when it has written, and `elsewhere` is told of the writing of another.
+ */
+export function draftTabs(elsewhere: () => void) {
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('workshop-draft') : null;
+  if (channel) channel.onmessage = elsewhere;
+  return { wrote: () => channel?.postMessage(null), close: () => channel?.close() };
 }
 
 /** The sandbox of each character, by its id: the NPCs, the things on the arena, the fight (sandbox-world.ts). */

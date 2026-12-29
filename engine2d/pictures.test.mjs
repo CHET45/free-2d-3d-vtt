@@ -3,9 +3,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LEFT_MS } from '../engine/floors/left.ts';
+import { listenLoads } from '../engine/loading/track.ts';
 import { wholeCopy } from '../shared/map2d.ts';
 import { drawGrid } from './grid.ts';
 import { createPictures, createSource, drawPicture } from './pictures.ts';
+import { createPortraits } from './tokens/portraits.ts';
 import { toScreen } from './view.ts';
 
 const SCREEN = { w: 1280, h: 720 };
@@ -156,4 +158,36 @@ test('the picture of a floor left is let go after a while and loaded anew; the o
   assert.notEqual(p.now(), again);
   up.listeners.error();
   assert.equal(failed, 1);
+});
+
+test('while the page loads, the picture of the floor it opens on and the portraits on it are waited for', async (t) => {
+  const real = globalThis.Image;
+  const made = [];
+  globalThis.Image = class extends EventTarget {
+    constructor() {
+      super();
+      made.push(this);
+    }
+  };
+  const loads = [];
+  const stop = listenLoads((p) => loads.push(p));
+  t.after(() => {
+    stop();
+    globalThis.Image = real;
+  });
+  let floor = '/scene/ground.webp';
+  const pictures = createPictures(() => floor, new Image(), { loaded() {}, failed() {} });
+  pictures.now();
+  assert.equal(loads.length, 0, 'the first picture is the page\'s own to wait for');
+  floor = '/scene/upper.webp';
+  pictures.now();
+  pictures.now();
+  assert.equal(loads.length, 1);
+  const portrait = createPortraits(() => {});
+  portrait('/media/a.webp');
+  portrait('/media/a.webp');
+  assert.equal(loads.length, 2);
+  made[1].dispatchEvent(new Event('load'));
+  made[2].dispatchEvent(new Event('error'));
+  await Promise.all(loads);
 });

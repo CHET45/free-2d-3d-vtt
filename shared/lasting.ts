@@ -63,6 +63,12 @@ export function roundsLeft(r: Rounds): string {
   return r.left <= 1 ? t('последний раунд') : t`ещё ${r.left} р.`;
 }
 
+/**
+ * A name with what is left of it, for a chip: «Испуган · ещё 2 р.», «Испуган · последний раунд», «Сбит с ног ∞». Not
+ * «Испуган 1/2»: beside a name the round of the duration read as a half.
+ */
+export const lastingLabel = (name: string, r: Rounds): string => (r === null ? `${name} ∞` : `${name} · ${roundsLeft(r)}`);
+
 /** What the addend needs of an effect as a viewer got it: its source's name (null: not to be named), its addend, its end. */
 export interface DefenseSource { name: string | null; defense?: number | 'ce'; ends: Rounds }
 

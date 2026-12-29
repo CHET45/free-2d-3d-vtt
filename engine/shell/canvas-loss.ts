@@ -139,8 +139,8 @@ export interface CanvasLossHooks {
   shown(): void;
   /** Whether the browser says that a canvas is gone, though its event is still on the way. */
   gone(canvas: EventTarget): boolean;
-  /** They did not come back, and the page is looked at. */
-  stuck(): void;
+  /** They did not come back, and the page is looked at. Gives back what takes its words off again: a browser may return them later still. */
+  stuck(): (() => void) | undefined;
   after(fn: () => void, ms: number): () => void;
   visible(): boolean;
   /** `fn` whenever somebody looks at the page again. */
@@ -161,10 +161,11 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
   const gone = new Set<EventTarget>();
   let unseen = 0;
   let cancel: (() => void) | null = null;
+  let unsay: (() => void) | undefined;
   const wait = (): void => {
     cancel = hooks.after(() => {
       // a page nobody looks at is given nothing back until it is
-      if (hooks.visible()) hooks.stuck();
+      if (hooks.visible()) unsay ??= hooks.stuck();
       else wait();
     }, STUCK_MS);
   };
@@ -205,6 +206,8 @@ export function watchCanvasLoss(canvases: readonly EventTarget[], hooks: CanvasL
       if (gone.size > 0 || unseen === 0) return false;
       if (--unseen > 0) return true;
       hooks.shown();
+      unsay?.();
+      unsay = undefined;
       return false;
     },
     stop() {

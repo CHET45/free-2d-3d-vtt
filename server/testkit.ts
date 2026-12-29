@@ -296,8 +296,11 @@ export async function startTable(o: {
   /** The recording the scene before handed over. */
   carry?: import('./table-types.ts').TableOptions['carry'];
   entrance?: import('./table-types.ts').TableOptions['entrance'];
+  /** Answers a request before the table does; true when it was its own. */
+  route?(req: http.IncomingMessage, res: http.ServerResponse, path: string): boolean;
   /** The port of a table that was closed, to come back at its address. */
   port?: number;
+  onLang?: import('./table-types.ts').TableOptions['onLang'];
 }): Promise<TestTable> {
   const log: string[] = [];
   let table: TableServer | null = null;
@@ -308,7 +311,7 @@ export async function startTable(o: {
     } catch {
       // an undecodable path is nobody's
     }
-    if (table?.http(req, res, p)) return;
+    if (o.route?.(req, res, p) || table?.http(req, res, p)) return;
     res.writeHead(404);
     res.end();
   });
@@ -322,6 +325,7 @@ export async function startTable(o: {
     clock: o.clock,
     pollMs: o.pollMs ?? 0,
     log: (line) => log.push(line),
+    onLang: o.onLang,
     probe: { closeMs: WAIT_MS, gapMs: 0, ...o.probe },
     timers: o.timers,
     chronicle: o.chronicle,

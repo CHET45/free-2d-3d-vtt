@@ -10,7 +10,7 @@ import { icon, type IconId } from '../../shell/icons.ts';
 import type { HudSize } from '../../shell/prefs.ts';
 import type { UiSize } from '../../shell/ui-scale.ts';
 import type { Table } from '../table.ts';
-import { lang, LANGS, setLang, t } from '../../../shared/i18n.ts';
+import { lang, type Lang, LANGS, setLang, t } from '../../../shared/i18n.ts';
 
 export interface ToolDef {
   id: string;
@@ -88,7 +88,19 @@ export interface HudButtons {
   addPopButton(def: PopButtonDef): () => void;
   /** A block at the end of the tools menu, for what is always there; what one tool lets choose is its `options`. Returns a function that removes it. */
   addToolsBlock(def: ToolsBlockDef): () => void;
+  /**
+   * Who takes a press on a language in the menu «⋯», and what the choice is called there. Without one the press changes
+   * the language of this page alone; the GM's layer changes that of the table with it (engine/gm/table/campaign-rules.ts).
+   */
+  setLangPick(def: LangPickDef | null): void;
   refresh(): void;
+}
+
+export interface LangPickDef {
+  /** The heading of the choice and its name for a screen reader. */
+  heading: string;
+  label: string;
+  pick(to: Lang): void;
 }
 
 const SIZES: ReadonlyArray<readonly [HudSize, string]> = [['s', t('Мелкие')], ['m', t('Обычные')], ['l', t('Крупные')]];
@@ -108,6 +120,7 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   const docks: DockButtonDef[] = [];
   const pops: PopButtonDef[] = [];
   const blocks: ToolsBlockDef[] = [];
+  let langPick: LangPickDef | null = null;
   let queued = false;
   /** The button whose popover this part opened last; the popover may since have closed or gone to another anchor. */
   let openAt: Element | null = null;
@@ -169,9 +182,9 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
           shell.ui.set(id);
           pop.refresh();
         }}>${label}</button>`)}</span></div>
-      <h6>${t('ЯЗЫК')}</h6>
-      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${t('Язык страницы')}>${LANGS.map(([id, name]) => html`<button type="button" lang=${id}
-        aria-pressed=${String(id === lang())} @click=${() => id !== lang() && setLang(id)}>${name}</button>`)}</span></div>`;
+      <h6>${langPick?.heading ?? t('ЯЗЫК')}</h6>
+      <div class="sh-pop-pad"><span class="sh-seg" role="group" aria-label=${langPick?.label ?? t('Язык страницы')}>${LANGS.map(([id, name]) => html`<button type="button" lang=${id}
+        aria-pressed=${String(id === lang())} @click=${() => id !== lang() && (langPick ? langPick.pick(id) : setLang(id))}>${name}</button>`)}</span></div>`;
   }
 
   /** Opens the popover at a button with `draw`, or closes it when it stands at that button already. */
@@ -187,29 +200,30 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
   /** One button of the panel: its key keeps its element across paints, so an open popover keeps its anchor. */
   type Slot = { key: string; order: number; tpl: TemplateResult };
 
+  // `data-through` (engine/ui.ts): a press beside the card of the first visit may land on these, they only open something
   function paint(): void {
     queued = false;
     painted = dockState();
     const inHand = tools.filter((tool) => !tool.setting && tool.active());
     const anyTool = inHand.some((tool) => tool.row !== false);
-    const toolsButton: Slot = { key: 'tools', order: TOOLS_ORDER, tpl: html`<button type="button" class=${`sh-btn sh-tools${anyTool ? ' active' : ''}`}
+    const toolsButton: Slot = { key: 'tools', order: TOOLS_ORDER, tpl: html`<button type="button" data-through class=${`sh-btn sh-tools${anyTool ? ' active' : ''}`}
       aria-label=${t('Инструменты')} aria-expanded="false" title=${t('Инструменты')} @click=${(e: Event) => flip(e.currentTarget as Element, toolsMenu, t('Инструменты'))}
       >${icon('tools')}<span class="sh-lbl">${t('Инструменты')}</span>${icon('down')}</button>` };
     const dockButtons = docks.map((d): Slot => {
       const on = shell.dock.visible(d.tab);
       const fresh = d.badge?.() ?? '';
       const label = fresh ? t`${`${d.label} (${d.key})`}, новых сообщений: ${fresh}` : `${d.label} (${d.key})`;
-      return { key: `dock:${d.tab}`, order: d.order ?? DOCK_ORDER, tpl: html`<button type="button" class=${`sh-btn${on ? ' active' : ''}`} aria-pressed=${String(on)}
+      return { key: `dock:${d.tab}`, order: d.order ?? DOCK_ORDER, tpl: html`<button type="button" data-through class=${`sh-btn${on ? ' active' : ''}`} aria-pressed=${String(on)}
         aria-label=${label} title=${label} @click=${() => {
           shell.dock.toggle(d.tab);
           paint();
         }}>${icon(d.icon)}<span class="sh-lbl">${d.label}</span><kbd>${d.key}</kbd>${fresh ? html`<span class="sh-badge" aria-hidden="true">${fresh}</span>` : nothing}</button>` };
     });
-    const popButtons = pops.map((d): Slot => ({ key: `pop:${d.id}`, order: d.order, tpl: html`<button type="button" class="sh-btn"
+    const popButtons = pops.map((d): Slot => ({ key: `pop:${d.id}`, order: d.order, tpl: html`<button type="button" data-through class="sh-btn"
       aria-label=${d.label} aria-expanded="false" title=${d.label} @click=${(e: Event) => flip(e.currentTarget as Element, () => d.menu(), d.label)}
       >${icon(d.icon)}<span class="sh-lbl">${d.label}</span></button>` }));
     const slots = [...byOrder([toolsButton, ...popButtons, ...dockButtons]), {
-      key: 'menu', order: Infinity, tpl: html`<button type="button" class="sh-btn sh-more" aria-label=${t('Меню')} aria-expanded="false" title=${t('Меню панели')}
+      key: 'menu', order: Infinity, tpl: html`<button type="button" data-through class="sh-btn sh-more" aria-label=${t('Меню')} aria-expanded="false" title=${t('Меню панели')}
         @click=${(e: Event) => flip(e.currentTarget as Element, mainMenu, t('Меню панели'))}>${icon('menu')}</button>`,
     }];
     render(html`${repeat(slots, (b) => b.key, (b) => b.tpl)}`, host);
@@ -263,6 +277,10 @@ export function mountHudButtons(host: HTMLElement, table: Table): HudButtons {
     addMenuItem: (def) => add(items, def),
     addPopButton: (def) => add(pops, def),
     addToolsBlock: (def) => add(blocks, def),
+    setLangPick(def) {
+      langPick = def;
+      refresh();
+    },
     addDockButton(def) {
       docks.push(def);
       table.ctx.input.bindKey(`Key${def.key}`, (k) => {

@@ -48,7 +48,8 @@ const keyOf = (s: Pick<SoundTrack, 'asset' | 't0'>): string => `${s.asset} ${s.t
 const newAudio = (): HTMLAudioElement | null => (typeof Audio === 'undefined' ? null : new Audio());
 
 export function mountSound(ctx: Pick<TableHost, 'state' | 'onToggle'>, wire: Pick<Wire, 'on'>, deps: SoundDeps): SoundPlayer {
-  let sound: TableSound = { music: silent(0.7), ambient: silent(0.5) };
+  const nothing = (): TableSound => ({ music: silent(0.7), ambient: silent(0.5) });
+  let sound = nothing();
   let on = ctx.state.sound !== false;
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -278,6 +279,8 @@ export function mountSound(ctx: Pick<TableHost, 'state' | 'onToggle'>, wire: Pic
     tell();
   };
   wire.on('snapshot', (s: Snapshot) => {
+    // sent back to the door of a name, the page hears the table no more
+    if (s.door && !disposed) take(nothing());
     if (!s.sound || disposed) return;
     take(s.sound);
     for (const c of CHANNELS) channels[c].again();

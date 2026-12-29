@@ -91,6 +91,8 @@ export interface Shell {
   onChange(fn: () => void): void;
 }
 
+/** The stage of a tablet held upright, px. */
+const UPRIGHT = { width: 900, height: 700 };
 /** Stage width when nothing is laid out yet (tests, a hidden page). */
 const FALLBACK_STAGE = 1920;
 /** The panel's font: 12.5 px times the factor of the cell size (shell.css, the mockup's --hs). */
@@ -186,7 +188,9 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
 
   /** Rows and cells of a drag in progress, shown and not stored. */
   let live: { rows: number; cols: number } | null = null;
-  const rows = (): number => live?.rows ?? prefs.rows;
+  /** A tablet held upright: one row would leave three cells beside the buttons, and there is height enough for two. */
+  const upright = (): boolean => !isPhone() && stageWidth() <= UPRIGHT.width && hud.clientHeight >= UPRIGHT.height;
+  const rows = (): number => live?.rows ?? (!prefs.rowsSet && upright() ? Math.max(2, prefs.rows) : prefs.rows);
   const wishCols = (): number => live?.cols ?? prefs.cols;
   let bars: BarColumns = { want: 1, shown: 1, column: 0 };
   /** The form of the last relayout. Before the first one nothing is held back. */
@@ -393,6 +397,7 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     set(r, c) {
       live = null;
       prefs.rows = clampInt(r, ROWS);
+      prefs.rowsSet = true;
       prefs.cols = clampInt(c, COLS);
       save();
       relayout();
@@ -403,6 +408,9 @@ export function createShell(hud: HTMLElement, o: ShellOptions): Shell {
     },
     reset() {
       grid.set(DEFAULT_ROWS, DEFAULT_COLS);
+      delete prefs.rowsSet;
+      save();
+      relayout();
     },
   };
 

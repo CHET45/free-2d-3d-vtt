@@ -35,7 +35,7 @@ export interface PlayerLine {
   name: string;
   /** Screens open now under this name; 0: not online. */
   screens: number;
-  /** The player characters this name owns. */
+  /** The characters this name owns: those made for a player and the ready ones given to him. */
   chars: Array<{ id: Id; name: string }>;
   /** The key of his personal link when he is on the roster. */
   key?: string;
@@ -43,7 +43,7 @@ export interface PlayerLine {
 
 /**
  * One line per player by name key, online first, then by name: every player of the roster, every name on the line and
- * every owner of a player character.
+ * every owner of a character.
  */
 export function playerLines(roster: readonly RosterEntry[], chars: readonly CharView[], keys: readonly PlayerKey[] = []): PlayerLine[] {
   const lines: PlayerLine[] = [];
@@ -58,7 +58,7 @@ export function playerLines(roster: readonly RosterEntry[], chars: readonly Char
   // the roster's spelling of a name is the one the table shows
   for (const k of keys) line(k.name).key = k.key;
   for (const r of roster) line(r.name).screens += r.screens;
-  for (const c of chars) if (c.kind === 'pc' && c.owner) line(c.owner).chars.push({ id: c.id, name: c.name });
+  for (const c of chars) if (c.owner) line(c.owner).chars.push({ id: c.id, name: c.name });
   for (const l of lines) l.chars.sort((a, b) => collator.compare(a.name, b.name));
   return lines.sort((a, b) => Number(b.screens > 0) - Number(a.screens > 0) || collator.compare(a.name, b.name));
 }
@@ -177,7 +177,7 @@ export function mountPlayersList(host: HTMLElement, table: Table, badge: (text: 
     if (added !== null && list.some((k) => sameName(k.name, added))) {
       const name = added;
       added = null;
-      if (!store.chars().some((c) => c.kind === 'pc' && sameName(c.owner, name)) && !isOpen(name)) open.push(name);
+      if (!store.chars().some((c) => sameName(c.owner, name)) && !isOpen(name)) open.push(name);
     }
     view.refresh();
   });

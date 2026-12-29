@@ -9,7 +9,7 @@ import { LIMITS } from '../../../shared/limits.ts';
 import { isSkill, rowLabel, STAT_OF } from '../../../shared/sheet.ts';
 import type { AbilityRoll, Attack, BarCell, CustomSkill, Id, Item } from '../../../shared/model.ts';
 import type { AskWhat, JournalEntry, RollEvent, RollFrom, RollRequest, RollSaid, RollVis } from '../../../shared/protocol.ts';
-import { hitParts, type SheetCalc } from '../../../shared/sheet-calc.ts';
+import type { SheetCalc } from '../../../shared/sheet-calc.ts';
 import { starter } from '../../../shared/starter.ts';
 import { ENERGY_WORDS, SPELL_WORDS, type MagicWords } from './magic.ts';
 
@@ -30,6 +30,9 @@ export type RollSpec =
 /** What a roll reads of a sheet view (CharSheet or CharGm). */
 export interface RollChar {
   id: Id;
+  /** What a card may add to its damage. */
+  level?: number;
+  ceAbility?: number | null;
   /** The figurine the sheet is open for. */
   token?: Id;
   calc: Pick<SheetCalc, 'mods' | 'saves' | 'skills' | 'custom' | 'initiative' | 'ceAttack' | 'hits'> & Partial<Pick<SheetCalc, 'prof'>>;
@@ -156,8 +159,8 @@ export function attackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpe
 }
 
 /**
- * The attack of the item `id` (an attack cell may name an item, spec «Атака (из листа или предмета)»): its hit is the sum of
- * hitParts over the sheet's scores and proficiency, its damage its formula; null for an item without an attack.
+ * The attack of the item `id` (an attack cell may name an item, spec «Атака (из листа или предмета)»): its hit is counted
+ * with the sheet's own (sheet-calc.ts), bonuses to every hit among them, its damage is its formula; null for an item without an attack.
  */
 function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec | null {
   const item = c.records?.inventory.items.find((x) => x.id === id);
@@ -165,8 +168,8 @@ function itemAttackRoll(c: RollChar, id: Id, part: 'hit' | 'damage'): RollSpec |
   if (!item || !at) return null;
   const ref = `item.${id}`;
   if (part === 'hit') {
-    const mod = hitParts(at, c.stats ?? [], c.calc.prof?.value ?? 0).reduce((sum, p) => sum + p.n, 0);
-    return d20Spec(c, mod, item.name, { kind: 'attack', ref });
+    const hit = c.calc.hits[ref];
+    return hit ? d20Spec(c, hit.value, item.name, { kind: 'attack', ref }) : null;
   }
   const formula = damageFormula(at.damage);
   return formula ? { kind: 'formula', formula, label: t`${item.name}, урон`, said: { kind: 'damage', of: item.name }, from: { kind: 'damage', ref }, ...whose(c) } : null;
@@ -193,6 +196,16 @@ export function cellRoll(c: RollChar, cell: BarCell, magic: MagicWords): RollSpe
 export function timesDice(formula: string, k: number): string {
   if (k === 1) return formula;
   return formula.replace(/(\d*)([dDкКдД])(\d+)/g, (_m, n: string, d: string, sides: string) => `${(n === '' ? 1 : Number(n)) * k}${d}${sides}`);
+}
+
+/** The damage of a card with what it takes from the caster's sheet: a die more for each of its levels, the modifier or the level itself. Without a sheet the dice as written. */
+export function castDamage(c: Pick<RollChar, 'level' | 'ceAbility' | 'calc'> | null, roll: AbilityRoll): string | undefined {
+  if (roll.damage === undefined || !c) return roll.damage;
+  const { level = 1 } = c;
+  const more = roll.grows?.filter((at) => level >= at).length ?? 0;
+  const dice = more === 0 ? roll.damage : roll.damage.replace(/(\d*)([dDкКдД])/, (_m, n: string, d: string) => `${(n === '' ? 1 : Number(n)) + more}${d}`);
+  const plus = roll.plus === 'level' ? level : roll.plus === 'ce' && typeof c.ceAbility === 'number' ? c.calc.mods[c.ceAbility] ?? 0 : 0;
+  return `${dice}${signed(plus)}`;
 }
 
 /** Feet a distance may pass `near` and still count as normal, as the range check allows. */
@@ -233,7 +246,7 @@ export function castRolls(c: RollChar | null, card: { id: Id; name: string; roll
     out.push({ kind: 'formula', formula, ...named('far'), from: hit.from, char: hit.char });
   } else if (hit) out.push({ ...hit, ...named('hit') });
   let damage: string | null = null;
-  if (roll.damage !== undefined) damage = roll.damage;
+  if (roll.damage !== undefined) damage = castDamage(c, roll)!;
   else if (c && attack !== undefined) {
     const d = attackRoll(c, attack, 'damage');
     damage = d && d.kind === 'formula' ? d.formula : null;

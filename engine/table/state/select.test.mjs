@@ -78,6 +78,27 @@ test('party: player characters with a figurine on the scene, the viewer own firs
   ]);
 });
 
+test('party: a ready character the GM gave to a player stands on the strip, his own and the others see it', () => {
+  const chars = (mine) => [
+    mine ? sheet('guard', 'Страж', { kind: 'npc' }) : card('guard', 'Страж', { kind: 'npc', owner: 'Аня', hp: null }),
+    card('mirra', 'Мирра'),
+    card('goblin', 'Гоблин', { kind: 'npc', owner: null, hp: null }),
+  ];
+  const tokens = [token('t-guard', 'guard'), token('t-mirra', 'mirra'), token('t-goblin', 'goblin')];
+  const own = storeWith({ chars: chars(true), tokens });
+  assert.deepEqual(partyList(own.store).map((e) => [e.char, e.mine, e.hp?.hp ?? null]), [['guard', true, 31], ['mirra', false, 20]]);
+  // somebody else at the table: the figure is one of the party, its numbers stay with its player and the GM
+  const other = storeWith({ you: { role: 'player', name: 'Юлий' }, chars: chars(false), tokens });
+  assert.deepEqual(partyList(other.store).map((e) => [e.char, e.mine, e.hp?.hp ?? null]), [['mirra', false, 20], ['guard', false, null]]);
+});
+
+test('party: another\'s character goes by the caption the GM gave its figurine, one\'s own by its name', () => {
+  const chars = [sheet('yuli', 'Юлий'), card('mirra', 'Мирра'), card('nadya', 'Надя')];
+  const tokens = [token('t-yuli', 'yuli', { label: 'Гоблин' }), token('t-mirra', 'mirra', { label: 'Страж' }), token('t-nadya', 'nadya')];
+  const { store } = storeWith({ chars, tokens });
+  assert.deepEqual(partyList(store).map((e) => e.name), ['Юлий', 'Страж', 'Надя']);
+});
+
 test('party: the main character without a figurine stays, dimmed; another own one without a figurine does not', () => {
   const { store } = storeWith({
     chars: [sheet('yuli', 'Юлий'), sheet('mara', 'Мара'), sheet('toma', 'Тома'), card('mirra', 'Мирра')],

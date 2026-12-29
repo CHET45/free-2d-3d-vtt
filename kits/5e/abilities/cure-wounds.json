@@ -5,12 +5,17 @@
   "status": "approved",
   "remarks": [],
   "icon": { "glyph": "C", "color": "#ffb056", "frame": "support", "svg": "<circle cx='32' cy='23' r='12' fill='currentColor' fill-opacity='.35'/><circle cx='32' cy='23' r='6' fill='#ffffff'/><path d='M22 12l3 4M42 12l-3 4M32 5v5' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/><path d='M14 34Q16 51 32 51Q48 51 50 34L43 36Q39 43 32 43Q25 43 21 36z' fill='currentColor' stroke='#ffffff' stroke-width='3' stroke-linejoin='round'/><path d='M32 43v8' stroke='#ffffff' stroke-width='2.5' stroke-linecap='round'/>" },
-  "description": "Ладони заклинателя наливаются тёплым светом, и от касания раны существа затягиваются. Нежить и конструкты это не лечит.",
+  "description": "Ладони заклинателя наливаются тёплым светом, и от касания раны существа затягиваются. Нежить и конструкты это не лечит. Возвращает 1d8 + модификатор характеристики заклинаний. Ячейка выше 1-го круга: +1d8 за каждый круг.",
   "source": "SRD 5.1: Cure Wounds",
   "gmNotes": "",
   "cost": "1-й круг, действие",
   "range": 5,
   "target": { "kind": "token" },
+  "roll": {
+    "damage": "1d8",
+    "plus": "ce",
+    "heals": true
+  },
   "fx": {
     "palette": { "warm": "#ffe2b0" },
     "blocks": [

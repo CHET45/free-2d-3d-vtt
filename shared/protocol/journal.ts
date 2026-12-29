@@ -55,6 +55,10 @@ export interface JournalCast {
   /** GM sockets only. */
   gm?: {
     audience: 'all' | 'gm';
+    /** The id of the ability: its name may be told in another language here than in a roll. Absent in the lines of an older server. */
+    ability?: Id;
+    /** The scene it was cast on: the ids of its figurines are of that one alone. Absent in the lines of an older server. */
+    scene?: string;
     /** The saving throw the ability asked for, as its card and the caster's sheet had it then; absent without one and in the lines of an older server. */
     save?: CastSave;
     /** The saving throws the GM asked for at this line (`cast:saves`), one of a target; absent before he did. */
@@ -67,6 +71,8 @@ export interface JournalCast {
     also?: JournalFigure[];
     /** The caster stands in the area of his own cast: not among its targets either. */
     self?: true;
+    /** The ability is on its caster alone: nobody is picked, he is the one it is for. */
+    onSelf?: true;
     /** A cast for everybody that no player got: none of them sees its caster. */
     missed?: true;
     /** The ability takes nobody, not even its caster: there is no damage and no healing to give out. */

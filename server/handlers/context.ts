@@ -2,6 +2,7 @@
 // shared/protocol/, and gives back a handler for every request of `…Requests`; session.ts opens the parts and hands them over
 // as one object, `TableDeps`. State that belongs to one family lives in that family's module.
 
+import type { Lang } from '../../shared/i18n.ts';
 import type { Id, Token, Vec3 } from '../../shared/model.ts';
 import type { Ack, Requests } from '../../shared/protocol.ts';
 import type { Assets } from '../assets.ts';
@@ -67,6 +68,8 @@ export interface TableDeps extends Recorder, Drags,
   backups: Backups;
   /** A line of the server's window. */
   log(line: string): void;
+  /** The table speaks another language from now on. */
+  onLang?(lang: Lang): void;
   keys: PlayerKeys;
   assets: Assets;
   library: Library;

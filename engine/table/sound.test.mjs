@@ -307,3 +307,17 @@ test('a page that hears nothing loads nothing ahead', async () => {
   b.pass(40_000);
   assert.equal(b.player.now().music.asset, FIGHT);
 });
+
+test('a player sent back to the door hears the table no more; let in, he hears it again', () => {
+  const b = bench();
+  b.fire('snapshot', { sound: music() });
+  b.pass(3000);
+  assert.equal(b.made[0].paused, false);
+  b.fire('snapshot', { door: true });
+  b.pass(10_000);
+  assert.ok(b.made.every((el) => el.paused));
+  assert.equal(b.player.now().music.asset, null);
+  b.fire('snapshot', { sound: music() });
+  b.pass(3000);
+  assert.ok(b.made.some((el) => !el.paused));
+});

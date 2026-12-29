@@ -7,6 +7,8 @@ export interface ShellPrefs {
   size: HudSize;
   /** Rows of cells of the bottom panel, 1..4. */
   rows: number;
+  /** The rows were set by hand; without it a narrow tall screen has two (shell.ts). */
+  rowsSet?: true;
   /** Cells in a row the player asked for, 3..40; the panel shows fewer when the stage is narrower (layout.ts panelForm). */
   cols: number;
   /** The camera flies to the figurine whose turn it is; null: the page's default (on for a player, off for the GM). */
@@ -49,6 +51,7 @@ export function readPrefs(kv: KeyValue): ShellPrefs {
   if (!isRecord(raw)) return out;
   if (raw.size === 's' || raw.size === 'm' || raw.size === 'l') out.size = raw.size;
   if (whole(raw.rows, ROWS)) out.rows = raw.rows;
+  if (raw.rowsSet === true) out.rowsSet = true;
   if (whole(raw.cols, COLS)) out.cols = raw.cols;
   if (typeof raw.follow === 'boolean') out.follow = raw.follow;
   if (isRecord(raw.widths)) {

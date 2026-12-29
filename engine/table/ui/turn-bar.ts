@@ -86,12 +86,18 @@ export function mountTurnBar(host: HTMLElement, table: Table, o: TurnBarOptions 
   function measure(): { full: number; short: number; min: number } | null {
     const bar = host.querySelector('.turn-bar');
     if (!bar) return null;
-    // the strip under it stands as wide as its portraits want, else in the room there is, and scrolls
+    // the strip under it stands as wide as its portraits want, else in the room there is, and scrolls: with no limit it would
+    // go back to its beginning, so the limit is lifted for the measure alone
+    const limit = host.style.maxWidth;
+    const list = host.querySelector('.turn-list');
+    const left = list?.scrollLeft ?? 0;
     host.style.maxWidth = '';
     const strip = host.querySelector('.turn-strip');
     const row = widthOf(bar);
     const w = !strip ? row : host.classList.contains('fold') ? row + FOLD_GAP + widthOf(strip) : Math.max(row, widthOf(strip));
     reported = { full: steady(reported?.full, w), short: steady(reported?.short, w), min: steady(reported?.min, w) };
+    host.style.maxWidth = limit;
+    if (list && list.scrollLeft !== left) list.scrollLeft = left;
     return reported;
   }
 

@@ -11,6 +11,11 @@
   "cost": "Заговор, действие",
   "range": 60,
   "target": { "kind": "token" },
+  "roll": {
+    "hit": "ce",
+    "damage": "1d8",
+    "grows": [5, 11, 17]
+  },
   "fx": {
     "palette": { "ice": "#e6f8ff" },
     "blocks": [

@@ -208,7 +208,9 @@ async function openPage(o = {}) {
   const scene = { title: 'Проверка' };
   const gmModule = { run() {} };
   startGmSession(scene, gmModule, undefined, o.level);
-  await wait(60);
+  // the layer starts by a timer: a wait of a fixed length may end before it when the machine stalls and a timer of the
+  // test before (the scroll to the code of the link) is due in the same turn
+  for (let i = 0; page.starts.length === 0 && i < 1000; i++) await wait(5);
   assert.equal(page.starts.length, 1, 'the GM layer starts once');
   assert.equal(page.starts[0].scene, scene);
   assert.equal(page.starts[0].gmModule, gmModule);

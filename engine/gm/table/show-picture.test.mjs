@@ -31,6 +31,9 @@ test('the GM takes a picture, writes under it, chooses who sees it, shows it and
   await settle();
   dom.flush();
   assert.doesNotMatch(text(strip()), /барона/, 'the name of the file is no caption');
+  // «В колоду» beside a picture was a word without a meaning: an empty deck says what it is, the button what it does
+  assert.match(text(strip().querySelector('.gm-deck-what')), /^Колода: картинки, приготовленные до игры/);
+  assert.match(byText(strip(), 'button', 'В колоду').title, /показать позже/);
   assert.equal(strip().querySelector('input.inp').value, '');
   type(strip().querySelector('input.inp'), ' Письмо ');
   click(byText(strip(), 'button', 'Аня'));
@@ -118,6 +121,7 @@ test('the deck: a picture goes in with its words, a press takes one up, the next
   const deck = () => b.socket.requests('picture:deck').at(-1).deck.map((d) => [d.asset, d.title]);
   const act = async (el) => { click(el); await settle(); dom.flush(); };
   assert.equal(cards().length, 2);
+  assert.equal(strip().querySelector('.gm-deck-what'), null, 'a deck with pictures explains itself');
   await act(byText(strip(), 'button', 'Показать следующую'));
   assert.deepEqual(b.socket.requests('picture:show').at(-1), { asset: A, title: 'Письмо', to: null });
   type(strip().querySelector('input.inp'), 'Письмо барона');

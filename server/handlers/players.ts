@@ -3,6 +3,7 @@
 import { nameKey } from '../../shared/ids.ts';
 import { LIMITS } from '../../shared/limits.ts';
 import type { PlayerRequests } from '../../shared/protocol.ts';
+import { isTv } from '../../shared/view.ts';
 import { NO_PRINT } from '../name-binds.ts';
 import { atDoor } from '../name-door.ts';
 import { emptyTouched, renameOwner } from '../ops.ts';
@@ -46,13 +47,14 @@ export const playerHandlers = ({
     }
     record({ kind: 'rename', from: a.role === 'player' ? a.name : '', to: req.to, carried }, a);
     s.data.actor = { role: 'player', name: req.to, key: toKey };
+    // from now on it hears the table: the whole of it comes before any change of it
+    if (dark) greet(s);
     forgetViewer(a, s);
     evictScreens(s);
     // a permission that moved with the name is saved and told as a change of the settings is
     deliver(touched);
     tellWalls();
-    if (dark) greet(s);
-    else {
+    if (!dark) {
       fan.resync(s, s.data.actor);
       // another name may know other lines: its own hidden rolls and messages
       journal.sendHistory(s);
@@ -65,6 +67,8 @@ export const playerHandlers = ({
   },
   // the same answer whether it waited or not: a page asks it again after every loss of the link
   'door:watch': async (s) => {
+    const watchers = () => players().filter((x) => x.data.actor.role === 'spectator' && !isTv(x.data.actor) && !atDoor(x)).length;
+    if (atDoor(s) && watchers() >= LIMITS.spectators) return { ok: false, code: 'limit', msg: 'все места зрителей заняты, попробуйте позже' };
     door.see(s);
     return { ok: true };
   },

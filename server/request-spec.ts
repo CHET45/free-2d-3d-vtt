@@ -138,7 +138,7 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
   'char:removed', 'char:restore',
   // the journal says that a thing goes back before the sheets do
   'item:back',
-  // «Созидание», a take from a stash and a make read the library before they change the world, and read their lines off themselves
+  // «Созидание», a take from a stash and a make read their lines off themselves
   'token:move', 'asset:ticket', 'asset:list', 'object:lib', 'construct', 'construct:list', 'stash:take', 'make', 'file:resolve', 'chronicle:places', 'cast:saves', 'roll:ask', 'roll:unask', 'say', 'journal:service', 'picture:show', 'picture:hide', 'picture:forget', 'picture:deck',
   'sound:play', 'sound:set', 'sound:stop', 'sound:list', 'sound:next', 'sound:mark',
   'sight:check', 'sight:put', 'sight:get', 'sight:drop', 'sight:frames', 'fog:eyes', 'fog:dir', 'fog:reset', 'fog:crossed',
@@ -154,6 +154,12 @@ export const UNCOMPARED: ReadonlySet<keyof Requests> = new Set<keyof Requests>([
  * everybody's moves would wait until a folder of some hundred files is read. Each keeps its own order (library.ts `run`).
  */
 export const BESIDE: ReadonlySet<keyof Requests> = new Set<keyof Requests>(['object:lib', 'char:removed']);
+
+/**
+ * Requests that take something of the library. Its files are read before the request goes into the lane, where it finds
+ * them read (`Library.ready`): reading them there, a request would hold everybody's moves.
+ */
+export const OF_LIBRARY: ReadonlySet<keyof Requests> = new Set<keyof Requests>(['construct', 'construct:list', 'make', 'stash:take']);
 
 /**
  * What a player may not ask while the GM holds the table on pause (`Settings.paused`): figurines, casts, doors, stairs,

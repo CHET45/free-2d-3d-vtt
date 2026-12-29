@@ -8,6 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const { HEROES, heroName, heroRequest, heroesBlock, heroesOf, takeHero } = await import('./heroes.ts');
+const { heroesIn } = await import('./heroes-data.ts');
+const { addWords } = await import('../../../shared/i18n.ts');
+const { EN_GM } = await import('../lang/en.ts');
 const { html, render } = await import('lit-html');
 const { charCreate, charPatch } = await import('../../../server/ops.ts');
 const { creatingCampaign, testHooks } = await import('../../../server/testkit.ts');
@@ -29,7 +32,7 @@ const kitAbility = (id) => {
 };
 
 /** A table over the server's own operations. `abilities`: those the campaign has already; `arrive`: whether the others come when asked for. */
-function desk(t, { abilities = [], arrive = true, chars = [], roster = [] } = {}) {
+function desk(t, { abilities = [], arrive = true, chars = [], roster = [], lang } = {}) {
   let n = 0;
   const env = { now: () => 1_800_000_000_000, newId: () => `gen${String(++n).padStart(9, '0')}`, random: () => 0.5, hooks: testHooks() };
   const w = memoryWorld({ chars, tokens: [], settings: { ...DEFAULT_SWITCHES }, campaign: creatingCampaign() });
@@ -39,6 +42,7 @@ function desk(t, { abilities = [], arrive = true, chars = [], roster = [] } = {}
   const view = (c) => viewChar(c, 1, 'gm');
   const store = {
     phase: () => 'ready',
+    campaign: () => (lang ? { lang } : {}),
     roster: () => roster,
     chars: () => [...w.chars()].map(view),
     char: (id) => (w.char(id) ? view(w.char(id)) : undefined),
@@ -165,9 +169,35 @@ test('a second one is another character, and what became of the first stays', as
   assert.deepEqual([d.w.char(first).name, d.w.char(first).owner, d.w.char(first).vitals.hp], ['Гром', 'Аня', 3]);
   assert.deepEqual([d.w.char(second).name, d.w.char(second).owner, d.w.char(second).vitals.hp], ['Гром 2', null, 12]);
   assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [first, second]);
-  // renamed by the GM, he is a character of the campaign and no longer the ready one
-  assert.ok(charPatch(d.w, GM, { id: first, set: { name: 'Тень' } }, env).ok);
-  assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [second]);
+  // renamed by the GM and of another class now, he is still the hero taken: the block does not offer him as new
+  assert.ok(charPatch(d.w, GM, { id: first, set: { name: 'Тень', ops: [{ op: 'set', set: { class: 'Паладин' } }] } }, env).ok);
+  assert.equal(d.w.char(first).class, 'Паладин');
+  assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [first, second]);
+  // one attack deleted: still the hero; a sheet from elsewhere with attacks of the same ids and none of his counters is not
+  const less = d.w.char(second).attacks[0].id;
+  assert.ok(charPatch(d.w, GM, { id: second, set: { ops: [{ op: 'remove', list: 'attacks', id: less }] } }, env).ok);
+  assert.equal(d.w.char(second).attacks.length, h.attacks.length - 1);
+  assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [first, second]);
+  assert.ok(charCreate(d.w, GM, { kind: 'pc', name: 'Страж', init: { ops: h.attacks.map((a) => ({ op: 'add', list: 'attacks', item: { note: '', ...a, prof: true, hit: 0, bonuses: [] } })) } }, env).ok);
+  assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [first, second]);
+  // another character of the same class is not one
+  assert.ok(charCreate(d.w, GM, { kind: 'pc', name: 'Гром 3', init: { ops: [{ op: 'set', set: { class: 'Воин' } }] } }, env).ok);
+  assert.deepEqual(heroesOf(d.store.chars(), h).map((c) => c.id), [first, second]);
+});
+
+test('a hero speaks the language of the table, not of the GM\'s page, and is known in either', async (t) => {
+  addWords(EN_GM);
+  const d = desk(t, { lang: 'en' });
+  const id = await takeHero(d.table, HEROES[0], []);
+  const c = d.w.char(id);
+  assert.deepEqual([c.name, c.class, c.attacks[0].name, c.vitals.counters[0].name], ['Grom', 'Fighter', 'Longsword', 'Breath']);
+  assert.equal(HEROES[0].name, 'Гром', 'the page of the GM names him in its own');
+  assert.deepEqual(heroesOf(d.store.chars(), HEROES[0]).map((x) => x.id), [id]);
+  assert.deepEqual(heroesOf(d.store.chars(), HEROES[1]), []);
+  // the next one is numbered in the language it is made in
+  assert.equal(d.w.char(await takeHero(d.table, HEROES[0], [])).name, 'Grom 2');
+  // a name of the list of personal links counts, whoever is at the table
+  assert.equal(heroName(heroesIn('en')[2], d.store.chars(), ['mio']), 'Bard');
 });
 
 test('a hero never bears the name of a player at the table or of an owner', () => {
@@ -181,7 +211,7 @@ test('a hero never bears the name of a player at the table or of an owner', () =
 function shown(d) {
   const host = document.createElement('div');
   const assigned = [];
-  const paint = () => render(block.template(false), host);
+  const paint = () => render(html`<div class="top">${block.template(false, 'top')}</div>${block.template(false)}`, host);
   const block = heroesBlock(d.table, { host, assign: (c, done) => (assigned.push([c.id, done]), html`<div class="gm-assign">КОМУ</div>`), place: () => {}, chips: () => ['свободен'] }, paint);
   paint();
   return { host, assigned, block, paint, text: () => host.textContent.replace(/\s+/g, ' '), button: (label) => [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === label) };
@@ -214,4 +244,34 @@ test('the block stands open for a table without heroes, asks for the player of t
   assert.equal(p.text().trim(), '▸ Готовые герои');
   p.button('▸ Готовые герои').click();
   assert.match(p.text(), /уже в кампании/);
+});
+
+test('the block stands on top of the section until a player has a character, and moves only when the section is opened anew', async (t) => {
+  const d = desk(t);
+  const p = shown(d);
+  const top = () => p.host.querySelector('.top').textContent.replace(/\s+/g, ' ').trim();
+  assert.match(top(), /Готовые герои/);
+  const id = await takeHero(d.table, HEROES[0], []);
+  const env = { now: () => 1, newId: () => 'x', random: () => 0.5, hooks: testHooks() };
+  assert.ok(charPatch(d.w, GM, { id, set: { owner: 'Аня' } }, env).ok);
+  p.paint();
+  assert.match(top(), /Готовые герои/, 'not from under the hand of a GM who gives the heroes out');
+  p.block.shown();
+  p.paint();
+  assert.equal(top(), '');
+  assert.equal(p.text().trim(), '▸ Готовые герои', 'over the characters now, in one line');
+});
+
+test('each hero is known as itself and as no other of the set, whole and with any one attack gone', async (t) => {
+  const d = desk(t);
+  const env = { now: () => 1, newId: () => 'x', random: () => 0.5, hooks: testHooks() };
+  const whose = (id) => HEROES.filter((h) => heroesOf(d.store.chars(), h).some((c) => c.id === id)).map((h) => h.id);
+  for (const h of HEROES) {
+    assert.deepEqual(whose(await takeHero(d.table, h, [])), [h.id]);
+    for (const gone of h.attacks) {
+      const id = await takeHero(d.table, h, []);
+      assert.ok(charPatch(d.w, GM, { id, set: { ops: [{ op: 'remove', list: 'attacks', id: gone.id }] } }, env).ok);
+      assert.deepEqual(whose(id), [h.id], `${h.id} without ${gone.id}`);
+    }
+  }
 });

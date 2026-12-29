@@ -68,6 +68,7 @@ export function createSnapshots(o: {
     roster: [],
     link: null,
     waiting: door.waiting(socket)!,
+    door: true,
     table: { campaign: { ...defaultSettings(), ...(w.campaign.lang !== undefined ? { lang: w.campaign.lang } : {}) }, chars: [], tokens: [], abilities: [] },
     casts: [],
     problems: [],

@@ -11,6 +11,11 @@
   "cost": "2-й круг, бонусное действие",
   "range": 60,
   "target": { "kind": "token" },
+  "roll": {
+    "hit": "ce",
+    "damage": "1d8",
+    "plus": "ce"
+  },
   "fx": {
     "palette": { "core": "#e8fff8" },
     "blocks": [

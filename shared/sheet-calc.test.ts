@@ -175,6 +175,23 @@ test('an attack hit: modifier, proficiency, its own addition and bonuses, the bo
   assert.deepEqual(r.hits.rock, { value: 1, parts: [{ label: 'Перчатка', n: 1, note: 'надет' }], override: null });
 });
 
+test('the attack of an item is counted as the same attack of the sheet, for whoever reads the item', () => {
+  const at = { name: 'Удар', stat: 0, prof: true, hit: 1, damage: '1d6', range: '', note: '' };
+  const blade = item('blade', 'Клинок', [bonus('hit', 3)], { where: 'hands', attack: at });
+  const c = char({
+    stats: [16, 10, 10, 10, 10, 10], attacks: [attack('fist', { ...at })], features: [feature('sharp', 'Меткость', [bonus('hit', 2)])],
+    records: inv([blade, item('rope', 'Верёвка', [])]), overrides: { 'hit.fist': 20 },
+  });
+  const own = sheetCalc({ ...c, overrides: {} }, all).hits;
+  assert.equal(own.fist.value, 3 + 2 + 1 + 2 + 3);
+  assert.deepEqual(own['item.blade'], own.fist);
+  assert.deepEqual(Object.keys(own), ['fist', 'item.blade'], 'nothing for an item without an attack');
+  assert.equal(sheetCalc(c, all).hits['item.blade'].value, 11, 'a number set by hand is the one attack\'s');
+  const other = sheetCalc(c, (s) => s.kind !== 'item');
+  assert.deepEqual(Object.keys(other.hits), ['fist']);
+  assert.ok(!JSON.stringify(other).includes('blade') && !JSON.stringify(other).includes('Клинок'));
+});
+
 test('bonuses to the hit point maximum and speed are not numbers of the sheet; nothing else is computed', () => {
   const c = char({ features: [feature('big', 'Здоровяк', [bonus('hpMax', 5), bonus('speed', 10)])] });
   const r = sheetCalc(c, all);

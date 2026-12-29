@@ -731,3 +731,26 @@ test('a rename that hangs: the last write of a table does not go under it, and s
   const r = await replaceGuarded(file, bytesOf('of the archive'), tagOf('before'), { tmpDir });
   assert.deepEqual([state, r.state, textOf(file)], ['busy', 'written', 'of the archive']);
 });
+
+test('a rename that hangs is waited for once, some 300 ms by the clock, however often the last writes ask', async (t) => {
+  const { tmpDir, file } = room();
+  const first: number[] = [];
+  const later: number[] = [];
+  const ask = (): number => {
+    const start = performance.now();
+    assert.equal(replaceGuardedSync(file, bytesOf('of the table'), tagOf('before'), tmpDir), 'busy');
+    return performance.now() - start;
+  };
+  instead(t, 'rename', (real) => async (from: string, to: string) => {
+    await null;
+    first.push(ask());
+    later.push(ask() + ask());
+    return real(from, to);
+  });
+  for (let i = 0; i < 5; i++) {
+    fs.writeFileSync(file, 'before');
+    assert.equal((await replaceGuarded(file, bytesOf('of the archive'), tagOf('before'), { tmpDir })).state, 'written');
+  }
+  assert.ok(Math.min(...first) >= 250 && Math.min(...first) < 700, `the first: ${first}`);
+  assert.ok(Math.min(...later) < 200, `two more: ${later}`);
+});

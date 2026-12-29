@@ -35,8 +35,8 @@ export function mountEffectTools(table: Table): () => void {
     return html`<h6>${t`ЭФФЕКТЫ · ${name}`}</h6>
       <div class="sh-pop-pad gm-fx" ?inert=${busy}>
         ${effects.map((e) => html`<div class="gm-fx-row" data-effect=${e.id}>
-          <span class="gm-fx-name">${e.name ?? t('эффект')} ${roundsLabel(e.ends)}</span>
-          <span class="mut sm">${[roundsLeft(e.ends), ...(e.hidden ? [GM_ONLY] : [])].join(' · ')}</span>
+          <span class="gm-fx-name">${e.name ?? t('эффект')}</span>
+          <span class="mut sm">${[e.ends === null ? roundsLeft(null) : t`Идёт раунд ${roundsLabel(e.ends)} · ${roundsLeft(e.ends)}`, ...(e.hidden ? [GM_ONLY] : [])].join(' · ')}</span>
           <button type="button" class="sh-chip gm-fx-drop" title=${t('Снять эффект с фигурки на всех экранах')} @click=${() => drop(token.id, e.id)}>${t('Снять')}</button>
         </div>`)}
       </div>`;

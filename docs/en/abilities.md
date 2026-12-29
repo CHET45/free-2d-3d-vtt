@@ -231,6 +231,11 @@ an ability can ask for what the table can do itself. All these fields are option
 - `"hit"`: a formula (`"1d20+5"`) or `"ce"` (the CE attack of the sheet). `"damage"`: a formula. When `attack` is there
   too, these two replace the attack's own bonus to hit and its damage. `"heals": true` beside `damage` says that these dice heal:
   the roll is called healing, and the game master has **Heal the targets** in place of **Damage the targets**.
+- `"plus": "ce"` beside `damage` adds the modifier of the ability score the character’s spells or techniques come from, the one the
+  save DC of the sheet reads (none is chosen there: nothing is added); `"plus": "level"` adds the level of the character. Cure Wounds
+  is `"damage": "1d8", "plus": "ce"`.
+- `"grows": [5, 11, 17]` beside `damage`: from each of these levels of the character the first dice of the formula are one more, so
+  the `1d10` of a cantrip becomes `2d10` at the 5th level.
 - `"doubles": "smash"`: the damage doubles for every step of the state `smash` of the figure above the first, five times
   at most.
 - `"near": 100`: the normal range of a weapon (the first number of “100/200”; the second goes to `"range"`). If the
@@ -242,8 +247,8 @@ an ability can ask for what the table can do itself. All these fields are option
   of the aim read “8d6 · DEX save, DC 14 · half on a success”. The DC comes from the sheet of whoever uses the ability (“Spell save
   DC” or “Technique DC”) and is not in the file; when no ability score is chosen on the sheet, the line has no number. The table rolls
   the saves only when the game master presses **Ask for saving throws** in **Damage the targets**. The roll to hit, the damage or healing and the save are set
-  on the page too: **Abilities** → the ability → **Card**. Do not write damage that grows with the level or is rolled several times as a formula, the page would roll a wrong
-  number; say it in `description`.
+  on the page too: **Abilities** → the ability → **Card**. Damage that is rolled several times or grows with the level of the slot the table does not work out;
+  say it in `description`.
 
 `"choice"` is a question before the aim, how much to spend:
 `{ "kind": "energy", "counter": "proklyataya-energiya", "min": 1, "max": "ce", "area": 10, "height": 10 }`.
@@ -288,7 +293,9 @@ an ability can ask for what the table can do itself. All these fields are option
     price comes back.
   - `"check": true`: an item with a DC asks for an Intelligence check, as Construction does.
   - `"owner": false`: the thing stays with the game master.
-  - `"from": { "stash": true }` is the same as `take`.
+  - `"from": { "stash": true }` is the same as `take`. The table does not count how often the same thing was taken out, the
+    list only says “already on the table: 2”. To limit it, add `pay` with a counter: a simple small thing costs 1, so a
+    counter of 3 lets three of them out. It is filled up again on the sheet.
 
   The catalogue of Construction is the list `"construct"`. The ability `construct` without `does` works as a `make` from
   `construct` with a price in CE and a check.
@@ -370,6 +377,8 @@ mend it. A field that is not here stays in the card with a warning, while `targe
 | `roll.attack` | attacks of the sheet, the first one there is | 1–8 different ids | none |
 | `roll.hit` | the roll to hit | a formula up to 80 characters or `"ce"` | none |
 | `roll.damage` | the dice of damage or healing | a formula up to 80 characters | none |
+| `roll.plus` | what of the sheet is added to `damage` | `ce` or `level` | nothing |
+| `roll.grows` | the levels of the character from which there is a die more | 1–20 different levels from 1 to 20 | none |
 | `roll.heals` | these dice heal | only `true` | damage |
 | `roll.doubles` | the state of the figure that doubles the damage | the name of a state: up to 32 characters, lower-case Latin letters, digits, `-` and `_`, a letter first | none |
 | `roll.near` | the distance without disadvantage | 0–10,000 feet | none |

@@ -49,7 +49,7 @@ function copiedFields<T extends object, K extends keyof T>(source: T, keys: read
 function plainRoll(roll: AbilityRoll): AbilityRoll {
   const { save } = roll;
   return {
-    ...copiedFields(roll, ['attack', 'hit', 'damage', 'heals', 'doubles', 'near']),
+    ...copiedFields(roll, ['attack', 'hit', 'damage', 'plus', 'grows', 'heals', 'doubles', 'near']),
     ...(save ? { save: { stat: save.stat, ...(save.half ? { half: true as const } : {}) } } : {}),
   };
 }

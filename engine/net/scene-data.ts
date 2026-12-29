@@ -4,7 +4,7 @@
 import { BOOT_ID } from '../loading/markup.ts';
 import { deviceSecret } from './device.ts';
 import { askKeyAgain } from './lost-key.ts';
-import { keepKey, laterKey, PAGE_STORE, pageKey } from './player-key.ts';
+import { keyRefused, laterKey, PAGE_STORE, pageKey, tryKey } from './player-key.ts';
 import { loadName } from './player-link.ts';
 import { connect, PROTOCOL } from './protocol.ts';
 import { followScene, type SceneTag } from './scene-follow.ts';
@@ -58,14 +58,17 @@ export async function askScene<Page = ScenePage>(ask: () => Promise<Response>, a
   }
 }
 
-/** The new key of this player from another tab, else from the link, under the name kept here; nobody to ask for without one. */
+/**
+ * The new key of this player from another tab, else from the link, under the name kept here; nobody to ask for without one. A tab
+ * with a key asks under its own name or the one that key let in, never under the last one of the browser, who may be another player.
+ */
 async function lostKey(): Promise<boolean> {
   const later = laterKey();
   if (later !== null) {
-    keepKey(later);
+    tryKey(later);
     return true;
   }
-  const name = loadName();
+  const name = loadName(pageKey());
   if (name === '') return false;
   const socket = connect('player', name, { autoConnect: false });
   socket.auth = { role: 'player', name, device: deviceSecret(PAGE_STORE), protocol: PROTOCOL };
@@ -89,9 +92,10 @@ export async function openScene<Page extends { id: string; rev: string } = Scene
     followScene(scene, `${from}.json`);
   } catch (e) {
     if (e instanceof KeyNeeded) {
+      const another = !tv && keyRefused();
       document.getElementById(BOOT_ID)?.remove();
       document.body.classList.add('ready');
-      return tv ? showTvCard(TV_KEY_LINES()) : showKeyNeeded(undefined, pageKey() === null ? null : 'link');
+      return tv ? showTvCard(TV_KEY_LINES()) : showKeyNeeded(undefined, another ? 'another' : pageKey() === null ? null : 'link');
     }
     console.error(e);
     // whatever is wrong with this scene, the page goes along to the next one

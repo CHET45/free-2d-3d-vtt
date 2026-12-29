@@ -26,7 +26,7 @@ import type { Fail } from './state/outbox.ts';
 import { createStore } from './state/store.ts';
 import type { StoreDeps, TableStore, Target, Wire } from './state/store.ts';
 import { readCutLines } from './ui/cut-names.ts';
-import { errorText, PAUSED, uploadErrorText } from './ui/errors.ts';
+import { DEALT, errorText, PAUSED, uploadErrorText } from './ui/errors.ts';
 import { mountHotbar } from './ui/hotbar.ts';
 import { mountHudButtons, type HudButtons } from './ui/hud-buttons.ts';
 import { prepareImage } from './ui/image.ts';
@@ -289,7 +289,8 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     now: () => o.clock.now(),
     prefs: storage(() => localStorage),
     tab: storage(() => sessionStorage),
-    onReject: (_what, _id, res) => o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED
+    // one press on several targets is refused for each of them, and told once
+    onReject: (_what, _id, res) => res.code === 'dealt' ? o.toast(DEALT, 'dealt') : o.toast(res.code === 'wall' ? t('На пути стена. Ведите фигурку в обход, через дверь') : res.code === 'paused' ? PAUSED
       // no «попробуйте ещё раз»: what was added may be there
       : res.code === 'timeout' ? t('Сервер не ответил, правка могла не сохраниться') : t`Не сохранено: ${errorText(res)}`),
     onLost: (texts, res) => unsaved().show(texts, res === 'gone' ? t('Персонажа, для которого вы его писали, больше нет.') : `${errorText(res).replace(/^./u, (c) => c.toLocaleUpperCase('ru'))}.`),
@@ -510,7 +511,7 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
   mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store), o.lobby === false ? null : {
-    rolls: table.rolls, store, journal, act: (e, close) => table.slots.rollAct?.(e, close) ?? null,
+    rolls: table.rolls, store, journal, tab: storage(() => sessionStorage), act: (e, close) => table.slots.rollAct?.(e, close) ?? null,
     castAct: (id, close) => table.slots.castAct?.(id, close) ?? null, castOf: (e) => table.slots.castOfRoll?.(e) ?? null,
   });
   if (o.role === 'player') {

@@ -1,5 +1,5 @@
 // The table as one archive that needs nothing installed: the program, its packages, a Node of its own in runtime/ and the pages
-// of the example scenes and of the levels already built. A game master unpacks it and starts `start.cmd` or `./start.sh`, which take runtime/ first.
+// of the example scenes, of the levels and of the character workshop already built. A game master unpacks it and starts `start.cmd` or `./start.sh`, which take runtime/ first.
 //
 //   node tools/pack.mjs                  dist/release/free-2d-3d-vtt-<version>-<system>-<processor>.zip, or .tar.gz
 //   node tools/pack.mjs --without-node   the same, for a computer that has Node
@@ -16,8 +16,10 @@ import { basename, dirname, join, relative } from 'node:path';
 import { distDir, kindToBuild, LEVELS, pagesOf } from './config.mjs';
 import { stale } from './deps.mjs';
 import { freePort } from './frame-bench.mjs';
+import { demandLicences } from './licences.mjs';
 import { isMain } from './main.mjs';
 import { ROOT } from './paths.mjs';
+import { TABLE_WORKSHOP } from './workshop-fresh.mjs';
 
 const OUT = join(ROOT, 'dist', 'release');
 /** What is built beforehand: the example scenes, and the pages a scene made of a GLB file is played by. */
@@ -60,6 +62,7 @@ function pack({ withNode }) {
   if (git('status', '--porcelain').trim()) throw new Error('There are changes that are not committed.');
   const licence = withNode ? nodeLicence() : null;
   for (const scene of SCENES) run(['tools/build.mjs', scene]);
+  run(['tools/build-workshop.mjs', '--table']);
 
   const name = nameOf(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
   const archive = archiveOf(name);
@@ -75,13 +78,11 @@ function pack({ withNode }) {
     utimesSync(join(stage, file), written, written);
   }
   cpSync(join(ROOT, 'node_modules'), join(stage, 'node_modules'), { recursive: true, filter: (from) => !NPM.test(basename(from)) });
-  for (const scene of SCENES) {
-    for (const page of pagesOf(kindToBuild(scene))) {
-      const from = distDir(kindToBuild(scene), scene, page);
-      const to = join(stage, relative(ROOT, from));
-      cpSync(from, to, { recursive: true });
-      utimesSync(join(to, 'index.html'), built, built);
-    }
+  demandLicences(join(stage, 'node_modules'));
+  for (const from of [...SCENES.flatMap((scene) => pagesOf(kindToBuild(scene)).map((page) => distDir(kindToBuild(scene), scene, page))), TABLE_WORKSHOP]) {
+    const to = join(stage, relative(ROOT, from));
+    cpSync(from, to, { recursive: true });
+    utimesSync(join(to, 'index.html'), built, built);
   }
   if (licence) {
     mkdirSync(join(stage, 'runtime'));
@@ -105,6 +106,8 @@ async function tryIt() {
   let said = '';
   try {
     tar(['-xf', archiveOf(name), '-C', folder], OUT);
+    const gone = ['LICENSE', 'CREDITS.md', 'licenses/Apache-2.0.txt', ...['CREDITS.md', 'licenses/Apache-2.0.txt', 'licenses/libraries.md'].map((f) => `dist/_workshop/${f}`)].filter((f) => !existsSync(join(at, f)));
+    if (gone.length) throw new Error(`The archive goes without its licences: ${gone.join(', ')}`);
     const args = ['tools/run.mjs', 'example-2d', '--port', String(port), '--host', '127.0.0.1', '--data', join(folder, 'data'), '--no-open'];
     const env = { ...process.env, PATH: system, Path: system };
     // the launcher itself, but not its tunnel: --public-url leaves it out
@@ -113,13 +116,16 @@ async function tryIt() {
       ? spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', '.\\start.cmd', ...args.slice(1), ...site], { cwd: at, env, stdio: ['ignore', 'pipe', 'pipe'] })
       : spawn('/bin/sh', ['start.sh', ...args.slice(1), ...site], { cwd: at, env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const out of [kid.stdout, kid.stderr]) out.on('data', (d) => { said += d; });
-    const answers = async (path) => {
-      const res = await fetch(`http://127.0.0.1:${port}${path}`).catch(() => null);
-      return res?.ok === true && (await res.text()).length > 0;
+    const page = async (path, headers) => {
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers }).catch(() => null);
+      return res?.ok === true ? res.text() : '';
     };
+    const answers = async (path) => (await page(path)).length > 0;
     for (const late = Date.now() + 60_000; !(await answers('/') && await answers('/scene.json')); await new Promise((done) => setTimeout(done, 300))) {
       if (kid.exitCode !== null || Date.now() > late) throw new Error(`The table of the archive does not answer.\n${said}`);
     }
+    const key = readFileSync(join(folder, 'data', 'gm-key'), 'utf8').trim();
+    if (!(await page('/gm/workshop/', { cookie: `gmkey=${key}` })).includes('<script type="module"')) throw new Error('The character workshop of the archive does not open at once.');
     if (/Building|Собираю|Installing/.test(said)) throw new Error(`The archive had to build or install something.\n${said}`);
     console.log('✓ The table starts from the archive, with nothing installed.');
   } finally {

@@ -56,6 +56,29 @@ test('edits within FLUSH_MS merge into one send per lane', () => {
   assert.deepEqual(wire(), ['c:yuli play hp1+hp2']);
 });
 
+test('the presses with no answer yet: what has left and what waits, till the answer, whatever it is', async () => {
+  const { box, sent, advance } = bench();
+  const steps = () => [[...box.steps(true)], [...box.steps(false)]];
+  box.push('t:gob', 'play', ['a'], 'p1');
+  box.push('t:gob', 'play', ['b'], 'p2');
+  assert.deepEqual(steps(), [[], ['p1']], 'edits of one breath go under the first');
+  advance(FLUSH_MS);
+  box.push('t:gob', 'play', ['c'], 'p3');
+  box.push('c:rin', 'play', ['d']);
+  assert.deepEqual(steps(), [['p1'], ['p3']]);
+  sent[0].answer(refused('timeout'));
+  await settled();
+  assert.deepEqual(steps(), [['p1'], ['p3']], 'it goes again');
+  advance(FLUSH_MS);
+  sent.at(-1).answer(refused('dealt'));
+  await settled();
+  advance(FLUSH_MS);
+  assert.deepEqual(steps(), [['p3'], []]);
+  sent.at(-1).answer(OK);
+  await settled();
+  assert.deepEqual(steps(), [[], []]);
+});
+
 test('a page that is hidden sends its drafts at once; one that goes sends also what waits for an answer', async () => {
   const { box, state, sent, advance, wire } = bench();
   box.push('c:yuli', 'sheet', ['a']);

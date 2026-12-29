@@ -1,7 +1,7 @@
 // The zones of a 2D map: the zone a cast left and the GM's zones, flat under the figurines — the outline of the
 // common model (shared/objects/zones.ts `areaOutline`) filled and edged in the zone's colour; a wall is its outline
 // drawn thick, a dome its circle with a second ring. The aura of an object is a soft ring round it. Each zone has its
-// chip, the common one of engine/table/zone-chips.ts: «Барьер ∞», «Туман 2/3», with «Снять» for the GM and the player
+// chip, the common one of engine/table/zone-chips.ts: «Барьер ∞», «Туман · ещё 2 р.», with «Снять» for the GM and the player
 // whose cast left it. A zone fades in at the moment the server gives it and out when it goes, as on the 3D page.
 
 import type { Table } from '../engine/table/table.ts';

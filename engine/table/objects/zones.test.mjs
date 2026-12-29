@@ -310,7 +310,7 @@ test('chips: the name, the counter in rounds, a click selects; they hide with th
   const b = setup();
   b.show([zone('z1'), zone('z2', { name: 'Туман', rounds: { left: 3, of: 5 }, p: [0, 4, 0] })]);
   assert.equal(text(b.chip('z1')), 'Огонь');
-  assert.equal(text(b.chip('z2')), 'Туман 3/5');
+  assert.equal(text(b.chip('z2')), 'Туман · ещё 3 р.');
   assert.equal(b.chip('z1').hidden, false);
   assert.ok(b.chip('z1').style.getPropertyValue('transform').includes('translate('));
   click(b.chip('z1'));
@@ -325,7 +325,7 @@ test('chips: the name, the counter in rounds, a click selects; they hide with th
   assert.equal(b.chip('z1').hidden, false);
 
   b.change({ objects: [zone('z2', { rev: 2, name: 'Туман', rounds: { left: 1, of: 5 }, p: [0, 4, 0] })] });
-  assert.equal(text(b.chip('z2')), 'Туман 5/5');
+  assert.equal(text(b.chip('z2')), 'Туман · последний раунд');
 });
 
 test('a lasting zone reads as every lasting effect: «Барьер ∞»; its chip opens the details, «Снять» only for the GM and its caster', () => {
@@ -360,7 +360,7 @@ test('with «Подписи» off a chip is a dot of 14 px in the zone colour wi
   const chip = b.chip('z1');
   assert.ok(chip.hasAttribute('data-dot'));
   assert.equal(text(chip), '');
-  assert.ok(chip.title.startsWith('Огонь 1/2'));
+  assert.ok(chip.title.startsWith('Огонь · ещё 2 р.'));
   assert.equal(chip.style.getPropertyValue('width'), '14px');
   assert.equal(chip.style.getPropertyValue('background'), '#123456');
   assert.equal(chip.hidden, false);
@@ -368,7 +368,7 @@ test('with «Подписи» off a chip is a dot of 14 px in the zone colour wi
   b.app.ctx.state.labels = true;
   assert.equal(b.frame(), true);
   assert.ok(!chip.hasAttribute('data-dot'));
-  assert.equal(text(chip), 'Огонь 1/2');
+  assert.equal(text(chip), 'Огонь · ещё 2 р.');
 });
 
 test('while a tool mode is on the chips let the pointer through', () => {

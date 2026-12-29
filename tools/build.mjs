@@ -13,10 +13,10 @@ import { buildMetaPlugin, sceneBuildId } from './build-id.mjs';
 import { isMain } from './main.mjs';
 import { distDir, gmPaths, kindToBuild, LEVELS, pagesOf, sceneDir, slash, viteConfig, walk } from './config.mjs';
 import { awaitTurn } from './one-at-a-time.mjs';
-import { squeeze } from './squeeze.mjs';
+import { PLAIN_TOLD, squeeze } from './squeeze.mjs';
 import { tableLanguage } from './first-language.mjs';
 import { zonesGuard } from './zones.mjs';
-import { CAMPAIGN_FORBIDDEN, places, ROOT } from './paths.mjs';
+import { CAMPAIGN_FORBIDDEN, places, ROOT, unfinished } from './paths.mjs';
 import { settleCampaign } from './settle.mjs';
 import { readSceneLevel } from '../server/level.ts';
 import { readSceneMap } from '../server/map2d.ts';
@@ -30,7 +30,7 @@ import { TRAITS } from '../shared/objects/traits/index.ts';
 // skill «Скрытность» and a counter «Прочность бронежилета» are public, so the checkbox «Скрытно» is caught as it ends its
 // label and the object card's field by its full name (tools/build.test.mjs).
 export const GM_WORDS = [
-  'Версия ведущего', 'Показать следующую', 'Несколько в колоду', 'Текст для игроков', 'Убрать ненужные картинки', 'Архивы мастерской', 'Прежняя расстановка', 'Скачать кампанию', 'Из загруженных…', 'Картинки кампании', 'Общие правила', 'gm-marker', 'reveal-', 'trap-',
+  'Версия ведущего', 'Показать следующую', 'Несколько в колоду', 'Текст для игроков', 'Убрать ненужные картинки', 'Архивы мастерской', 'Править в мастерской', 'Открыть мастерскую', 'Прежняя расстановка', 'Скачать кампанию', 'Из загруженных…', 'Картинки кампании', 'Общие правила', 'gm-marker', 'reveal-', 'trap-',
   'ждёт у стола', 'встанут у входа новой', 'Заметка к сцене', 'Быстрый NPC', 'Только для ведущего', 'Назначить игроку',
   // Keep these in sync with GM_OBJECT_PHRASES in engine/gm/objects/tab.ts.
   'Заметки ведущего', 'Прочность объекта', 'Ломается на нуле хитов', 'Нечего отменять', 'Вернуть сцену как в файле',
@@ -89,9 +89,6 @@ export const GM_WORDS = [
 
 /** The campaign's lists of what no page of the players may say: the project's and, with a data folder, the one there. */
 const forbiddenLists = () => [...new Set([CAMPAIGN_FORBIDDEN, join(places().campaignDir, 'forbidden.txt')])];
-
-/** Beside the folder of a page while it is built: one that was cut off must not pass for a whole one. */
-const unfinished = (dir) => `${dir}.building`;
 
 /** The pages of a scene are built, and out of the sources as they are now. */
 export function upToDate(name) {
@@ -296,11 +293,17 @@ function modelsOf(name) {
   return [...new Set(named)].filter((f) => existsSync(f));
 }
 
+/** Which process builds into `dist/` now, and the folders it builds. */
+const TURN = join(ROOT, 'dist', '.building.json');
+/** How long pages that need no build wait for another process to be done with them. */
+const READY_WAIT_MS = 12_000;
+
 /**
  * `page`: told which page of how many is built now. `writing`: told when files of the build begin to change and when they are
- * whole again; a build may be cut off in between only (tools/build-apart.mjs).
+ * whole again; a build may be cut off in between only (tools/build-apart.mjs). `signal`: nobody waits for the scene any more;
+ * a build that waits for its turn is given up with the signal's reason.
  */
-export async function buildScene(name, { ifNeeded = false, page: at = () => {}, writing = () => {} } = {}) {
+export async function buildScene(name, { ifNeeded = false, page: at = () => {}, writing = () => {}, signal, readyWaitMs = READY_WAIT_MS } = {}) {
   const dir = sceneDir(name);
   checkSceneTraits(name);
   if (kindToBuild(name) === '3d') for (const file of modelsOf(name)) checkModel(name, file);
@@ -313,53 +316,78 @@ export async function buildScene(name, { ifNeeded = false, page: at = () => {}, 
     if (!read.ok) throw new Error(`Сцена «${name}»: ${read.msg}`);
     checkModel(name, join(dir, read.value.file));
   }
-  // two tables of this program built at once would each empty the folder the other has just filled
-  const letGo = ifNeeded && upToDate(name) ? null
-    : await awaitTurn(join(ROOT, 'dist', '.building.json'), () => say('Страницы уже собирает другое окно стола. Жду, пока оно закончит…'));
-  try {
-    await buildPages(name, { ifNeeded, page: at, writing });
-  } finally {
-    letGo?.();
+  // two tables of this program built at once would each empty the folder the other has just filled. Pages that need no build
+  // wait for one that is at these very pages, since it may be about to empty them, but no longer than `readyWaitMs`: a table
+  // whose server fell has players waiting
+  const mine = pagesOf(kindToBuild(name)).map((page) => slash(relative(ROOT, distDir(kindToBuild(name), name, page))));
+  const ready = () => ifNeeded && upToDate(name);
+  for (const from = performance.now(); ;) {
+    const letGo = await awaitTurn(TURN, () => {
+      say('Страницы уже собирает другое окно стола. Жду, пока оно закончит…');
+      say(`Такого окна нет? Удалите файл ${TURN}, и это пойдёт дальше.`);
+    }, { what: mine, signal, enough: (its) => (performance.now() - from > readyWaitMs || its?.some((dir) => mine.includes(dir)) === false) && ready() });
+    if (signal?.aborted) {
+      letGo?.();
+      throw signal.reason;
+    }
+    try {
+      if (letGo !== null && !ready()) await buildPages(name, { page: at, writing });
+      else say(`Сборка «${name}» актуальна.`);
+      await checkPages(name, writing);
+      // without a turn: the other one may have begun to write them after all
+      if (letGo !== null || ready()) return;
+    } catch (err) {
+      if (letGo !== null || ready()) throw err;
+    } finally {
+      letGo?.();
+    }
   }
 }
 
-async function buildPages(name, { ifNeeded, page: at, writing }) {
-  if (ifNeeded && upToDate(name)) {
-    say(`Сборка «${name}» актуальна.`);
-  } else {
-    const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
-    // the GM page carries the id of its sources: the server takes the sight geometry only from this build
-    const id = await sceneBuildId(name);
-    let n = 0;
-    for (const page of pagesOf(kindToBuild(name))) {
-      const mine = page.startsWith('gm');
-      const up = page.endsWith('3d');
-      const what = mine ? (up ? 'объёмный вид, страница ведущего' : 'страница ведущего') : up ? 'объёмный вид, страница игроков' : 'страница игроков';
-      say(`Собираю «${name}»: ${what}…`);
-      at(++n, pagesOf(kindToBuild(name)).length);
-      // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
-      const zones = zonesGuard(kindToBuild(name) === '2d' && !up ? '2d' : '3d');
-      const half = unfinished(distDir(kindToBuild(name), name, page));
-      // Vite empties the folder right after this hook
-      const changing = {
-        name: 'changing',
-        buildEnd(err) {
-          if (err) return;
-          writing(true);
-          mkdirSync(dirname(half), { recursive: true });
-          writeFileSync(half, '');
-        },
-      };
-      await build(viteConfig(name, { page, build: id, plugins: [...(!mine ? [gmGuard(name)] : [buildMetaPlugin(id)]), zones, changing] }));
-      rmSync(half, { force: true });
-      writing(false);
-    }
+/** Pages without squeezed copies: a line in the window of the table, once. */
+function plainPages(err) {
+  if (process.env[PLAIN_TOLD]) return;
+  process.env[PLAIN_TOLD] = '1';
+  say(`Не все страницы удалось сжать (${err.code ?? err.message}). Стол работает как обычно, только через интернет страницы откроются чуть дольше.`);
+}
+
+async function buildPages(name, { page: at, writing }) {
+  const { build } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+  // the GM page carries the id of its sources: the server takes the sight geometry only from this build
+  const id = await sceneBuildId(name);
+  let n = 0;
+  for (const page of pagesOf(kindToBuild(name))) {
+    const mine = page.startsWith('gm');
+    const up = page.endsWith('3d');
+    const what = mine ? (up ? 'объёмный вид, страница ведущего' : 'страница ведущего') : up ? 'объёмный вид, страница игроков' : 'страница игроков';
+    say(`Собираю «${name}»: ${what}…`);
+    at(++n, pagesOf(kindToBuild(name)).length);
+    // the border of the client zones (tools/zones.mjs): no three.js in a 2D page but the dice, no 2D file in a 3D one
+    const zones = zonesGuard(kindToBuild(name) === '2d' && !up ? '2d' : '3d');
+    const half = unfinished(distDir(kindToBuild(name), name, page));
+    // Vite empties the folder right after this hook
+    const changing = {
+      name: 'changing',
+      buildEnd(err) {
+        if (err) return;
+        writing(true);
+        mkdirSync(dirname(half), { recursive: true });
+        writeFileSync(half, String(process.pid));
+      },
+    };
+    await build(viteConfig(name, { page, build: id, plugins: [...(!mine ? [gmGuard(name)] : [buildMetaPlugin(id)]), zones, changing] }));
+    rmSync(half, { force: true });
+    writing(false);
   }
+}
+
+/** What every start does with pages that are whole. */
+async function checkPages(name, writing) {
   // Scanned on every start, also when the build was skipped: a bundle that failed this scan
   // stays in dist/ and would otherwise look up to date on the next start.
   scanPlayerBundle(name);
   writing(true);
-  for (const page of pagesOf(kindToBuild(name))) await squeeze(distDir(kindToBuild(name), name, page));
+  for (const page of pagesOf(kindToBuild(name))) await squeeze(distDir(kindToBuild(name), name, page), plainPages);
   writing(false);
 }
 

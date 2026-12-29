@@ -34,6 +34,7 @@ const SETTINGS_FILE: Shape<CampaignSettings> = {
   title: { read: text(LIMITS.title, { min: 1 }), fallback: () => DEFAULTS.title },
   session: { read: int(LIMITS.session), optional: true },
   statLabels: { read: STAT_LABELS, fallback: () => [...DEFAULTS.statLabels] },
+  statLabelsOwn: { read: flag, optional: true },
   wealth: { read: WEALTH_TEXTS, optional: true },
   policy: { read: (v, path, out) => readObject(v, path, out, POLICY_FILE, 'file'), fallback: () => ({ ...DEFAULTS.policy }) },
   fog: { read: flag, optional: true },

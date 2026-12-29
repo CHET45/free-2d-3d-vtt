@@ -22,7 +22,7 @@ function table(extra = {}) {
       card('mirra', 'Мирра'),
       sheet('yuli', 'Юлий'),
       card('panfil', 'Панфил'),
-      card('mahito', 'Махито', { kind: 'npc', hp: null }),
+      card('mahito', 'Махито', { kind: 'npc', owner: null, hp: null }),
     ],
     tokens: [token('m1', 'mirra', { p: [2, 0, 3] }), token('t1', 'yuli'), token('x1', 'mahito')],
     ...extra,

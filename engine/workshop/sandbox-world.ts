@@ -85,6 +85,7 @@ export function seedWorld(doc: PortableCharacter, saved: SandboxState | null, as
   const campaign = defaultSettings();
   campaign.title = t('Мастерская персонажа');
   campaign.statLabels = [...doc.statLabels];
+  if (doc.statLabelsOwn) campaign.statLabelsOwn = true;
   campaign.policy = { ...campaign.policy, claims: false, playerModels: true };
   const world = memoryWorld({
     chars, tokens, campaign, settings: { ...DEFAULT_SWITCHES }, turn: box.turn, env: keptEnv(box.env),

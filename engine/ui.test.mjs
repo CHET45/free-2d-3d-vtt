@@ -183,13 +183,44 @@ test('opened from a button, the help card takes the focus; from somebody typing 
   const [opener, field] = [document.createElement('button'), document.createElement('textarea')];
   root.append(opener, field);
   opener.focus();
+  const how = [];
+  const focus = ok.focus.bind(ok);
+  ok.focus = (o) => { how.push(o); focus(o); };
   ui.openHelp();
   assert.equal(document.activeElement, ok);
+  assert.deepEqual(how, [{ preventScroll: true }], 'a low screen shows the first lines of the card, not its end');
   click(ok);
   assert.equal(document.activeElement, opener);
   field.focus();
   ui.openHelp();
   assert.equal(document.activeElement, field);
+});
+
+test('a press beside the help card closes it and presses the button it was aimed at, nothing else', () => {
+  const { root, ui } = stage({ seenHelp: false });
+  ui.ready();
+  const overlay = root.querySelector('.help-overlay');
+  const [attack, off, map, end] = [document.createElement('button'), document.createElement('button'), document.createElement('canvas'), document.createElement('button')];
+  off.disabled = true;
+  for (const b of [attack, off]) b.setAttribute('data-through', '');
+  root.append(attack, off, map, end);
+  const pressed = [];
+  for (const el of [attack, off, map, end]) el.addEventListener('click', () => pressed.push(el));
+  const had = document.elementFromPoint;
+  let under = attack;
+  document.elementFromPoint = () => under;
+  try {
+    click(overlay);
+    assert.deepEqual([overlay.classList.contains('open'), pressed], [false, [attack]]);
+    for (under of [map, off, end]) {
+      ui.openHelp();
+      click(overlay);
+      assert.equal(overlay.classList.contains('open'), false);
+    }
+    assert.deepEqual(pressed, [attack], 'the map, a button that is off and one that does not say it may be pressed so («Закончил ход») are left alone');
+  } finally {
+    document.elementFromPoint = had;
+  }
 });
 
 test('Escape closes the open help card and goes no further', () => {

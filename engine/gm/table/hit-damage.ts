@@ -13,6 +13,8 @@ import type { Target } from '../../table/state/store.ts';
 import type { Table } from '../../table/table.ts';
 import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import { t } from '../../../shared/i18n.ts';
+import { onTheWay } from '../undo.ts';
+import { watchDealt } from './dealt.ts';
 
 const WIDTH = 330;
 /** A label that is gone lets the one over it down under the pointer: the second click of a double one is not for that one, ms. */
@@ -28,6 +30,7 @@ export function mountHitDamage(table: Table): void {
   /** The number as the GM wrote it over the roll's. */
   const typed = new Map<Id, string>();
   let pressed = -AGAIN_MS;
+  const dealt = watchDealt(journal, 'roll', onTheWay(table));
   const rollAt = (line: string): RollEvent | null => {
     const e = journal.entries().find((x) => x.id === line);
     return e?.kind === 'roll' ? e.roll : null;
@@ -60,7 +63,7 @@ export function mountHitDamage(table: Table): void {
         if (!n || performance.now() - pressed < AGAIN_MS) return;
         pressed = performance.now();
         // one press, one step of Ctrl+Z; the server marks the line with it
-        store.asStep(() => changeHp(store, to.target, 'dmg', n), rollLineId(e.id));
+        store.asStep(() => changeHp(store, to.target, 'dmg', n), rollLineId(e.id), dealt.knew(rollLineId(e.id)));
         typed.delete(e.id);
         after();
       }}>${t`Нанести урон: ${to.name}`}</button>`;

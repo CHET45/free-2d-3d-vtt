@@ -109,6 +109,8 @@ const place = () => [...page.table.store.tokens()].find((t) => t.id === 't-rin')
 const stands = (gm) => (gm.all('token:move').filter(([m]) => m.final).at(-1)?.[0].p ?? gm.snapshot.table.tokens.find((t) => t.id === 't-rin').p)[0];
 
 globalThis.__SCENE_ID__ = 'test';
+// the channel between the tabs of a browser would keep this process alive
+delete globalThis.BroadcastChannel;
 const { createFloors } = await import('../../engine/floors/core.ts');
 const pages = {
   async '3D'() { (await import('../../engine/net/player.ts')).startPlayer({ title: 'Проверка' }); },

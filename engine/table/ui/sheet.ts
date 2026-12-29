@@ -33,6 +33,7 @@ import { avatar } from './parts.ts';
 import { bioTab } from './sheet-bio.ts';
 import { mainTab, type CounterAdder, type MainHooks } from './sheet-main.ts';
 import { ofLimit, type Access, type SectionCtx, type SheetUi } from './sheet-sections.ts';
+import { turnEndOf } from './turn-end.ts';
 import { mountView, touchesChar, type Tpl } from './view.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -626,6 +627,20 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     },
     toggle,
     refresh: () => view.refresh(),
+    editAt(find) {
+      setMode('edit');
+      requestAnimationFrame(() => {
+        const to = host.querySelector<HTMLElement>(find);
+        if (!to) return;
+        const field = to.matches('input, button, select');
+        // a block comes with its heading at the top, under the head of the sheet where that stays over what scrolls
+        const top = host.querySelector<HTMLElement>('.sheet-head');
+        const sticky = top !== null && typeof getComputedStyle === 'function' && getComputedStyle(top).position === 'sticky';
+        to.style.scrollMarginTop = sticky ? `${top.offsetHeight + 8}px` : '';
+        to.scrollIntoView({ block: field ? 'center' : 'start' });
+        (field ? to : to.querySelector<HTMLElement>('input, button, select'))?.focus({ preventScroll: true });
+      });
+    },
   };
 
   /**
@@ -754,7 +769,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
     return html`${keyed(`${whom.char}|${whom.token ?? ''}`, subject(whom, char))}`;
   }
 
-  const view = mountView(host, store, ['chars', 'tokens', 'abilities', 'settings', 'campaign', 'pending', 'phase'], () => {
+  const view = mountView(host, store, ['chars', 'tokens', 'abilities', 'settings', 'campaign', 'pending', 'phase', 'turn'], () => {
     const out = template();
     queueMicrotask(fitHead);
     // after this paint, so that the anchor is the one on the page: the open list shows the values just painted
@@ -767,6 +782,7 @@ export function mountSheet(host: HTMLElement, table: Table, dockTab: DockTab): S
 
   shell.onChange(fitHead);
   table.rolls.onChange(view.refresh);
+  turnEndOf(table).onChange(view.refresh);
 
   // The right to edit went (the GM closed the sheets, the character changed hands): back to «Игра», so that the sheets
   // opened again do not bring the fields back without a press; a value still in a field is committed first.

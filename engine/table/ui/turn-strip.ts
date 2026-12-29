@@ -14,10 +14,11 @@ import type { KnownFigure } from '../../../shared/view.ts';
 import { isMine } from '../state/can.ts';
 import { magicWords } from '../state/magic.ts';
 import { sheetRoll } from '../state/rolls.ts';
-import { fallenHere, turnCall, turnPair } from '../state/turn.ts';
+import { faceLetters, fallenHere, turnCall, turnPair } from '../state/turn.ts';
+import { isPhone } from '../../shell/phone.ts';
 import type { Table } from '../table.ts';
-import { errorText } from './errors.ts';
 import { avatar } from './parts.ts';
+import { turnEndOf } from './turn-end.ts';
 import { scrolling } from './turn-scroll.ts';
 import type { Tpl } from './view.ts';
 
@@ -42,10 +43,10 @@ function rollInitiative(table: Table, char: Id, token: Id): void {
 const faceMark = (n: number | null | undefined): Tpl => (n ? html`<span class="turn-no">${n}</span>` : nothing);
 
 /** One out of sight: a click says so, for a finger that cannot hover. */
-function outOfSight(table: Table, f: KnownFigure, now: boolean): Tpl {
+function outOfSight(table: Table, f: KnownFigure, now: boolean, letters: string | undefined): Tpl {
   const said = now ? t`${f.name}: сейчас ходит, вне поля зрения` : t`${f.name}: вне поля зрения`;
   return html`<button type="button" class=${classMap({ 'turn-p': true, at: now, lost: true })} aria-current=${now ? 'step' : nothing}
-    title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl)}${faceMark(f.n)}</button>`;
+    title=${said} aria-label=${said} @click=${() => table.toast(said)}>${avatar(f, 34, table.assetUrl, letters)}${faceMark(f.n)}</button>`;
 }
 
 /**
@@ -79,34 +80,17 @@ function leftOut(table: Table): boolean {
 /** This player's word in the order: «Ваш ход» with the button that passes it on, «Вы следующий», or whom he waits for. */
 export function createTurnWord(table: Table, refresh: () => void): () => Tpl {
   const { store } = table;
-  /**
-   * The turn he has ended, by its round and figurine. Its button goes at the press and stays gone while his page shows that
-   * turn: one he does not see may go after him, and a button that came back would say so.
-   */
-  let ended: string | null = null;
-  const done = (round: number, at: Id): void => {
-    const key = `${round}/${at}`;
-    if (ended === key) return;
-    ended = key;
-    refresh();
-    void store.turnSet({ kind: 'done', round, at }).then((r) => {
-      if (r.ok) return;
-      if (ended === key) ended = null;
-      table.toast(t`Не получилось: ${errorText(r)}`);
-      refresh();
-    });
-  };
+  const end = turnEndOf(table);
+  end.onChange(refresh);
   return () => {
-    const turn = store.turn();
-    const call = turnCall(turn?.queue, (id) => {
+    const { next } = turnCall(store.turn()?.queue, (id) => {
       const c = store.charOf(id);
       return c !== undefined && isMine(store.me(), c);
     });
-    const { now, next } = call;
-    if (!turn || ended !== `${turn.round}/${now}`) ended = null;
-    if (turn && now !== null && ended === null) {
-      return html`<div class="turn-word now" title=${t`Ваш ход: ${store.nameOf(now)}`}><b>${t('Ваш ход')}</b>
-        <button type="button" class="sh-btn pri turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready'} @click=${() => done(turn.round, now)}>${t('Закончил ход')}</button></div>`;
+    const now = end.at();
+    if (now !== null || end.resting()) {
+      return html`<div class="turn-word now" title=${now === null ? nothing : t`Ваш ход: ${store.nameOf(now)}`}><b>${t('Ваш ход')}</b>
+        <button type="button" class="sh-btn pri turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready' || end.resting()} @click=${end.end}>${t('Закончил ход')}</button></div>`;
     }
     if (waitsForGm(table)) return html`<div class="turn-word" title=${t('Инициатива записана, ждём ведущего')}>${t('Записано, ждём ведущего')}</div>`;
     return next === null ? nothing : html`<div class="turn-word" title=${store.nameOf(next)}>${t('Вы следующий')}</div>`;
@@ -123,11 +107,25 @@ export function turnStrip(table: Table, word: () => Tpl, few = false): Tpl {
   const off = store.phase() !== 'ready';
   const roller = awaited(table);
   const said = word();
+  // the button of his that has just been pressed keeps its place
+  const { resting } = turnEndOf(table);
+  /** What a figurine is called on its face: the name the GM gave it, else that of its character, which the number stands beside. */
+  const called = (s: (typeof queue.list)[number]): string => {
+    if (s.known) return s.known.n ? s.known.name.replace(/ \d+$/, '') : s.known.name;
+    const c = store.charOf(s.token);
+    const label = store.token(s.token)?.label ?? null;
+    return c && faceNumber(c.name, label) ? c.name : label ?? c?.name ?? '';
+  };
+  const letters = faceLetters(queue.list.map(called).filter((name) => name !== ''));
+  const goes = queue.list.find((s) => s.token === at);
+  // his own turn is told by its own words
+  const own = goes && store.charOf(goes.token);
+  const who = goes === undefined || resting() || (own && isMine(store.me(), own)) ? '' : goes.known?.name ?? store.nameOf(goes.token);
   const pair = few ? turnPair(store, queue) : null;
   const list = pair === null ? queue.list : queue.list.filter((s) => pair.includes(s.token)).sort((a, b) => pair.indexOf(a.token) - pair.indexOf(b.token));
   return html`<div class="sh-glass turn-strip" role="group" aria-label=${t('Порядок ходов')}>
     ${list.length === 0 ? nothing : scrolling(repeat(list, (s) => s.token, (s) => {
-      if (s.known) return outOfSight(table, s.known, s.token === at);
+      if (s.known) return outOfSight(table, s.known, s.token === at, letters.get(called(s)));
       const c = store.charOf(s.token);
       if (!c) return nothing;
       const name = store.nameOf(s.token);
@@ -138,10 +136,12 @@ export function turnStrip(table: Table, word: () => Tpl, few = false): Tpl {
         aria-current=${now ? 'step' : nothing} title=${told} aria-label=${now ? t`${told}: сейчас ходит` : told} @click=${() => {
           store.select(s.token);
           table.focusToken(s.token);
-        }}>${avatar(c, 34, table.assetUrl)}${faceMark(faceNumber(c.name, store.token(s.token)?.label ?? null))}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
+          // a finger has no hover: the name in words
+          if (isPhone()) table.toast(now ? t`${told}: сейчас ходит` : told);
+        }}>${avatar(c, 34, table.assetUrl, letters.get(called(s)))}${faceMark(faceNumber(c.name, store.token(s.token)?.label ?? null))}${s.init === undefined ? nothing : html`<span class="turn-n">${s.init}</span>`}</button>`;
     }))}
     ${roller === null ? nothing : html`<button type="button" class="sh-btn pri turn-roll" ?disabled=${off} @click=${() => rollInitiative(table, roller.char, roller.token)}>${roller.named ? t`Бросить инициативу: ${roller.name}` : t('Бросить инициативу')}</button>`}
-    ${queue.unseen ? html`<div class="turn-word other" role="status">${t('Ходит тот, кого вы сейчас не видите')}</div>` : said}
+    ${queue.unseen && !resting() ? html`<div class="turn-word other" role="status">${t('Ходит тот, кого вы сейчас не видите')}</div>` : who === '' ? said : html`<div class="turn-words"><div class="turn-who">${t`Ходит: ${who}`}</div>${said}</div>`}
     ${out ? html`<div class="turn-word out" role="status">${t('Вас нет в порядке ходов. Скажите ведущему')}</div>` : nothing}
   </div>`;
 }

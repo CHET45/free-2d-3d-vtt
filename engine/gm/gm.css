@@ -32,7 +32,7 @@ body.gm-mode .gm-legend { display: flex; }
 .gm-page.on { display: flex; flex-direction: column; gap: 8px; }
 /* a section built of parts (Фигурки, Игроки, Настройки): each part is a column of its own */
 .gm-part { display: flex; flex-direction: column; gap: 8px; }
-.gm-part:empty { display: none; }
+.gm-part:empty, .gm-part[hidden] { display: none; }
 /* .item of the mockup: a box per subject, its title row with chips */
 .gm-item { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2, rgba(255, 255, 255, .06)); display: flex; flex-direction: column; gap: 6px; }
 .gm-item-t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

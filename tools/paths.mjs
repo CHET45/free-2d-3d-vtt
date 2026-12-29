@@ -25,6 +25,8 @@ export const CAMPAIGN = join(ROOT, 'campaign');
 export const KIT_DIR = existsSync(join(ROOT, 'starter')) ? join(ROOT, 'starter') : CAMPAIGN;
 /** The content kits a GM may add to a campaign with a button: kits/<id>/ (server/kits.ts). */
 export const KITS = join(ROOT, 'kits');
+/** Beside the folder of a built page while the build writes it: one that was cut off must not pass for a whole one. */
+export const unfinished = (dir) => `${dir}.building`;
 /** Names the whole campaign keeps from players, one per line. */
 export const CAMPAIGN_FORBIDDEN = join(CAMPAIGN, 'forbidden.txt');
 /** The scene relay's state files (reveals, switches), outside the campaign. */

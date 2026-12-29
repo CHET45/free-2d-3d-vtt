@@ -14,6 +14,8 @@ export type ErrCode =
   /** The GM paused the table (`Settings.paused`): a player's figurines, casts and things wait. */
   | 'paused'
   /** The counter an ability spends is not on the sheet or holds too little: `msg` is the whole sentence. */
-  | 'counter';
+  | 'counter'
+  /** The damage of that line was dealt a moment before, on another page of the GM (shared/step.ts). */
+  | 'dealt';
 export type Ack<T = {}> = ({ ok: true } & T) | { ok: false; code: ErrCode; msg?: string; issues?: Issue[]; current?: string };
 export type AckFn<T = {}> = (r: Ack<T>) => void;

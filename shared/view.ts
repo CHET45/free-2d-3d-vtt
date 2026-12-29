@@ -472,7 +472,7 @@ const REMARK_COPY: Copy<Remark> = { at: scalar, text: scalar, done: scalar, t: s
 const POLICY_COPY: Copy<Policy> = {
   claims: scalar, playerCreate: scalar, playerUploads: scalar, playerModels: scalar, playerDraw: scalar, anyDevice: scalar, maxOwned: scalar, playerMessages: scalar, showWounds: scalar,
 };
-const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, diagonal: scalar, lang: scalar };
+const CAMPAIGN_COPY: Copy<CampaignSettings> = { title: scalar, session: scalar, statLabels: listed, statLabelsOwn: scalar, wealth: (w) => (w === undefined ? w : listed(w)), policy: (p) => rebuilt(p, POLICY_COPY), fog: scalar, dark: (d) => (d === undefined ? d : { when: d.when, range: d.range }), energy: scalar, diagonal: scalar, lang: scalar };
 
 // The sheet of version 2: every object rebuilt from its named members, as everything else.
 const BONUS_COPY: Copy<Bonus> = { to: scalar, ref: scalar, n: scalar, stat: scalar };
@@ -582,7 +582,7 @@ const LEAVE_COPY: Copy<ZoneLeave> = {
   after: scalar, note: scalar, hp: scalar, minutes: scalar,
 };
 const ROLL_COPY: Copy<AbilityRoll> = {
-  attack: (list) => list?.slice(), hit: scalar, damage: scalar, heals: scalar, doubles: scalar, near: scalar,
+  attack: (list) => list?.slice(), hit: scalar, damage: scalar, plus: scalar, grows: (list) => list?.slice(), heals: scalar, doubles: scalar, near: scalar,
   save: (s) => (s === undefined ? s : rebuilt(s, SAVE_COPY)),
 };
 const ABILITY_COPY: Copy<Ability> = {

@@ -24,10 +24,10 @@ const BLUE = ability('blue', 'Синий', { cost: '2 ПЭ, действие', r
 const FIST = ability('fist', 'Расходящийся кулак', { icon: { glyph: '✊', color: '#e04040' } });
 const asGm = (a, effective) => ({ ...a, view: 'gm', source: null, gmNotes: '', fx: { blocks: [] }, status: 'draft', remarks: [], effective });
 
-function owner(abilities = ['fist', 'blue'], views = [BLUE, FIST]) {
+function owner(abilities = ['fist', 'blue'], views = [BLUE, FIST], more = {}) {
   localStorage.setItem('dnd3d-char:аня', 'yuli');
   const b = tableBench();
-  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities }), card('mirra', 'Мирра')], abilities: views }));
+  b.connect(snapshot({ chars: [sheet('yuli', 'Юлий', { abilities, ...more }), card('mirra', 'Мирра')], abilities: views }));
   return b;
 }
 
@@ -168,7 +168,7 @@ test('at a table with cursed energy the section is «Техники»', () => {
   assert.equal(text(section(b).querySelector('.hint')), 'Техники назначает ведущий.');
 });
 
-test('on a phone the sheet begins with the way to the abilities; it unfolds them and goes there', async (t) => {
+test('on a phone the sheet begins with the ways to the attacks and to the abilities; the second unfolds them and goes there', async (t) => {
   const was = globalThis.matchMedia;
   const style = globalThis.getComputedStyle;
   t.after(() => { globalThis.matchMedia = was; globalThis.getComputedStyle = style; });
@@ -190,6 +190,25 @@ test('on a phone the sheet begins with the way to the abilities; it unfolds them
   dom.flush();
   assert.ok(section(b));
   assert.equal(main(b).querySelector('[data-fold="tech"]').style.scrollMarginTop, '173px', 'its heading clears the head of the sheet');
+  dom.reset();
+  b = owner(undefined, undefined, { attacks: [{ id: 'bow', name: 'Короткий лук', stat: 1, prof: true, hit: 0, damage: '1d6', range: '', note: '', bonuses: [] }] });
+  b.table.openSheet({ char: 'yuli', token: null });
+  dom.flush();
+  assert.deepEqual(main(b).querySelectorAll('.sheet-jump').map(text), ['Атаки ↓', 'Способности ↓']);
+  let went = null;
+  Object.defineProperty(main(b).closest('.sheet').querySelector('.sheet-head'), 'offsetHeight', { value: 165 });
+  const table = main(b).querySelector('table.attacks');
+  table.scrollIntoView = (o) => { went = o; };
+  click(main(b).querySelector('.sheet-jump'));
+  dom.flush();
+  assert.deepEqual(went, { block: 'start' });
+  assert.equal(table.style.scrollMarginTop, '173px');
+  click(main(b).querySelector('[data-fold="combat"] .sheet-fold'));
+  dom.flush();
+  assert.equal(main(b).querySelector('table.attacks'), null, 'folded');
+  click(main(b).querySelector('.sheet-jump'));
+  dom.flush();
+  assert.equal(main(b).querySelector('table.attacks').style.scrollMarginTop, '173px', 'the section unfolds and the page goes there');
   dom.reset();
   b = owner([], []);
   b.table.openSheet({ char: 'yuli', token: null });

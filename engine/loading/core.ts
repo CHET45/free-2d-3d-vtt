@@ -14,6 +14,8 @@ export interface LoadingHost {
   visible(): boolean;
   /** Something that must end before the screen goes (the graphics probe). */
   busy?(): boolean;
+  /** Those of a page that warms nothing up; absent: PACE. */
+  pace?: Pace;
 }
 
 export interface LoadingState {
@@ -57,12 +59,29 @@ export const SPIKE = 2.5;
 export const SETTLE_MAX_MS = 15_000;
 /** Quiet time before the next step, so loads started right after a gate opens are seen (ms). */
 export const GRACE_MS = 300;
+
+/** How long the screen makes sure that nothing more is on its way. */
+export interface Pace {
+  graceMs: number;
+  /** Frames a visible page draws in that time at least: the first one after a load asks for what it needs next. */
+  graceFrames: number;
+  calmMs: number;
+}
+export const PACE: Pace = { graceMs: GRACE_MS, graceFrames: 0, calmMs: CALM_WINDOW_MS };
+
+/**
+ * A flat map has no shaders to compile, and every frame draws all there is: the first one asks for the pictures it needs, and
+ * those hold the screen by themselves (track.ts).
+ */
+export const FLAT_PACE: Pace = { graceMs: 150, graceFrames: 2, calmMs: 300 };
+
 /** A gate held this long counts as open (a table that never answers). */
 export const GATE_MS = 20_000;
 /** The screen goes after this long whatever happens. */
 export const MAX_MS = 45_000;
 
 export function createLoadingCore(host: LoadingHost): LoadingCore {
+  const pace = host.pace ?? PACE;
   let pausedFor = 0;
   let pausedAt: number | null = null;
   let pausedWith: LoadingStage = 'wait';
@@ -79,6 +98,7 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
   const hooks: Array<() => unknown> = [];
   let loadedFired = false;
   let quietSince: number | null = null;
+  let quietFrames = 0;
   /** The frames of the settling stage: the time each came and its interval. */
   let frames: Array<{ t: number; d: number }> = [];
   let settleSince: number | null = null;
@@ -109,11 +129,11 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
   const calm = (): number => {
     const last = frames.at(-1);
     if (!last) return 0;
-    const from = last.t - CALM_WINDOW_MS;
+    const from = last.t - pace.calmMs;
     const inSecond = frames.filter((f) => f.t >= from);
     // a slow page judges its last CALM_MIN_FRAMES frames, however long they took
     const window = inSecond.length >= CALM_MIN_FRAMES ? inSecond : frames.slice(-CALM_MIN_FRAMES);
-    const covered = Math.min((last.t - frames[0].t) / CALM_WINDOW_MS, frames.length / CALM_MIN_FRAMES, 1);
+    const covered = Math.min((last.t - frames[0].t) / pace.calmMs, frames.length / CALM_MIN_FRAMES, 1);
     if (covered < 1) return Math.min(covered, 0.99);
     const sorted = window.map((f) => f.d).sort((a, b) => a - b);
     const median = sorted[sorted.length >> 1];
@@ -145,8 +165,11 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
       unsettle();
       return;
     }
-    if (quietSince === null) quietSince = now;
-    if (now - quietSince < GRACE_MS) return;
+    if (quietSince === null) {
+      quietSince = now;
+      quietFrames = 0;
+    }
+    if (now - quietSince < pace.graceMs || (host.visible() && quietFrames < pace.graceFrames)) return;
     if (!loadedFired) {
       loadedFired = true;
       quietSince = null;
@@ -206,9 +229,10 @@ export function createLoadingCore(host: LoadingHost): LoadingCore {
       // only frames of the settling stage count: a frame that waited on a load says nothing of the world after it
       if (stage === 'settle' && lastFrame !== null) {
         frames.push({ t: time, d: time - lastFrame });
-        while (frames.length > 2 * CALM_MIN_FRAMES && frames[0].t < time - 2 * CALM_WINDOW_MS) frames.shift();
+        while (frames.length > 2 * CALM_MIN_FRAMES && frames[0].t < time - 2 * pace.calmMs) frames.shift();
       }
       lastFrame = time;
+      quietFrames++;
       step();
     },
     state() {

@@ -6,7 +6,7 @@ import { printPortable, unpackPortable, type PortableCharacter } from '../../sha
 import { THINGS_MAX } from '../../shared/portable-things.ts';
 import { artId, picture } from '../../shared/portable-fixtures.ts';
 import { readZip } from '../../shared/zip.ts';
-import { upgradeDraft } from './storage.ts';
+import { draftTabs, upgradeDraft } from './storage.ts';
 import { viewChar } from '../../shared/view.ts';
 
 test('a sheet edit survives portable export and updates calculated modifiers', async () => {
@@ -139,4 +139,17 @@ test('a folder the archive was unpacked into opens as the archive', async () => 
   const back = await openFolder(files);
   assert.ok(back.ok, JSON.stringify(back));
   assert.equal(back.value.character.id, d.value.character.id);
+});
+
+test('a tab whose draft another tab has written over hears of it, and none hears of itself', async () => {
+  const told: string[] = [];
+  const [one, two] = ['one', 'two'].map((name) => draftTabs(() => { told.push(name); }));
+  try {
+    two!.wrote();
+    for (let i = 0; i < 100 && told.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(told, ['one']);
+  } finally {
+    one!.close();
+    two!.close();
+  }
 });

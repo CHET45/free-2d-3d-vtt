@@ -15,7 +15,8 @@ import type { Table } from '../../table/table.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { said } from '../said.ts';
-import { HEROES } from './heroes-data.ts';
+import { listedPlayers } from './listed-players.ts';
+import { HEROES, heroesIn } from './heroes-data.ts';
 import type { Hero, HeroItem } from './heroes-data.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -52,10 +53,23 @@ export function heroRequest(h: Hero, name: string, abilities: readonly Id[], por
   };
 }
 
-/** The characters of the campaign made from this hero, whoever plays them, in the order they came; one the GM has renamed is his own. */
+/**
+ * The characters of the campaign made from this hero, whoever plays them, in the order they came. A hero is known by the
+ * ids of its attacks and counters (they come with it and stay when the GM renames them), not by its name or class: those
+ * are words of the language it was made in, and the GM is free to change them. One attack may be gone, the GM's own
+ * choice; a counter of the hero must be there too, so that a sheet from elsewhere whose attacks happen to be called
+ * `longsword` and `handaxe` is not taken for it, and so must an attack or a counter that no other hero of the set has.
+ */
 export const heroesOf = (chars: readonly CharView[], h: Hero): CharGm[] => chars.filter((c): c is CharGm => {
-  const base = c.name.replace(/ \d+$/, '');
-  return c.view === 'gm' && c.kind === 'pc' && c.class === h.class && (sameName(base, h.name) || sameName(base, h.class));
+  if (c.view !== 'gm' || c.kind !== 'pc') return false;
+  const attack = (id: string): boolean => c.attacks.some((x) => x.id === id);
+  const counter = (id: string): boolean => c.vitals.counters.some((x) => x.id === id);
+  const kept = h.attacks.filter((a) => attack(a.id)).length;
+  if (kept < Math.max(1, h.attacks.length - 1) || !h.counters.some((k) => counter(k.id))) return false;
+  // and something no other hero of the set has: the wizard's dagger and spell slots are the bard's as well
+  const others = HEROES.filter((x) => x.id !== h.id);
+  return h.attacks.some((a) => attack(a.id) && !others.some((o) => o.attacks.some((x) => x.id === a.id)))
+    || h.counters.some((k) => counter(k.id) && !others.some((o) => o.counters.some((x) => x.id === k.id)));
 });
 
 /** The name of a new one: the hero's own, the class where a player goes by that name, with a number once it is taken. */
@@ -104,8 +118,12 @@ async function portraitOf(table: Sender, h: Hero): Promise<AssetId | null> {
   return up?.ok ? up.id : null;
 }
 
-/** «Взять»: the id of the new character, or null once the GM was told why there is none. `players`: the names known at the table. */
-export async function takeHero(table: Sender, h: Hero, players: readonly string[]): Promise<Id | null> {
+/**
+ * «Взять»: the id of the new character, or null once the GM was told why there is none. `players`: the names known at the
+ * table. The words of the sheet are those of the table's language, whatever language the GM's page shows `of` in.
+ */
+export async function takeHero(table: Sender, of: Hero, players: readonly string[]): Promise<Id | null> {
+  const h = heroesIn(table.store.campaign().lang ?? 'ru').find((x) => x.id === of.id) ?? of;
   try {
     const abilities = await abilitiesOf(table, h);
     const portrait = await portraitOf(table, h);
@@ -129,10 +147,15 @@ export interface HeroRows {
   chips(c: CharView): string[];
 }
 
-/** The block. Unfolded while the campaign has no character for a player, one line afterwards; the GM's own press on it wins. */
+/**
+ * The block. Unfolded while the campaign has no character for a player, one line afterwards; the GM's own press on it wins.
+ * It stands on top of the section while no player has a character, and over «Поставить из персонажей» afterwards: where, is
+ * judged when the section is opened, so that the block does not leave from under the hand of a GM who gives the heroes out.
+ */
 export function heroesBlock(table: Table, rows: HeroRows, refresh: () => void) {
   const { store } = table;
   let open: boolean | null = null;
+  let top: boolean | null = null;
   let busy: Hero['id'] | null = null;
   /** The character whose player is being chosen. */
   let asking: Id | null = null;
@@ -147,7 +170,7 @@ export function heroesBlock(table: Table, rows: HeroRows, refresh: () => void) {
     if (busy !== null) return;
     busy = h.id;
     refresh();
-    const id = await takeHero(table, h, store.roster().map((r) => r.name));
+    const id = await takeHero(table, h, [...store.roster().map((r) => r.name), ...listedPlayers(table)]);
     busy = null;
     if (id !== null) ask(id);
     else refresh();
@@ -182,10 +205,13 @@ export function heroesBlock(table: Table, rows: HeroRows, refresh: () => void) {
   return {
     /** The section is opened anew: whether the block is unfolded is judged again, unless the GM is in the middle of it. */
     shown(): void {
-      if (asking === null && busy === null) open = null;
+      if (asking === null && busy === null) open = top = null;
     },
-    template(off: boolean): Tpl {
+    /** `where`: the place this template is for; the block is drawn in one of the two. */
+    template(off: boolean, where: 'top' | 'low' = 'low'): Tpl | typeof nothing {
       if (!off) open ??= !store.chars().some((c) => c.kind === 'pc');
+      if (!off) top ??= !store.chars().some((c) => c.kind === 'pc' && c.owner !== null);
+      if ((top === true) !== (where === 'top')) return nothing;
       if (asking !== null && !store.char(asking)) asking = null;
       return html`<section class="gm-kit gm-heroes" aria-label=${t('Готовые герои')}>
         <button class="btn link gm-kit-open" type="button" aria-expanded=${String(open === true)} @click=${() => {

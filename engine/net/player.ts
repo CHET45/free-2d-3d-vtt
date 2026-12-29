@@ -21,6 +21,7 @@ import { createPropAnimator } from './props.ts';
 import { connect, runAt, type PropPayload, type RevealPayload } from './protocol.ts';
 import { onTv, pageKey } from './player-key.ts';
 import { mountPlayerLink, pageName } from './player-link.ts';
+import { followTableLang } from './table-lang.ts';
 import { tvCamera3d } from './tv/camera3d.ts';
 import { dressTv } from './tv/card.ts';
 import { mountTv } from './tv/screen.ts';
@@ -120,6 +121,8 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
   const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage3d(ctx), ...(tv ? { lobby: false } : {}) });
   // the status line first in the top row after the scene button, before what the layers put there
   const link = tv ? null : mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.rig.setLocked(s.camLock) });
+  // nobody presses a button there: the screen follows the language of the table by itself
+  if (tv) followTableLang(table, { tv: true });
   attachTokens(table);
   const fog = o.extend ? null : shadeUnseen(table);
   attachDaylight(table);

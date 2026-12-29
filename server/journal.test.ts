@@ -146,7 +146,7 @@ describe('the journal: casts', () => {
     assert.deepEqual(gmLine.cast, {
       id: 'cast-1', by: 'Мио', ability: 'Вспышка', icon: { glyph: '✦', color: '#fc0' },
       caster: { token: 't-rin', name: 'Рин' }, targets: [{ token: 't-c1', name: 'Проклятие 1' }],
-      gm: { audience: 'all', unseen: [{ token: 't-guard', name: 'Страж' }], over: 5 },
+      gm: { audience: 'all', ability: 'spark', unseen: [{ token: 't-guard', name: 'Страж' }], over: 5 },
     });
     for (const p of [r.p1, r.p1b, r.p2, r.watcher]) {
       const [line] = lines(p);
@@ -182,7 +182,7 @@ describe('the journal: casts', () => {
   test('that the dice heal is in the GM\'s line alone', () => {
     const { gm, players } = castEntries({ ...castOf({ by: 'Мио', audience: 'all', targets: ['t-c1'], hidden: [] }), deals: 'heal' }, nameOf);
     assert.equal(gm.gm?.deals, 'heal');
-    assert.doesNotMatch(JSON.stringify(players), /deals/);
+    assert.doesNotMatch(JSON.stringify(players), /deals|spark/);
   });
 
   test('on a map with walls a target that some player sees in his own copy is a target, not one the players do not see', () => {
@@ -579,8 +579,11 @@ describe('the journal: things handed over', () => {
     const { id } = lines(gm)[0]!;
     assert.deepEqual([back(gm), back(p2)], [['can'], [undefined]]);
     now = 20;
-    void journal.sendsBack(id);
+    void journal.sendsBack(id, { held: 1, had: 0 });
     journal.sentBack(id, true);
+    assert.deepEqual(journal.unsent().map((x) => [x.line, x.mark]), [[id, { held: 1, had: 0 }]], 'till the sheets are on the disk');
+    journal.cameBack(id);
+    assert.deepEqual(journal.unsent(), []);
     assert.deepEqual([back(gm), (journal.given(id) as { back: boolean }).back, journal.given('j-none')], [['done'], true, null]);
     assert.deepEqual([gm, p2].map((p) => p.got.filter((e) => e.event === 'journal:line').length), [1, 0]);
     assert.doesNotMatch(JSON.stringify([gm.got, p2.got]), /секрет|gmRead/, 'what is written on the thing is in no line');
@@ -590,22 +593,22 @@ describe('the journal: things handed over', () => {
 
   test('sent back: waits for its file, a second at most, and a thing that did not go keeps its button', async () => {
     const gm = probe('gm', { role: 'gm' });
-    let written = (): void => {};
+    let written = (_kept: boolean): void => {};
     let quick = true;
-    const kept = { first: () => ({ lines: [], evening: [] }), keep: () => {}, written: () => (quick ? new Promise<void>((done) => { written = done; }) : new Promise<void>(() => {})) };
+    const kept = { first: () => ({ lines: [], evening: [] }), keep: () => {}, written: () => (quick ? new Promise<boolean>((done) => { written = done; }) : new Promise<boolean>(() => {})) };
     const journal = createJournal({ clock: () => 1, sockets: () => [gm.socket], kept });
     journal.gift(player('Мио'), { item: 'Верёвка', qty: 1, from: { name: 'Рин', owner: 'Мио' }, to: { name: 'Гром', owner: 'Катя' } }, gift);
     const { id } = lines(gm)[0]!;
     let over = false;
-    const sends = journal.sendsBack(id).then(() => { over = true; });
+    const sends = journal.sendsBack(id, { held: 1, had: 0 }).then((kept) => { over = true; return kept; });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(over, false, 'the sheets wait');
-    written();
-    await sends;
+    written(true);
+    assert.equal(await sends, true);
     journal.sentBack(id, false);
+    assert.deepEqual(journal.unsent(), []);
     assert.equal((journal.given(id) as { back: boolean }).back, false);
     quick = false;
-    await journal.sendsBack(id);
-    assert.equal((journal.given(id) as { back: boolean }).back, true, 'a file that takes no write holds nobody for long');
+    assert.equal(await journal.sendsBack(id, { held: 1, had: 0 }), false, 'a file that takes no write holds nobody for long');
   });
 });

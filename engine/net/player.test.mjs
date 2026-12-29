@@ -100,6 +100,20 @@ function fakeSocket() {
 const onWindow = new Map();
 globalThis.addEventListener = (type, fn) => onWindow.set(type, [...(onWindow.get(type) ?? []), fn]);
 
+/** The channel between the tabs of a browser, on which `beside`, the nicks of the other tabs, answer; every page of a browser hears all but itself. */
+const heard = new Set();
+globalThis.BroadcastChannel = class {
+  fns = [];
+  constructor() { heard.add(this); }
+  addEventListener(_type, fn) { this.fns.push(fn); }
+  postMessage(data) { for (const c of heard) if (c !== this) queueMicrotask(() => { for (const fn of c.fns) fn({ data }); }); }
+  close() { heard.delete(this); }
+};
+const beside = (nick) => {
+  const c = new BroadcastChannel();
+  c.addEventListener('message', ({ data }) => { if (data.ask === nick) c.postMessage({ here: nick }); });
+};
+
 globalThis.__SCENE_ID__ = 'test';
 const page = (globalThis.__page = {});
 let socket;
@@ -109,6 +123,7 @@ afterEach(() => page.table?.clock.dispose());
 
 beforeEach(() => {
   dom.reset();
+  heard.clear();
   socket = fakeSocket();
   Object.assign(page, {
     table: null,
@@ -175,7 +190,8 @@ const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
 
 /** A player who comes back to a character of theirs: no lobby opens by itself. */
 function returning() {
-  localStorage.setItem('dnd3d-player-name', 'Аня');
+  // the tab loaded anew has its name, and asks nobody beside it
+  for (const store of [localStorage, sessionStorage]) store.setItem('dnd3d-player-name', 'Аня');
   localStorage.setItem('dnd3d-char:аня', 'yuli');
 }
 
@@ -193,7 +209,8 @@ test('everything is wired before the name is known; the socket connects with the
   assert.equal(page.connectedAtTokens, false);
   assert.equal(page.table.store.phase(), 'connecting');
 
-  await settle();
+  // no other tab answers for the nick
+  for (let i = 0; i < 100 && socket.connects === 0; i++) await wait(50);
   assert.equal(socket.connects, 1);
   assert.deepEqual(told(socket.auth), { role: 'player', name: 'Аня', protocol: PROTOCOL });
 });
@@ -311,6 +328,52 @@ test('on the first visit the name dialog comes first; the typed name is kept and
   assert.equal(socket.connects, 1);
 });
 
+test('two players at one computer, a tab for each: a tab loaded anew stays with its own player', async () => {
+  localStorage.setItem('dnd3d-player-name', 'Аня');
+  await openPage();
+  // it asks the tabs beside it first, and none of them answers
+  await wait(300);
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Аня' } }));
+  // the other tab
+  localStorage.setItem('dnd3d-player-name', 'Мио');
+  const { loadName } = await import('./player-link.ts');
+  assert.equal(loadName(), 'Аня');
+  // another name taken in the window of characters is this tab's from now on
+  const renamed = page.table.store.rename('Рин', false);
+  socket.sent.findLast((m) => m.event === 'rename').answer({ ok: true, name: 'Рин', carried: 0 });
+  await renamed;
+  assert.equal(loadName(), 'Рин');
+  sessionStorage.clear();
+  assert.equal(loadName(), 'Рин', 'a new tab takes the last one');
+});
+
+test('a new tab beside one of the same nick asks who plays in it before it comes in; loaded anew it asks no more', async () => {
+  localStorage.setItem('dnd3d-player-name', 'Аня');
+  beside('аня');
+  const app = await openPage();
+  await settle();
+  const card = document.querySelector('.net-join');
+  assert.match(text(card), /Кто играет в этой вкладке\?/);
+  assert.match(text(card), /уже играет «Аня»/);
+  assert.equal(socket.connects, 0, 'nobody comes in as Аня meanwhile');
+  const input = card.querySelector('input');
+  assert.equal(input.value, 'Аня');
+  input.value = 'Мио';
+  card.querySelector('form').dispatchEvent(new Event('submit'));
+  await settle();
+  assert.equal(told(socket.auth).name, 'Мио');
+  assert.equal(app.helps, 1, 'Аня has closed the card on how to look around, Мио has not seen it');
+  // this tab answers for its own nick now, and for no other
+  const { nickBeside } = await import('./tab-beside.ts');
+  const { pageName } = await import('./player-link.ts');
+  heard.delete([...heard][0]);
+  assert.deepEqual([await nickBeside('мио'), await nickBeside('Аня')], [true, false]);
+  beside('мио');
+  assert.equal(await pageName(null), 'Мио');
+  assert.equal(document.querySelector('.net-join'), null);
+});
+
 test('a page that waits for the GM under a name comes back by that name, not by the one typed first', async () => {
   localStorage.setItem('dnd3d-player-name', 'Анья');
   await openPage();
@@ -357,8 +420,11 @@ test('a page back in front asks the server once: a dead link is made anew, a liv
   assert.equal(socket.connects, connects + 1);
 });
 
-test('the status button follows the link and the name, and opens the lobby', async () => {
+test('the status button follows the link and the name, and opens the lobby', async (t) => {
   returning();
+  const was = document.title;
+  t.after(() => { document.title = was; });
+  document.title = 'Таверна';
   await openPage();
   const status = statusOf();
   assert.equal(status.title, 'Щёлкните, чтобы сменить персонажа или имя');
@@ -370,6 +436,7 @@ test('the status button follows the link and the name, and opens the lobby', asy
   dom.flush();
   assert.equal(status.dataset.state, 'online');
   assert.equal(text(status), 'На связи · Аня');
+  assert.equal(document.title, 'Аня · Таверна', 'two tabs of one computer are told apart');
   assert.equal(document.querySelector('.lobby[data-modal]'), null);
 
   click(status);
@@ -384,6 +451,7 @@ test('the status button follows the link and the name, and opens the lobby', asy
   socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Анна' }, chars: [sheet('yuli', 'Юлий', { owner: 'Анна' })] }));
   dom.flush();
   assert.equal(text(status), 'На связи · Анна', 'the name the server settled on');
+  assert.equal(document.title, 'Анна · Таверна');
 });
 
 test('a first connect that fails shows the link as lost, as a link lost later does', async () => {
@@ -675,7 +743,7 @@ test('a personal link: no name is asked, the key is kept, taken off the address 
   await settle();
   assert.equal(document.querySelector('.net-join[data-modal]'), null, 'no name dialog');
   assert.deepEqual(rewrites, ['/']);
-  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
+  assert.equal(localStorage.getItem('dnd3d-player-key'), null, 'the table has not answered for it yet');
   assert.deepEqual(told(socket.auth), { role: 'player', name: '', key: KEY, protocol: PROTOCOL });
   assert.equal(socket.connects, 1);
   // one character of his own, played at once: nothing to change; a second one, and there is
@@ -683,6 +751,8 @@ test('a personal link: no name is asked, the key is kept, taken off the address 
   socket.up();
   socket.fire('snapshot', snapshot({ you, chars: [sheet('yuli', 'Юлий')] }));
   await settle();
+  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
+  assert.equal(sessionStorage.getItem('dnd3d-player-key'), KEY, 'the tab has its own, whatever link another tab opens');
   assert.equal(statusOf().title, '');
   socket.fire('delta', { chars: [sheet('lis', 'Лис')] });
   await settle();
@@ -721,6 +791,37 @@ test('a key the table refuses: the page says a personal link is needed and does 
   } finally {
     mock.timers.reset();
   }
+});
+
+test('a link the table refuses leaves the one kept before; pasted into the card, it is told that it does not fit either', async (t) => {
+  t.after(() => delete location.href);
+  localStorage.setItem('dnd3d-player-key', KEY);
+  const bad = 'BazBazBazBazBazBazBaz7';
+  // the address is read once in this file: the tab as a page opened by such a link leaves it
+  sessionStorage.setItem('dnd3d-player-key', bad);
+  at('http://localhost:3143/');
+  await openPage();
+  await settle();
+  socket.fire('connect_error', new Error('key'));
+  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
+  assert.equal(sessionStorage.getItem('dnd3d-player-key'), bad, 'the page loaded anew does not come by the kept one: it may be another player’s');
+  const card = () => document.querySelector('.net-key[data-modal]');
+  assert.match(text(card()), /Ваша личная ссылка не подходит/);
+  location.reloads = 0;
+  card().querySelector('input').value = `http://localhost:3143/#key=${bad}`;
+  card().querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+  assert.deepEqual([location.hash, location.reloads, sessionStorage.getItem('dnd3d-key-again')], [`key=${bad}`, 1, '1']);
+  // the page it began anew
+  page.table.clock.dispose();
+  dom.reset();
+  page.apps.length = 0;
+  socket = fakeSocket();
+  sessionStorage.setItem('dnd3d-key-again', '1');
+  await openPage();
+  await settle();
+  socket.fire('connect_error', new Error('key'));
+  assert.match(text(card()), /Эта ссылка тоже не подходит/);
+  assert.ok(!sessionStorage.getItem('dnd3d-key-again'), 'said once');
 });
 
 test('a page cut off for its old key says so and stays off', async (t) => {
@@ -767,15 +868,20 @@ test('a new link pasted into a page cut off in the middle of the game: the page 
   paste('BazBazBazBazBazBazBaz2');
   assert.equal(socket.connects, before + 1);
   assert.equal(socket.auth.key, 'BazBazBazBazBazBazBaz2');
-  assert.equal(localStorage.getItem('dnd3d-player-key'), 'BazBazBazBazBazBazBaz2');
+  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
   assert.equal(card(), null);
-  // a link the table does not know either: asked again
+  // a link the table does not know either: asked again, and it says so
   socket.fire('connect_error', new Error('key'));
-  assert.ok(card());
+  assert.match(text(card()), /Эта ссылка тоже не подходит/);
+  assert.match(text(card()), /набранное на ней сохранится/);
+  assert.equal(localStorage.getItem('dnd3d-player-key'), KEY);
   paste('BazBazBazBazBazBazBaz3');
   socket.up();
   socket.fire('snapshot', snapshot({ you }));
   assert.equal(card(), null);
+  assert.equal(localStorage.getItem('dnd3d-player-key'), 'BazBazBazBazBazBazBaz3');
+  cut();
+  assert.match(text(card()), /Ваша личная ссылка не подходит/);
 });
 
 test('two players at one browser: the refused page of one is not let in by the link of the other, only by his own new one', async (t) => {
@@ -791,7 +897,8 @@ test('two players at one browser: the refused page of one is not let in by the l
   const beside = (key, name) => {
     localStorage.setItem('dnd3d-player-key', key);
     localStorage.setItem('dnd3d-player-key-of', `${key} ${name}`);
-    for (const fn of onWindow.get('storage')) fn({ key: 'dnd3d-player-key-of', newValue: `${key} ${name}` });
+    // this page alone: those of the tests before it listen still
+    onWindow.get('storage').at(-1)({ key: 'dnd3d-player-key-of', newValue: `${key} ${name}` });
   };
   beside(ANYA, 'Аня');
   socket.fire('bye', 'key');
@@ -818,6 +925,69 @@ test('a typed name is of the tab: another one typed beside it changes nothing he
   assert.equal(localStorage.getItem('dnd3d-player-name'), 'Мио', 'a page that comes back is no news');
   sessionStorage.clear();
   assert.equal(loadName(), 'Мио');
+});
+
+/** What `/scene.json` says of how the table lets players in: by their names, or (null) by personal links. */
+function entry(t, how) {
+  const was = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, headers: { get: (k) => (k.toLowerCase() === 'x-entry' ? how : null) } });
+  t.after(() => (globalThis.fetch = was));
+}
+
+test('a tab with a link comes in under the name of its link, never under the last one of the browser', async (t) => {
+  const { pageName } = await import('./player-link.ts');
+  localStorage.setItem('dnd3d-player-name', 'Мио');
+  entry(t, null);
+  assert.equal(await pageName(KEY), '', 'whose link it is nobody knows yet');
+  sessionStorage.setItem('dnd3d-player-key-of', `${KEY} Аня`);
+  assert.equal(await pageName(KEY), 'Аня');
+  // the links are taken away, the browser remembers them still
+  entry(t, 'names');
+  assert.equal(await pageName(KEY), 'Аня');
+  assert.equal(sessionStorage.getItem('dnd3d-player-name'), 'Аня', 'the tab is his from now on');
+  assert.equal(document.querySelector('.net-join'), null);
+});
+
+test('a link left in the browser of a table that admits by names: a new tab beside its player asks who plays in it', async (t) => {
+  const { pageName } = await import('./player-link.ts');
+  localStorage.setItem('dnd3d-player-name', 'Мио');
+  localStorage.setItem('dnd3d-player-key-of', `${KEY} Аня`);
+  beside('аня');
+  entry(t, null);
+  assert.equal(await pageName(KEY), 'Аня', 'a table of links asks nobody');
+  entry(t, 'names');
+  const name = pageName(KEY);
+  await wait(20);
+  const card = document.querySelector('.net-join');
+  assert.match(text(card), /уже играет «Аня»/);
+  card.querySelector('input').value = 'Рин';
+  card.querySelector('form').dispatchEvent(new Event('submit'));
+  assert.equal(await name, 'Рин');
+  // a link nobody was let in by here: the name of another player is not offered
+  sessionStorage.clear();
+  const other = pageName('BazBazBazBazBazBazBaz9');
+  await wait(20);
+  assert.equal(document.querySelector('.net-join input').value, '');
+  document.querySelector('.net-join input').value = 'Рин';
+  document.querySelector('.net-join form').dispatchEvent(new Event('submit'));
+  assert.equal(await other, 'Рин');
+});
+
+test('the name a link seats is of its tab alone, and a table that admits by names has not looked at the link', async (t) => {
+  t.after(() => delete location.href);
+  at(`http://localhost:3143/#key=${KEY}`);
+  sessionStorage.setItem('dnd3d-player-name', 'Рин');
+  await openPage();
+  await settle();
+  socket.fire('key', KEY);
+  localStorage.clear();
+  localStorage.setItem('dnd3d-player-name', 'Мио');
+  socket.up();
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Рин' } }));
+  assert.deepEqual([localStorage.getItem('dnd3d-player-key'), localStorage.getItem('dnd3d-player-key-of')], [null, null]);
+  socket.fire('snapshot', snapshot({ you: { role: 'player', name: 'Аня', keyed: true } }));
+  assert.deepEqual([localStorage.getItem('dnd3d-player-key'), localStorage.getItem('dnd3d-player-key-of')], [KEY, `${KEY} Аня`]);
+  assert.deepEqual([sessionStorage.getItem('dnd3d-player-name'), localStorage.getItem('dnd3d-player-name'), socket.auth.name], ['Аня', 'Мио', 'Аня']);
 });
 
 test('another personal link opened in the tab of the game: what is typed is sent first, the page goes on by the new one', async (t) => {

@@ -1686,6 +1686,21 @@ test('a listener hears the topics it asked for until it unsubscribes', () => {
 
 // ── one press of the GM ─────────────────────────────────────────────────────
 
+test('the presses at lines with no answer yet: what has left before what waits; an ordinary step is none of them', async () => {
+  const b = bench();
+  b.join(gmSnapshot());
+  const lines = () => b.store.unanswered().map((s) => s.split('@')[1]);
+  const press = (line, token, hidden) => b.store.asStep(() => b.store.patchToken(token, { hidden }), line);
+  b.store.patchToken('t-gob1', { label: 'Гоблин' });
+  b.advance(FLUSH_MS);
+  press('r-1', 't-gob1', true);
+  press('r-2', 't-gob2', true);
+  press(undefined, 't-mirra', true);
+  assert.deepEqual(lines(), ['r-1', 'r-2']);
+  b.advance(FLUSH_MS);
+  assert.deepEqual(lines(), ['r-2', 'r-1'], 'the first waits behind an edit before it');
+});
+
 test('edits of one press go under one mark, a later press under another; an ordinary edit has none', () => {
   const b = bench();
   b.join(gmSnapshot());

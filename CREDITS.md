@@ -14,7 +14,10 @@ and English, the names are translated, the numbers are adapted to the table's sh
 portraits were made for this project. Section 5 of the licence (disclaimer of warranties and limitation of liability)
 applies to the SRD material.
 
-**Libraries.** [three.js](https://threejs.org), [Socket.IO](https://socket.io), [lit-html](https://lit.dev) and
-[Vite](https://vite.dev), each under its own licence in `node_modules`.
+**Libraries.** The table and the character workshop are built with [three.js](https://threejs.org), [Socket.IO](https://socket.io), [lit-html](https://lit.dev) and
+[Vite](https://vite.dev), each under its own licence: its text lies in the folder of the package in `node_modules`, and the
+texts for what is built into the pages of the workshop in `licenses/libraries.md` beside them. The decoder of compressed models
+comes with three.js: [Draco](https://github.com/google/draco), Copyright The Draco Authors, under the Apache License 2.0, whose
+full text is [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt). Its files are not changed.
 
 The example maps, the abilities of the starter campaign and their icons were made for this project.

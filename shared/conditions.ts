@@ -3,7 +3,7 @@
 // round (server/conditions.ts calls it as the zones' counters are ticked).
 
 import { nameKey } from './ids.ts';
-import { roundsLabel } from './lasting.ts';
+import { lastingLabel } from './lasting.ts';
 import { LIMITS } from './limits.ts';
 import type { Condition } from './model.ts';
 import type { TokenCondition } from './protocol.ts';
@@ -45,10 +45,10 @@ export function conditionId(text: string): string | null {
   return BY_KEY.get(nameKey(t)) ?? t;
 }
 
-/** «Истощение 2 · 1/3»: the name, the count, the round of its duration it is in and of how many. */
+/** «Истощение 2 · ещё 3 р.»: the name, the count, and how many rounds are left of it, the round now counted. */
 export function conditionLabel(c: Condition): string {
   const head = c.n === null ? conditionName(c.id) : `${conditionName(c.id)} ${c.n}`;
-  return c.rounds === null ? head : `${head} · ${roundsLabel(c.rounds)}`;
+  return c.rounds === null ? head : lastingLabel(head, c.rounds);
 }
 
 /** A change of one condition: `n` its count, `rounds` a new duration (it starts over); null clears either. */

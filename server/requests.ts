@@ -17,7 +17,7 @@ import { captureWorld, changeLines } from './chronicle-diff.ts';
 import { moveFor } from './fanout.ts';
 import type { After, Handlers } from './handlers/context.ts';
 import type { Recorder } from './recorder.ts';
-import { BESIDE, HELD_BY_PAUSE, REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
+import { BESIDE, HELD_BY_PAUSE, OF_LIBRARY, REQUEST_SPEC, UNCOMPARED } from './request-spec.ts';
 import { settled } from './settle.ts';
 import type { TableOptions, TableSocket } from './table-types.ts';
 import type { Undo } from './undo.ts';
@@ -78,10 +78,12 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
   world: World;
   handlers: Handlers;
   /** Writes down what the GM's requests did, for his Ctrl+Z. */
-  undo: Pick<Undo, 'watch' | 'tell'>;
+  undo: Pick<Undo, 'watch' | 'late' | 'tell'>;
   readers: Readers;
   /** The lane of the table: one change after another. */
   queued(fn: () => unknown | Promise<unknown>): Promise<unknown>;
+  /** Reads what `OF_LIBRARY` takes from; never rejects. */
+  readLibrary(): Promise<unknown>;
   clock(): number;
   notice(n: Notice): void;
   /** A spot a player asks for on a 2D map, at a height he may know of (server/walls.ts `settle`). */
@@ -135,13 +137,16 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       const asked = settled(event, read.value, (p, token) => settle(socket.data.actor, p, token === undefined ? undefined : w.token(token)?.p));
       // Evaluated inside the mutation lane, after any earlier start/reset finished and advanced the boundary.
       if(runtimeWrite(event,read.value)&&receivedEpoch!==o.worldEpoch()) return reply({ok:false,code:'stale',msg:'Состояние мира уже изменилось. Игровое действие из прежней сессии отменено.'});
+      const mark = isPlainObject(raw) ? shortId(raw.step) : null;
+      // asked here, in the lane: the press of the other page was over, or has not begun
+      if (socket.data.actor.role === 'gm' && undo.late(mark)) return reply({ ok: false, code: 'dealt' });
       const handler = handlers[event] as (s: TableSocket, req: unknown, after: After) => Promise<unknown>;
       const after: After = { durable: REQUEST_SPEC[event].durable, wait: null };
       // every compared handler changes the world before its first await: the lines are read off before another request runs
       const before = UNCOMPARED.has(event) ? null : safely(() => captureWorld(w), null);
       const actor = socket.data.actor;
       // the changes of others while it runs beside the lane are no step of its sender
-      const step = BESIDE.has(event) ? null : safely(() => undo.watch(socket, event, asked, isPlainObject(raw) ? shortId(raw.step) : null), null);
+      const step = BESIDE.has(event) ? null : safely(() => undo.watch(socket, event, asked, mark), null);
       const pending = handler(socket, asked, after);
       if (before) {
         const op = event === 'object:set' ? (read.value as Requests['object:set']['req']).op.kind
@@ -187,10 +192,23 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     });
     s.on('disconnect', (reason) => {
       if (reason === 'transport close' || reason === 'transport error') for (const [event, raw, ack] of come.splice(0)) take(event as keyof Requests, raw, ack);
-      void queued(() => {
+      void inTurn(() => {
         if (!o.closing()) safely(letGo, undefined);
       });
     });
+    /** The library is read for a request of this page: what the page asks after it keeps its order. */
+    let reading: Promise<unknown> | null = null;
+    /** Into the lane, behind what the page has asked before. */
+    const inTurn = (fn: () => unknown, ofLibrary = false): Promise<unknown> => {
+      if (ofLibrary) {
+        const mine: Promise<unknown> = Promise.all([reading, o.readLibrary()]).then(() => {
+          if (reading === mine) reading = null;
+        });
+        reading = mine;
+      }
+      // the table began to close meanwhile: neither run nor answered, as one that comes later
+      return reading === null ? queued(fn) : reading.then(() => (o.closing() ? undefined : queued(fn)));
+    };
     const take = (event: keyof Requests, raw: unknown, rawAck: unknown): void => {
       // a closing table writes what it took and answers it; one taken now would be written with its answer lost
       if (o.closing()) return;
@@ -220,7 +238,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
           (rawAck as (r: unknown) => void)(r);
         };
       }
-      const ran = (BESIDE.has(event) ? handle(socket, event, raw, ack) : queued(() => handle(socket, event, raw, ack))) as Promise<Handled | void>;
+      const ran = (BESIDE.has(event) ? handle(socket, event, raw, ack) : inTurn(() => handle(socket, event, raw, ack), OF_LIBRARY.has(event))) as Promise<Handled | void>;
       const answering = ran.then(async (h) => {
         if (!h) return;
         const now = socket.data.actor;

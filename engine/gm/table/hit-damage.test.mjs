@@ -16,10 +16,10 @@ const damage = (id, total, extra = {}) => ({
   char: { id: 'goblin', name: 'Гоблин' }, figure: { token: 'g1', name: 'Гоблин 1' }, parts: [], total, ...extra,
 });
 
-function bench({ role = 'gm', mounted = role === 'gm' } = {}) {
+function bench({ role = 'gm', mounted = role === 'gm', first } = {}) {
   const b = tableBench(role === 'gm' ? { role, name: '' } : {});
   if (mounted) mountHitDamage(b.table);
-  b.connect(snapshot({
+  b.connect(first ?? snapshot({
     you: { role, name: role === 'gm' ? '' : 'Аня' },
     chars: [gm('goblin', 'Гоблин'), gm('rin', 'Рин', { kind: 'pc', unique: true, owner: 'Аня' })],
     tokens: [token('g1', 'goblin', { vitals: own(7), label: 'Гоблин 1' }), token('g2', 'goblin', { vitals: own(7), label: 'Гоблин 2' }), token('t-rin', 'rin', { vitals: own(12, 3) })],
@@ -37,6 +37,12 @@ function bench({ role = 'gm', mounted = role === 'gm' } = {}) {
   };
   return { b, labels, say, deal, choose, roll, sent };
 }
+/** What the server says to a page that comes: the rolls of the journal, in this turn of this world. */
+const comes = (rolls, { at = 'g1', world = 'w' } = {}) => {
+  const s = snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин')], tokens: [token('g1', 'goblin', { vitals: own(7), label: 'Гоблин 1' }), token('g2', 'goblin', { vitals: own(7), label: 'Гоблин 2' })] });
+  s.table.turn = { round: 1, queue: { at, list: [{ token: 'g1', init: 9 }, { token: 'g2', init: 3 }] } };
+  return { ...s, world, journal: rolls.map((r) => ({ id: `r-${r.id}`, at: 1, kind: 'roll', roll: r })) };
+};
 const later = () => new Promise((done) => setTimeout(done, 500));
 
 test('the label waits for the target, the figurine chosen on the scene; one press takes the hit points and the label goes', async () => {
@@ -52,7 +58,7 @@ test('the label waits for the target, the figurine chosen on the scene; one pres
   dom.flush();
   assert.equal(o.labels().length, 0);
   assert.deepEqual(await o.sent(), [['t-rin', { hp: 10, hpTemp: 0, was: { hp: 12, hpTemp: 3 } }]], 'the temporary ones first');
-  assert.equal(o.b.socket.requests('token:patch')[0].step.split('@')[1], 'r-d1', 'the step names the line, and the server marks it');
+  assert.match(o.b.socket.requests('token:patch')[0].step, /^[a-z0-9]+\.0@r-d1$/, 'the step names the line, and the server marks it; none had dealt it that the page knew of');
 });
 
 test('the number may be changed; an empty or a zero one deals nothing', async () => {
@@ -159,4 +165,46 @@ test('the line in the journal deals it too, and wears the mark of the server; a 
   p.choose('g1');
   p.roll('d1', 5);
   assert.deepEqual(p.say(), ['Гоблин 1: Лук, урон 5']);
+});
+
+test('what waits comes back after a reload and after a lost link while the turn is the same, never what was closed or dealt', async () => {
+  const [d1, d2, d3, d4] = ['d1', 'd2', 'd3', 'd4'].map((id, i) => damage(id, i + 1));
+  const page = (...a) => {
+    const o = bench({ first: comes(...a) });
+    return { ...o, rolls: () => o.labels().map((x) => x.dataset.roll) };
+  };
+  let o = page([d1]);
+  assert.deepEqual(o.rolls(), [], 'a page that never saw it does not dig in the journal');
+  o.roll('d2', 2);
+  o.roll('d3', 3);
+  click(byText(o.labels()[0], 'button', '×'));
+  assert.deepEqual(o.rolls(), ['d3']);
+  o.b.socket.fire('snapshot', comes([d1, d2, d3, d4]));
+  assert.deepEqual(o.rolls(), ['d3', 'd4'], 'with the one that came while the link was away');
+  o = page([d1, d2, d3, d4]);
+  assert.deepEqual(o.rolls(), ['d3', 'd4'], 'reloaded');
+  o.choose('g2');
+  assert.equal(text(o.deal(1)), 'Нанести урон: Гоблин 2');
+  const dealt = comes([d1, d2, d3, d4]);
+  dealt.journal[2].dealt = 1;
+  o.b.socket.fire('snapshot', dealt);
+  assert.deepEqual(o.rolls(), ['d4']);
+  o.b.socket.fire('snapshot', comes([d1, d2, d3, d4], { at: 'g2' }));
+  assert.deepEqual(o.rolls(), [], 'the next turn');
+  o.roll('d5', 5);
+  await settle();
+  o.b.socket.fire('snapshot', comes([d4, damage('d5', 5)], { at: 'g2', world: 'begun anew' }));
+  assert.deepEqual(o.rolls(), []);
+});
+
+test('a label the turn has passed over still waits, but a reload does not bring it back', async () => {
+  const o = bench({ first: comes([]) });
+  o.roll('d1', 1);
+  o.b.socket.fire('delta', { turn: comes([], { at: 'g2' }).table.turn });
+  await settle();
+  dom.flush();
+  assert.equal(o.labels().length, 1);
+  o.roll('d2', 2);
+  o.b.socket.fire('snapshot', comes([damage('d1', 1), damage('d2', 2), damage('d3', 3)], { at: 'g2' }));
+  assert.deepEqual(o.labels().map((x) => x.dataset.roll), ['d2', 'd3']);
 });

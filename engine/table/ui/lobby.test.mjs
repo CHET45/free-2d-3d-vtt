@@ -36,7 +36,7 @@ test('nothing shows before the first snapshot; then the lobby opens for a player
   assert.match(text(l), /Вы вошли как «Аня»\./);
   assert.equal(l.querySelectorAll('button').filter((el) => text(el) === 'Играть').length, 2);
   assert.ok(button('Забрать'));
-  assert.equal(l.querySelector('.lobby-close'), null);
+  assert.ok(l.querySelector('.lobby-close'));
 });
 
 test('a lobby the server opens takes no focus from a field somebody types in; with none it has it', async () => {
@@ -206,18 +206,26 @@ test('«Смотреть без персонажа» closes the lobby for this t
   assert.equal(lobby(), null);
 });
 
-test('a rename always asks to carry the characters and tells when they stayed behind', async () => {
+test('a rename asks whose the characters are, and tells when they stayed behind all the same', async () => {
   const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
   click(button('Сменить имя'));
   dom.flush();
   assert.match(text(lobby()), /Новое имя/);
-  assert.match(text(lobby()), /Персонажи привязаны к имени\. Их можно перенести на новое, если оно свободно\./);
+  assert.match(text(lobby()), /За ником «Аня» персонажи: Надя, Юлий\./);
   const input = lobby().querySelector('input');
   assert.equal(input.value, 'Аня');
 
   b.socket.answer('rename', (req) => ({ ok: true, name: req.to, carried: 2 }));
   type(input, 'Аня Б');
-  click(button('Сменить'));
+  await settle();
+  // Enter answers nothing for him: somebody else at the same computer would take the characters away
+  const enter = new Event('keydown', { cancelable: true });
+  enter.key = 'Enter';
+  input.dispatchEvent(enter);
+  await settle();
+  assert.deepEqual(b.socket.requests('rename'), []);
+  assert.match(text(document.activeElement), /^За ником «Аня»/, 'the question, and no button a second Enter would press');
+  click(button('Взять их с собой'));
   await settle();
   assert.deepEqual(b.socket.requests('rename'), [{ to: 'Аня Б', carry: true }]);
   assert.equal(b.toasts.at(-1), 'Теперь вы «Аня Б». Перенесено персонажей: 2');
@@ -227,9 +235,22 @@ test('a rename always asks to carry the characters and tells when they stayed be
   click(button('Сменить имя'));
   dom.flush();
   type(lobby().querySelector('input'), 'Боря');
-  click(button('Сменить'));
+  click(button('Взять их с собой'));
   await settle();
   assert.match(text(lobby()), /Имя «Боря» уже занято: персонажи остались за прежним именем\./);
+});
+
+test('another player at the same computer takes a name of his own and leaves the characters to whom they belong', async () => {
+  const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
+  click(button('Сменить имя'));
+  dom.flush();
+  type(lobby().querySelector('input'), 'Мио');
+  b.socket.answer('rename', (req) => ({ ok: true, name: req.to, carried: 0 }));
+  click(button('Я другой игрок'));
+  await settle();
+  assert.deepEqual(b.socket.requests('rename'), [{ to: 'Мио', carry: false }]);
+  assert.equal(b.toasts.at(-1), 'Теперь вы «Мио»');
+  assert.doesNotMatch(text(lobby()), /уже занято/);
 });
 
 test('a rename that changes only the letter case keeps the characters, so nothing is said about them staying behind', async () => {
@@ -239,14 +260,30 @@ test('a rename that changes only the letter case keeps the characters, so nothin
   click(button('Сменить имя'));
   dom.flush();
   type(lobby().querySelector('input'), 'АНЯ');
-  click(button('Сменить'));
+  click(button('Взять их с собой'));
   await settle();
   assert.deepEqual(b.socket.requests('rename'), [{ to: 'АНЯ', carry: true }]);
   assert.match(text(lobby()), /Кем вы играете\?/);
   assert.doesNotMatch(text(lobby()), /уже занято/);
 });
 
-test('Escape and the close button close the lobby only when it was opened by hand', () => {
+test('a lobby that opened by itself is closed by its button and stays away when the link comes back; a character given then is played', async () => {
+  const b = open([]);
+  assert.match(text(lobby()), /За ником «Аня» пока нет персонажей/);
+  click(lobby().querySelector('.lobby-close'));
+  dom.flush();
+  assert.equal(lobby(), null);
+  b.connect(snapshot({ chars: [] }));
+  dom.flush();
+  assert.equal(lobby(), null);
+  b.delta({ chars: [sheet('yuli', 'Юлий')] });
+  dom.flush();
+  await settle();
+  assert.equal(lobby(), null);
+  assert.equal(b.store.mainChar()?.id ?? b.store.mainChar(), 'yuli');
+});
+
+test('Escape closes the lobby only when it was opened by hand, its button always', () => {
   const b = open([sheet('yuli', 'Юлий'), sheet('nadya', 'Надя')]);
   press(lobby(), 'Escape');
   dom.flush();
@@ -453,29 +490,116 @@ test('a name played from another device: the page waits for the GM, says when he
   assert.match(text(lobby()), /Аня, выберите персонажа/);
 });
 
-test('a page that waits shows nothing of the scene; «Смотреть без персонажа» asks the server for a watcher\'s view, once a link', () => {
-  const door = { you: { role: 'spectator', name: '' }, waiting: { name: 'Аня', state: 'asked' } };
-  const b = open([], door);
-  assert.ok(document.body.classList.contains('at-door'));
-  assert.deepEqual(b.socket.requests('door:watch'), []);
+test('a player who asked for a taken name and then took another one is not told that the GM let him in', () => {
+  const b = open([sheet('yuli', 'Юлий')], { you: { role: 'player', name: 'Аня' } });
+  b.socket.fire('waiting', { name: 'Мио', state: 'asked' });
+  dom.flush();
+  // the request is over, and the new name comes with the snapshot after it
+  b.socket.fire('waiting', null);
+  b.connect(snapshot({ chars: [], you: { role: 'player', name: 'Рин' } }));
+  dom.flush();
+  assert.deepEqual(b.toasts.filter((x) => /пустил/.test(x)), []);
+});
+
+const WAITS = { you: { role: 'spectator', name: '' }, waiting: { name: 'Аня', state: 'asked' } };
+const DOOR = { ...WAITS, door: true };
+const dark = () => document.body.classList.contains('at-door');
+const refuse = async (b, ack) => {
+  b.socket.waiting.splice(0).filter((m) => m.event === 'door:watch').forEach((m) => m.done(ack === null ? new Error('timeout') : null, ack));
+  await settle();
+};
+
+test('a page at the door shows nothing of the scene till it is told of the table; «Смотреть без персонажа» asks for it, once a link', async () => {
+  const b = open([], DOOR);
+  const asked = () => b.socket.requests('door:watch').length;
+  assert.ok(dark());
+  assert.equal(asked(), 0);
   click(button('Смотреть без персонажа'));
   dom.flush();
   assert.deepEqual(b.socket.requests('door:watch'), [{}]);
-  assert.ok(!document.body.classList.contains('at-door'));
+  assert.ok(dark() && lobby() !== null, 'no empty table before the answer');
+  assert.ok(button('Смотреть без персонажа').disabled);
   // the answer is the snapshot of a watcher, and it still waits: nothing is asked twice
-  b.socket.fire('snapshot', snapshot({ chars: [card('yuli', 'Юлий', { owner: 'Аня' })], ...door }));
-  dom.flush();
-  assert.equal(b.socket.requests('door:watch').length, 1);
+  b.socket.fire('snapshot', snapshot({ chars: [card('yuli', 'Юлий', { owner: 'Аня' })], ...WAITS }));
+  await refuse(b, { ok: true });
+  assert.equal(asked(), 1);
+  assert.ok(!dark());
+  assert.equal(lobby(), null);
   // the link was lost: the server knows nothing of the choice, the page says it again
   b.drop();
-  b.connect(snapshot({ chars: [], ...door }));
+  b.connect(snapshot({ chars: [], ...DOOR }));
   dom.flush();
-  assert.equal(b.socket.requests('door:watch').length, 2);
-  assert.ok(!document.body.classList.contains('at-door'));
+  assert.equal(asked(), 2);
+  assert.ok(dark() && lobby() !== null);
+  // and again over the next one, when that went before the answer
+  const lost = b.socket.waiting.splice(0);
+  b.drop();
+  for (const m of lost) m.done(new Error('disconnected'));
+  await settle();
+  b.connect(snapshot({ chars: [], ...DOOR }));
+  dom.flush();
+  assert.equal(asked(), 3);
+  assert.equal(lobby().querySelector('.lobby-error'), null);
   b.connect(snapshot({ chars: [sheet('yuli', 'Юлий')], you: { role: 'player', name: 'Аня' } }));
+  await refuse(b, { ok: true });
+  assert.equal(asked(), 3);
+  assert.ok(!dark());
+  assert.equal(b.store.watching(), false);
+});
+
+test('refused, or without an answer, the page keeps the words of the door and says why; the next press asks again', async () => {
+  const b = open([], DOOR);
+  for (const [ack, why] of [[{ ok: false, code: 'limit', msg: 'все места зрителей заняты, попробуйте позже' }, /места зрителей заняты/], [null, /Сервер не ответил/]]) {
+    const before = b.socket.requests('door:watch').length;
+    click(button('Смотреть без персонажа'));
+    dom.flush();
+    assert.equal(b.socket.requests('door:watch').length, before + 1);
+    assert.equal(lobby().querySelector('.lobby-error'), null, 'the reason of the time before is gone');
+    await refuse(b, ack);
+    assert.ok(dark());
+    assert.match(text(lobby()), /Ждём ведущего/);
+    assert.match(text(lobby().querySelector('.lobby-error')), why);
+    assert.ok(!button('Смотреть без персонажа').disabled);
+  }
+  // it watched, and its place went to another: the words are back
+  click(button('Смотреть без персонажа'));
+  b.socket.fire('snapshot', snapshot({ chars: [], ...WAITS }));
+  await refuse(b, { ok: true });
+  assert.equal(lobby(), null);
+  b.socket.fire('snapshot', snapshot({ chars: [], ...DOOR }));
   dom.flush();
-  assert.equal(b.socket.requests('door:watch').length, 2);
-  assert.ok(!document.body.classList.contains('at-door'));
+  await refuse(b, { ok: false, code: 'limit', msg: 'все места зрителей заняты, попробуйте позже' });
+  assert.ok(dark());
+  assert.match(text(lobby()), /Ждём ведущего.*места зрителей заняты/);
+});
+
+test('who plays or watches while he asks for a taken name goes on seeing the scene', () => {
+  const b = open([sheet('yuli', 'Юлий')]);
+  b.socket.fire('waiting', { name: 'Мио', state: 'asked' });
+  dom.flush();
+  assert.ok(!dark());
+  assert.match(text(lobby()), /Ждём ведущего/);
+  // the world put back whole: a snapshot under the old name, with the request in it
+  b.socket.fire('snapshot', snapshot({ chars: [sheet('yuli', 'Юлий')], waiting: { name: 'Мио', state: 'asked' } }));
+  dom.flush();
+  assert.ok(!dark());
+  const watcher = open([], { you: { role: 'spectator', name: '' } });
+  watcher.socket.fire('waiting', { name: 'Мио', state: 'asked' });
+  dom.flush();
+  assert.ok(!dark());
+});
+
+test('a player sent to the door with his lobby open cannot close the words over the dark scene', () => {
+  const b = open([sheet('yuli', 'Юлий')]);
+  b.table.openLobby();
+  dom.flush();
+  b.socket.fire('snapshot', snapshot({ chars: [], ...DOOR }));
+  dom.flush();
+  assert.ok(dark());
+  assert.equal(lobby().querySelector('.lobby-close'), null);
+  press(document.body, 'Escape');
+  dom.flush();
+  assert.match(text(lobby()), /Ждём ведущего/);
 });
 
 test('the lobby keeps Tab inside and, closed, gives the focus back to the button that opened it', async () => {

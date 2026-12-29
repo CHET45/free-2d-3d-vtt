@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HELP } from './help.ts';
 import { EN_GM } from '../engine/gm/lang/en.ts';
-import { afterColon, chooseLang, createHeard, createT, lang, t } from './i18n.ts';
+import { afterColon, chooseLang, createHeard, createT, lang, ownLang, t, tableLangStep } from './i18n.ts';
 import { EN_CHECKS } from './lang/checks-en.ts';
 import { EN } from './lang/en.ts';
 import { HELP_EN } from './lang/help-en.ts';
@@ -104,4 +104,22 @@ test('every «i» mark of the sheet has its English text, with the same lines, a
     assert.deepEqual(Object.keys(help).sort(), Object.keys(HELP[key as keyof typeof HELP]).sort(), key);
     for (const line of Object.values(help)) assert.ok(line.trim(), key);
   }
+});
+
+test('an open page follows a new language of the table only when its browser chose none', () => {
+  const player = { page: 'en', table: 'ru', own: false, tv: false } as const;
+  assert.equal(tableLangStep(player), 'offer');
+  // his own choice is stronger than the table's, on a television as well
+  assert.equal(tableLangStep({ ...player, own: true }), 'stay');
+  assert.equal(tableLangStep({ ...player, own: true, tv: true }), 'stay');
+  assert.equal(tableLangStep({ ...player, table: 'en' }), 'stay');
+  // said no to Russian: not asked again, until the table goes for another language
+  assert.equal(tableLangStep({ ...player, refused: 'ru' }), 'stay');
+  assert.equal(tableLangStep({ page: 'ru', table: 'en', own: false, tv: false, refused: 'ru' }), 'offer');
+  // nobody presses a button on a television: it starts anew, once for a language
+  assert.equal(tableLangStep({ ...player, tv: true }), 'reload');
+  assert.equal(tableLangStep({ ...player, tv: true, tried: 'ru' }), 'stay');
+  assert.equal(tableLangStep({ ...player, tv: true, tried: 'en' }), 'reload');
+  // under Node no browser has chosen anything
+  assert.equal(ownLang(), false);
 });

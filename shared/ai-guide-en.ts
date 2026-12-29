@@ -138,7 +138,8 @@ The name of an ability has up to ${LIMITS.abilityName} characters, the descripti
 
 Fields that may be left out:
 - \`roll\`: the rolls of a cast: \`hit\` (a formula or \`"ce"\`, the cursed energy attack of the sheet), \`damage\` (a formula;
-  \`"heals": true\` beside it when these dice heal),
+  \`"heals": true\` beside it when these dice heal; \`"plus": "ce"\` or \`"level"\` adds the spellcasting modifier of the sheet or the level;
+  \`"grows": [5, 11, 17]\`: a die more from each of these levels),
   \`attack\` (a list of ids of the sheet's attacks), \`doubles\`, \`near\` (the normal distance in feet; farther is at a disadvantage),
   \`save\`: \`{ "stat": 1, "half": true }\`, the saving throw the targets make (the index of the ability score) and whether a
   success leaves half of the damage. The DC comes from the sheet, it is not written here.

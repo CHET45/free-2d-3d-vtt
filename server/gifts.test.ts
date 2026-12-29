@@ -9,6 +9,7 @@ import path from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Character, Id, Item } from '../shared/model.ts';
+import { MAX_CELLS } from '../shared/bar.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { JournalEntry, Requests, TvLink, UndoHead } from '../shared/protocol.ts';
@@ -447,6 +448,36 @@ describe('what a player gave, sent back by the GM from his journal', () => {
     assert.equal((await gave(other)).at(-1)!.give!.back, 'done');
   });
 
+  test('a second press while the journal still writes the first waits for it, and leaves alone a pile that is his own', async () => {
+    const { t, gm, anya, mio, stored } = await room('gift-back-slow');
+    const other = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    await ok(anya, 'item:give', give('rope', 2));
+    await edit(mio, 'grom', [{ op: 'patch', list: 'items', id: stored('grom')[1]!.id, set: { qty: 7 } }]);
+    const { id } = (await gave(gm)).at(-1)!;
+    const { open: opens } = fsp;
+    let slowed = 0;
+    fsp.open = (async (...a: Parameters<typeof opens>) => {
+      if (String(a[0]).includes('journal') && a[1] === 'wx') {
+        slowed++;
+        await sleep(500);
+      }
+      return opens(...a);
+    }) as typeof opens;
+    syncBuiltinESMExports();
+    try {
+      const first = sendBack(gm, id);
+      for (let i = 0; i < 100 && slowed === 0; i++) await sleep(20);
+      assert.ok(slowed > 0, 'the journal is being written');
+      assert.equal(stored('grom')[1]!.qty, 7);
+      const [a, b] = await Promise.all([first, sendBack(other, id)]);
+      assert.deepEqual([a.done, b.done], [true, false]);
+    } finally {
+      fsp.open = opens;
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual([stored('rin')[0]!.qty, stored('grom')[1]!.qty], [3, 5]);
+  });
+
   test('it takes no step of the GM’s Ctrl+Z and drops none of what he may do again', async () => {
     const { gm, anya, stored } = await room('gift-no-step');
     await ok(gm, 'char:patch', { id: 'rin', set: { vitals: { hp: 4 } } } as never);
@@ -517,16 +548,105 @@ describe('what a player gave, sent back by the GM from his journal', () => {
     assert.doesNotMatch(JSON.stringify(anya.events), /письмо/);
   });
 
-  test('another thing under the same id stays where it is, a renamed one too: said, and the button is there', async () => {
+  test('another thing under the same id stays where it is: said, and the button is there; one only called otherwise comes back as it was', async () => {
     const { gm, anya, mio, stored } = await room('gift-other');
-    await ok(anya, 'item:give', give('rope', 3));
+    await ok(anya, 'item:give', give('sword'));
     const { id } = stored('grom')[1]!;
     await edit(mio, 'grom', [{ op: 'remove', list: 'items', id }, { op: 'add', list: 'items', item: { id, name: 'Свой меч', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null } }]);
     assert.deepEqual(await sendBack(gm), { ok: true, done: false, left: [{ why: 'other', who: 'Гром' }] });
-    assert.deepEqual([short(stored('grom')), stored('rin').some((x) => x.name === 'Верёвка')], [['Своё 1', 'Свой меч 1'], false]);
+    assert.deepEqual([short(stored('grom')), stored('rin').some((x) => x.name === 'Клинок')], [['Своё 1', 'Свой меч 1'], false]);
     assert.equal((await gave(gm)).at(-1)!.give!.back, 'can');
-    await edit(mio, 'grom', [{ op: 'patch', list: 'items', id, set: { name: 'Верёвка', qty: 3 } }]);
-    assert.equal((await sendBack(gm)).done, true);
+    const was = item('sword', 'Клинок', { bonuses: [{ to: 'defense', ref: null, n: 1, stat: null }], attack: { name: 'Удар', stat: 0, prof: true, hit: 0, damage: '1d6', range: '', note: '' } });
+    await edit(mio, 'grom', [{ op: 'patch', list: 'items', id, set: { bonuses: was.bonuses, attack: was.attack } }]);
+    assert.deepEqual(await sendBack(gm), { ok: true, done: true, left: [{ why: 'edited', who: 'Гром' }] });
+    assert.equal(stored('rin').at(-1)?.name === 'Клинок' || stored('rin')[1]!.name === 'Клинок', true);
+  });
+
+  test('the server stops between the journal and the sheets: at its start the thing goes back; sheets that have it already stay', async () => {
+    const { t, dir, start, anya, stored } = await room('gift-back-stop');
+    await ok(anya, 'item:give', give('rope', 2));
+    await t.close();
+    const file = path.join(dir, 'journal.json');
+    /** The file as `sendsBack` leaves it. */
+    const begun = (mark: { held: number; had: number }): void => {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const line = j.lines.find((r: { gift?: unknown }) => r.gift);
+      delete line.back;
+      line.sends = mark;
+      fs.writeFileSync(file, JSON.stringify(j));
+    };
+    for (const again of [false, true]) {
+      begun({ held: 2, had: 1 });
+      const next = await start();
+      const gm = await connectClient(next.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      assert.equal((await gave(gm)).at(-1)!.give!.back, 'done', String(again));
+      await next.close();
+      assert.deepEqual([short(stored('rin'))[0], short(stored('grom'))], ['rope 3', ['Своё 1']], String(again));
+    }
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /"sends"/);
+  });
+
+  test('the server stops before the sheets were written, and one is changed by hand: no return is told of that was none', async () => {
+    const { t, dir, start, anya, stored } = await room('gift-back-by-hand');
+    await ok(anya, 'item:give', give('rope', 2));
+    await t.close();
+    const change = (file: string, fn: (j: any) => void): void => {
+      const j = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      fn(j);
+      fs.writeFileSync(path.join(dir, file), JSON.stringify(j));
+    };
+    const begun = (): void => change('journal.json', (j) => { j.lines.find((r: { gift?: unknown }) => r.gift).sends = { held: 2, had: 1 }; });
+    const qty = (char: string, to: number): void => change(`characters/${char}.json`, (c) => { c.records.inventory.items.find((x: Item) => x.name === 'Верёвка').qty = to; });
+    const startUp = async (): Promise<{ back: string | undefined; told: string[] }> => {
+      const next = await start();
+      const gm = await connectClient(next.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      const owner = await connectClient(next.url, { role: 'player', name: 'Аня', protocol: PROTOCOL });
+      const seen = { back: (await gave(gm)).at(-1)!.give!.back, told: owner.snapshot.journal.flatMap((e) => (e.kind === 'say' ? [e.text] : [])).filter((x) => /Рин получает/.test(x)) };
+      await next.close();
+      return seen;
+    };
+    begun();
+    qty('grom', 1);
+    assert.deepEqual(await startUp(), { back: 'can', told: [] });
+    assert.deepEqual([short(stored('rin'))[0], short(stored('grom'))], ['rope 1', ['Своё 1', 'Верёвка 1']]);
+    // one of the two came back before the stop: that one is told of
+    begun();
+    qty('rin', 2);
+    const { back, told } = await startUp();
+    assert.equal(back, 'done');
+    assert.equal(told.length, 1);
+    assert.doesNotMatch(told[0]!, /2/);
+  });
+
+  test('a journal that takes no write: the thing goes back, and the GM reads what a restart would do', async () => {
+    const { gm, anya } = await room('gift-back-unkept');
+    await ok(anya, 'item:give', give('rope'));
+    const { id } = (await gave(gm)).at(-1)!;
+    const { open: opens } = fsp;
+    fsp.open = (async (...a: Parameters<typeof opens>) => {
+      if (String(a[0]).includes('journal') && a[1] !== 'r') throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+      return opens(...a);
+    }) as typeof opens;
+    syncBuiltinESMExports();
+    try {
+      const r = await sendBack(gm, id);
+      assert.deepEqual([r.done, r.left], [true, [{ why: 'unkept', who: '' }]]);
+    } finally {
+      fsp.open = opens;
+      syncBuiltinESMExports();
+    }
+  });
+
+  test('a full panel: the thing comes back, its cell does not, and that is said', async () => {
+    const { gm, anya, stored } = await room('gift-back-cells');
+    const cell = (n: number) => ({ kind: 'formula', formula: `1d6+${n}`, label: `Кость ${n}` });
+    const at = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => ({ op: 'cell', at: from + i, was: null, cell: cell(from + i) }));
+    await edit(gm, 'rin', [{ op: 'cell', at: 0, was: null, cell: { kind: 'attack', id: 'sword' } }]);
+    for (let n = 1; n < MAX_CELLS; n += 40) await edit(gm, 'rin', at(n, Math.min(n + 40, MAX_CELLS)));
+    await ok(anya, 'item:give', give('sword'));
+    await edit(gm, 'rin', at(0, 1));
+    assert.deepEqual((await sendBack(gm)).left, [{ why: 'cell', who: 'Рин' }]);
+    assert.equal(stored('rin')[1]!.id, 'sword');
   });
 
   test('the line of what the GM gave himself says how he takes it back', async () => {
@@ -688,16 +808,22 @@ describe('what the GM gave, taken back by his Ctrl+Z', () => {
 });
 
 describe('a thing on its way between two files', () => {
-  test('the server stops between them: a gift, and one taken back by Ctrl+Z, is at one of the two', async () => {
+  test('the server stops between them: a gift, one sent back and one taken back by Ctrl+Z, is at one of the two', async () => {
     const r = await room('gift-kill');
     const given = await killedBefore(r, 'rin', 'gift-kill-give', () => ok(r.anya, 'item:give', give('rope', 2)));
     assert.deepEqual(given.bags(), { rin: ['rope 1'], grom: ['Своё 1', 'Верёвка 2'] });
-    await sendBack(r.gm);
+    const { id } = (await gave(r.gm)).at(-1)!;
+    const back = await killedBefore(r, 'grom', 'gift-kill-back', () => sendBack(r.gm, id));
+    assert.deepEqual(back.bags(), { rin: ['rope 3'], grom: ['Своё 1'] });
+    const gm = await connectClient(back.next.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+    assert.equal((await gave(gm)).at(-1)!.give!.back, 'done');
+    const said = gm.snapshot.journal.filter((e) => e.kind === 'say' && e.text === 'Гром отдаёт: Верёвка × 2');
+    assert.equal(said.length, 1, 'the journal of the copy ended before the return: its line comes at the start');
 
     await ok(r.gm, 'item:give', give('rope', 2));
     const step = await killedBefore(r, 'grom', 'gift-kill-undo', () => press(r.gm));
     assert.deepEqual(step.bags(), { rin: ['rope 3'], grom: ['Своё 1'] });
-    for (const x of [given, step]) assert.deepEqual(fs.readdirSync(path.join(x.dir, '.runtime')).filter((f) => /handover/.test(f)), []);
+    for (const x of [given, back, step]) assert.deepEqual(fs.readdirSync(path.join(x.dir, '.runtime')).filter((f) => /handover/.test(f)), []);
   });
 
   test('there and back while the disk is full, by a player and the GM’s journal and by the GM and his Ctrl+Z: once it takes writes again the files are as the table', async () => {

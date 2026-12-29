@@ -9,6 +9,7 @@ import { aimedAs, AREA_NAMES, AREAS, hasRange, needsArea, shapesFor, sizesOf, TA
 import { compileFx, describeBlock } from '../../shared/fx/compile.ts';
 import { applyOps } from '../../shared/fx/ops.ts';
 import { heard, t } from '../../shared/i18n.ts';
+import { shownStatLabels } from '../../shared/stat-labels.ts';
 import type { Issue } from '../../shared/issue.ts';
 import type { Ability } from '../../shared/model.ts';
 import { HOOKS } from '../../shared/schema.ts';
@@ -86,7 +87,7 @@ export function mountAbilityEditor(host: HTMLElement, session: WorkshopSession, 
         field(label, String(size), (d,val) => { Reflect.set(d.target.area!,k,Number(val)); }, 'number'))}</div>` : nothing}
       ${aim.kind === 'point' || aim.kind === 'token' ? html`<label class="wk-check"><input type="checkbox" .checked=${aim.relocate === 'caster'}
         @change=${(e: Event) => change(d => { d.target.relocate=(e.target as HTMLInputElement).checked ? 'caster' : 'none'; })}>${t('Переместить фигурку к цели')}${infoTip('wk.relocate')}</label>` : nothing}
-      ${cardRules(a, document().character, document().statLabels.map((l) => t(l)), change)}
+      ${cardRules(a, document().character, shownStatLabels(document().statLabels, document().statLabelsOwn === true), change)}
     </fieldset>`;
   }
 

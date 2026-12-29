@@ -328,7 +328,13 @@ test('a player casts the ability of an item while he holds it or wears it, and o
 test('a cast knows that its dice heal, for the window of the GM', () => {
   const w = table();
   w.putAbility(makeAbility('strike', { target: { kind: 'self' }, roll: { damage: '2d8+3', heals: true } }));
-  assert.equal(ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0)).cast.deals, 'heal');
+  const { cast } = ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0));
+  assert.equal(cast.deals, 'heal');
+  const { gm, players } = castEntries(cast, String);
+  assert.deepEqual([gm.gm?.onSelf, gm.gm?.ability, gm.targets], [true, 'strike', []], 'on whom it is, though it names nobody');
+  assert.doesNotMatch(JSON.stringify(players), /onSelf|"strike"/);
+  w.putAbility(makeAbility('strike', { target: { kind: 'self', area: { shape: 'circle', radius: 10 } }, roll: { damage: '2d8+3', heals: true } }));
+  assert.equal(ok(castResolve(w, MIO, { ability: 'strike', caster: 't-rin', aim: aimAt(null) }, opEnv(), 0)).cast.onSelf, undefined, 'an area takes whom it covers');
 });
 
 describe('who stands in the area of a player\'s cast out of his sight', () => {

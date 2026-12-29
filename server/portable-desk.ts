@@ -148,7 +148,7 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
       }))).flat();
       const own = new Set(portableAbilityIds(char));
       const secret = whole ? undefined : (x: Id): boolean => every.some((a) => a.id === x && a.castBy === 'gm');
-      const bundle = makePortable(char, every.filter((a) => own.has(a.id)), assets, labels?.ok ? labels.value.statLabels : undefined, things, secret);
+      const bundle = makePortable(char, every.filter((a) => own.has(a.id)), assets, labels?.ok ? labels.value.statLabels : undefined, things, secret, labels?.ok === true && labels.value.statLabelsOwn === true);
       // the guide for the player's AI goes inside every archive, in the language of the table
       const guide = guideFile((labels?.ok && labels.value.lang) || 'ru');
       const bytes = packPortable(bundle, [{ name: guide.name, bytes: new TextEncoder().encode(guide.text) }]);
@@ -191,7 +191,8 @@ export function openDesk(o: { campaignDir: string; hooks: SchemaHooks; backups: 
         if (a.id !== `${digest.slice(0, 20)}${a.id.slice(a.id.lastIndexOf('.'))}`) return fail(`Ресурс ${a.id} не совпадает со своим содержимым`);
       }
       const dirty = !known || plan.changes.length > 0 || assets.length > 0 || plan.abilities.some((s) => s.action !== 'same') || plan.things.some((s) => s.action !== 'same');
-      const seen = sha256(Buffer.from(JSON.stringify([plan.character, plan.abilities, plan.things, assets.map((a) => a.id)])));
+      // what is lost counts too: a field the file writes over reads the same afterwards, whatever the table has put there meanwhile
+      const seen = sha256(Buffer.from(JSON.stringify([plan.changes, plan.character, plan.abilities, plan.things, assets.map((a) => a.id)])));
       return { plan, fresh: !known, owner: current.owner, assets, warnings: read.warnings, dirty, seen };
     },
 

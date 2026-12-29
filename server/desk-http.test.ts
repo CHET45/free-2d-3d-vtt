@@ -86,6 +86,7 @@ test('an archive given out reads back without the GM\'s notes', async () => {
   const a = await d.http.handle('GET', 'file/rin', none, null);
   assert.ok(a && 'file' in a);
   assert.equal(a.file.name, 'rin.character.zip');
+  assert.equal(a.file.title, 'Рин.character.zip', 'the browser saves it under the name of the character');
   const back = await unpackPortable(a.file.bytes);
   assert.ok(back.ok);
   assert.equal(back.value.character.name, 'Рин');

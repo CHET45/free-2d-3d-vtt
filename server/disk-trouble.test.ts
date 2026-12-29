@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Notice } from '../shared/protocol.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { refusesWrites } from './store/atomic.ts';
-import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
+import { connectClient, fakeClock, GM_COOKIE, makeChar, makeToken, pngBytes, removeScratch, scratch, startTable, writeCampaign } from './testkit.ts';
 import type { TestClient } from './testkit.ts';
 
 // the looks and tries of the table keep no process awake, and Node 22 cancels a test once nothing does
@@ -49,10 +49,14 @@ async function moveAway(dir: string, then: () => void = () => {}): Promise<void>
 const noSpace = () => Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
 const told = (c: TestClient) => c.all('notice').map(([n]) => n as Notice);
 
-async function evening(name: string) {
+async function evening(name: string, files: Record<string, object> = {}) {
   const root = scratch(name);
   const dir = path.join(root, 'campaign');
   writeCampaign(dir, { chars: [makeChar('rin', { owner: 'Мио' })], table: { scene: 'example', tokens: [makeToken('t-rin', 'rin')] } });
+  for (const [rel, value] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), JSON.stringify(value));
+  }
   const clock = fakeClock();
   const table = await startTable({ campaignDir: dir, stateDir: path.join(root, 'state'), clock: clock.now, pollMs: 25 });
   const join = () => connectClient(table.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
@@ -156,6 +160,38 @@ test('the folder gone while nobody changes a thing: the GM hears of it by itself
     const index = JSON.parse(fs.readFileSync(path.join(e.dir, 'assets', 'index.json'), 'utf8')) as { items: object };
     assert.deepEqual(Object.keys(index.items), [picture]);
     assert.equal(told(e.gm).length, 2);
+  } finally {
+    await e.done();
+  }
+});
+
+test('while the folder is away a picture and the start of a session are refused with the reason, and go through once it is back', async () => {
+  const e = await evening('gone-asked');
+  const dot = pngBytes(3, 3);
+  const send = async () => {
+    const t = await e.mio.request('asset:ticket', { kind: 'image', bytes: dot.length });
+    assert.ok(t.ok);
+    const res = await fetch(`${e.table.url}/upload`, { method: 'POST', headers: { 'X-Ticket': t.ticket }, body: dot });
+    return { status: res.status, ...await res.json() as { ok: boolean; code?: string } };
+  };
+  const control = (action: 'start' | 'stop', rev: number) => e.gm.request('session:control', { action, rev });
+  const rev = () => (e.gm.all('session:state').at(-1)?.[0] as { rev: number } | undefined)?.rev ?? e.gm.snapshot.playSession!.rev;
+  try {
+    await moveAway(e.dir);
+    const sent = await send();
+    assert.deepEqual([sent.status, sent.code], [503, 'gone']);
+    const refused = await control('start', rev());
+    assert.match(refused.ok ? '' : refused.msg ?? '', /папки кампании нет на прежнем месте\. Подключите её диск/);
+    fs.renameSync(`${e.dir}-away`, e.dir);
+    assert.equal((await send()).ok, true);
+    const started = await control('start', rev());
+    assert.ok(started.ok, JSON.stringify(started));
+    assert.ok((await control('stop', rev())).ok);
+    // the state of the session lies in a file now: with the folder it is gone, not changed by somebody
+    await moveAway(e.dir);
+    const again = await control('start', rev());
+    assert.match(again.ok ? '' : again.msg ?? '', /папки кампании нет на прежнем месте/);
+    fs.renameSync(`${e.dir}-away`, e.dir);
   } finally {
     await e.done();
   }
@@ -265,6 +301,32 @@ test('a file edited by hand while the folder was away: the table goes over it an
     assert.match(fs.readFileSync(path.join(e.dir, 'backups', 'characters', 'rin', kept[0]), 'utf8'), /Рин руками/);
     await sleep(3_500);
     assert.equal(about().length, 1);
+  } finally {
+    await e.done();
+  }
+});
+
+test('the marks on a map, the walls, the fog, the objects and the browsers of the names edited by hand meanwhile are named as well', async () => {
+  const scene = 'example';
+  const files: Record<string, [kept: string, value: object]> = {
+    'sketches/example.json': ['sketches/example', { v: 1, scene, lines: [] }],
+    'walls/example.json': ['walls/example', { v: 1, scene, w: 1, h: 1, cols: 1, rows: 1, open: [], seen: {} }],
+    'masks/example.json': ['masks/example', { v: 1, scene, base: 'open', actions: [] }],
+    'objects/example.json': ['objects/example', { v: 1, scene, block: true, seq: 0, objects: [], undo: [], redo: [] }],
+    'name-binds.json': ['players/name-binds', { v: 1, names: [] }],
+  };
+  const e = await evening('hand-others', Object.fromEntries(Object.entries(files).map(([rel, [, value]]) => [rel, value])));
+  try {
+    await replaced(e, () => {
+      for (const rel of Object.keys(files)) fs.appendFileSync(path.join(`${e.dir}-away`, rel), '\n\n');
+      fs.renameSync(`${e.dir}-away`, e.dir);
+    });
+    const words = () => told(e.gm).filter((n) => /перезаписан/.test(n.text)).map((n) => n.text).join('\n');
+    await e.wait(() => words() !== '', 'the word of the files');
+    for (const [rel, [kept]] of Object.entries(files)) {
+      assert.ok(words().includes(rel), `${rel}: ${words()}`);
+      assert.ok(fs.readdirSync(path.join(e.dir, 'backups', kept)).some((f) => f.endsWith('.outside.json')), rel);
+    }
   } finally {
     await e.done();
   }

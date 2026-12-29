@@ -106,8 +106,7 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
     },
     'object:lib': (s, req) => library.run(s.data.actor, req.op),
     'construct': async (s, req, after) => {
-      const items = await library.items();
-      // from here to the change nothing awaits: the lines are read off the world around this request alone
+      const items = library.ready();
       const before = safely(() => captureWorld(w), null);
       const r = constructThing(w, s.data.actor, req, items, opEnv, makeCheck(s, CONSTRUCT_ABILITY, req.vis));
       if (r.ok && before) for (const line of safely(() => changeLines(before, w, { place: placeOf, op: 'add' }), [])) record(line, s.data.actor);
@@ -123,17 +122,17 @@ export function objectHandlers({ w, opEnv, library, rolls, finish, record, safel
       };
       // what the library holds is the GM's to tell: a player reads the lists his characters make things of
       if (a.role !== 'gm' && ![...w.chars()].some((c) => owns(a, c) && knownAbilities(c).some(makes))) return { ok: false, code: 'forbidden' };
-      return { ok: true, items: catalogOf(await library.items(), list) };
+      return { ok: true, items: catalogOf(library.ready(), list) };
     },
     'make': async (s, req, after) => {
-      const items = await library.items();
+      const items = library.ready();
       const before = safely(() => captureWorld(w), null);
       const r = makeThing(w, s.data.actor, req, items, opEnv, makeCheck(s, req.ability, req.vis));
       if (r.ok && before) for (const line of safely(() => changeLines(before, w, { place: placeOf, op: 'add' }), [])) record(line, s.data.actor);
       return finish(r, after);
     },
     'stash:take': async (s, req, after) => {
-      const items = await library.items();
+      const items = library.ready();
       const before = safely(() => captureWorld(w), null);
       const r = takeFromStash(w, s.data.actor, req, items, opEnv);
       if (r.ok && before) for (const line of safely(() => changeLines(before, w, { place: placeOf, op: 'add' }), [])) record(line, s.data.actor);

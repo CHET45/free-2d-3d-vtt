@@ -506,6 +506,11 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
     </form>`;
   }
 
+  /** «Фигурки» with «Готовые герои» in sight: the step names them, and the block may stand under a long list. */
+  const toHeroes = (): void => {
+    shell.show('tokens');
+    requestAnimationFrame(() => document.querySelector('.gm-heroes')?.scrollIntoView?.({ block: 'start' }));
+  };
   /** The first steps: of a GM who began on a fresh copy, with a mark at those he has made. */
   function welcomeBlock(): Tpl {
     const own = state?.scenes.some((s) => !s.kit) === true;
@@ -519,7 +524,7 @@ export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'sl
         <li>${mark(0)}<b>${t('Карта.')}</b> ${t('Подойдёт план, рисунок или фото с видом сверху. Уровень 3D из файла GLB — кнопкой ниже.')}
           <button class="btn" type="button" @click=${openForm}>${t('Сделать сцену')}</button></li>
         <li>${mark(1)}<b>${t('Персонажи.')}</b> ${t('По одному на игрока: «Готовые герои» → «Взять» или свой, «+ Персонаж».')}
-          <button class="btn" type="button" @click=${() => shell.show('tokens')}>${t('Открыть «Фигурки»')}</button></li>
+          <button class="btn" type="button" @click=${toHeroes}>${t('Открыть «Фигурки»')}</button></li>
         <li>${mark(2)}<b>${t('Игроки.')}</b> ${t('Там ссылка на стол и всё, что игрокам можно.')}
           <button class="btn" type="button" @click=${() => shell.show('players')}>${t('Открыть «Игроки»')}</button></li>
       </ol>

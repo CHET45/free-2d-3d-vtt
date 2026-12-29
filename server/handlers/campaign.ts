@@ -16,13 +16,20 @@ export function metaOf(m: AssetMeta): AssetMeta {
   return out;
 }
 
-export function campaignHandlers({ w, opened, keys, encounters, assets, finish }: TableDeps): Family<CampaignRequests> {
+export function campaignHandlers({ w, opened, keys, encounters, assets, finish, onLang }: TableDeps): Family<CampaignRequests> {
   const switches = (): Switches => ({ settings: w.settings, policy: w.campaign.policy });
 
   return {
     'asset:ticket': async (s, req) => assets.ticket(s.data.actor, req.kind, req.bytes, switches()),
     'asset:list': async (s) => (s.data.actor.role === 'gm' ? { ok: true, items: assets.list().map(metaOf) } : { ok: false, code: 'forbidden' }),
-    'campaign:patch': (s, req, after) => finish(campaignPatch(w, s.data.actor, req), after),
+    'campaign:patch': (s, req, after) => {
+      const was = w.campaign.lang ?? 'ru';
+      const result = campaignPatch(w, s.data.actor, req);
+      const now = w.campaign.lang ?? 'ru';
+      // the window of the server speaks the language of the table
+      if (now !== was) onLang?.(now);
+      return finish(result, after);
+    },
     'file:resolve': async (s, req) => {
       if (s.data.actor.role !== 'gm') return { ok: false, code: 'forbidden' };
       const v = req.file === PLAYERS_FILE ? await keys.resolve(req.action) : await encounters.resolve(req.file, req.action) ?? await opened.resolve(req.file, req.action);

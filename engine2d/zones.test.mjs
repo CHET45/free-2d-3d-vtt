@@ -79,7 +79,7 @@ test('a lasting zone draws under the figurines with a chip of its rounds; an aur
   assert.ok(ops.some(([k]) => k === 'stroke'), 'edged');
   const chips = p.chips();
   assert.equal(chips.length, 1, 'one chip, the zone’s');
-  assert.match(chips[0].textContent, /Туман 2\/3/);
+  assert.match(chips[0].textContent, /Туман · ещё 2 р\./);
   assert.equal(chips[0].hidden, false, 'placed in view');
   assert.match(chips[0].style.transform ?? chips[0].style.getPropertyValue('transform'), /translate\(100\.0px, 100\.0px\)/);
 });

@@ -90,10 +90,11 @@ export function switchToasts(before: Settings, after: Settings, _name: string): 
  * The table admits players by their personal links and this page has no key it knows (none, an old one, a mistyped
  * one): a card that says so, over the scene, until the page reloads. Shown once however often it is asked for. The link
  * can be pasted into it: a table opened from the home screen of a phone has no address bar, and on an iPhone it does not
- * see what the browser remembers. `had`: the page has a link, and the table knows it no more. `typed`: it was at the
+ * see what the browser remembers. `had`: the page has a link, and the table knows it no more; 'another': it was given in place of one that did
+ * not fit. `typed`: it was at the
  * table, and stays as it is while the new link is waited for.
  */
-export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' | null = null, typed = false): void {
+export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' | 'another' | null = null, typed = false): void {
   if (document.querySelector('.net-key[data-modal]')) return;
   const back = el('div', 'net-join net-key');
   back.setAttribute('data-modal', '');
@@ -110,8 +111,9 @@ export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' 
   const go = el('button', 'btn primary', t('Войти'));
   go.type = 'submit';
   card.append(
-    el('h2', '', had === null ? t('Нужна личная ссылка от ведущего') : t('Ваша личная ссылка не подходит')),
+    el('h2', '', had === null ? t('Нужна личная ссылка от ведущего') : had === 'another' ? t('Эта ссылка тоже не подходит') : t('Ваша личная ссылка не подходит')),
     el('p', 'muted', had === null ? t('За этот стол входят только по своей ссылке. Откройте ссылку, которую прислал вам ведущий; если она перестала работать, попросите у него новую.')
+      : had === 'another' ? t('Проверьте, что это последняя ссылка, которую прислал ведущий, и что она скопирована целиком. Если всё так, попросите у него новую и вставьте её сюда.')
       : t('Ведущий сменил её, или она скопирована не целиком. Попросите у него новую и вставьте её сюда.')),
     ...(typed ? [el('p', 'muted', t('Не закрывайте страницу: набранное на ней сохранится, когда вы войдёте.'))] : []),
     input, wrong, go,
@@ -119,6 +121,7 @@ export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' 
     ...(typed ? [] : [langLink('link', () => input)]),
   );
   retype('link', input);
+  input.addEventListener('input', () => (wrong.hidden = true));
   card.addEventListener('submit', (e) => {
     e.preventDefault();
     const key = keyInText(input.value);
@@ -130,8 +133,8 @@ export function showKeyNeeded(open: (key: string) => void = useKey, had: 'link' 
   document.body.appendChild(back);
 }
 
-/** Dialog asking for the player's name; resolves with the trimmed name. */
-export function askName(prefill = ''): Promise<string> {
+/** Dialog asking for the player's name; resolves with the trimmed name. `beside`: `prefill` plays in another tab of this browser. */
+export function askName(prefill = '', beside = false): Promise<string> {
   return new Promise((resolve) => {
     const back = el('div', 'net-join');
     // the scene's keys stay off while the name is typed
@@ -149,9 +152,11 @@ export function askName(prefill = ''): Promise<string> {
     const wrong = el('p', 'net-wrong', t('Напишите ник: без него стол вас не узнает.'));
     wrong.setAttribute('role', 'alert');
     wrong.hidden = true;
+    input.addEventListener('input', () => (wrong.hidden = true));
     form.append(
-      el('h2', '', t('Ваш ник игрока')),
-      el('p', 'muted', t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
+      el('h2', '', beside ? t('Кто играет в этой вкладке?') : t('Ваш ник игрока')),
+      el('p', 'muted', beside ? t`В соседней вкладке уже играет «${prefill}». Если вы другой игрок, напишите свой ник. Если это вы, нажмите «Войти».`
+        : t('По нику стол узнаёт вас и ваших персонажей. Пишите его одинаково на всех устройствах. Это ваш ник, а не имя персонажа.')),
       input,
       wrong,
       go,
@@ -159,7 +164,11 @@ export function askName(prefill = ''): Promise<string> {
     );
     back.appendChild(form);
     document.body.appendChild(back);
-    window.setTimeout(() => input.focus(), 50);
+    window.setTimeout(() => {
+      input.focus();
+      // the first letter typed takes the place of the other one's nick
+      if (beside) input.select();
+    }, 50);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = input.value.trim();

@@ -7,7 +7,7 @@ your character.
 it. On a new device the game master may have to let you in first; the page opens by itself then, and after a refusal you may press “Ask again”. Until the answer the page knows nothing of the table; “Watch without a character” shows what any watcher without a name sees. You played here before and your
 character is not in the list? The name is probably not written as last time: “Correct it” stands there too. If the page is in Russian,
 press “English” in the first window, or later “⋯” at the bottom right and “English”. Names, notes and the descriptions of
-abilities stay as the people at the table wrote them. Two of you play from one computer? After “Change name” the fields hold what was begun
+abilities stay as the people at the table wrote them. Two of you play from one computer? Open the table in a second tab: it asks who plays there, and you type your own name. At a table of personal links the second tab does not ask: each of you opens your own link in a tab of your own. Each tab remembers its player after a reload too. If you did come in by the other's name, press “Change name”, write your own and choose “I am another player”: the characters of the first one stay with the first player. After “Change name” the fields hold what was begun
 under that name, and the text of the other one waits in this tab for theirs.
 
 If the game master changes your personal link while you play, the page asks for the new one. Do not close it: paste the new link there or
@@ -52,7 +52,7 @@ Stairs never open: pick somebody behind them by the name.
 the bottom panel. The floors you have been to are listed under the name of the scene.
 
 **The sheet** opens with `C`, the button at the bottom or, on a flat map, a double click on your figure. Press a row to roll it. With `Shift` the roll has advantage, with
-`Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
+`Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet; **Attacks ↓** and **Abilities ↓** at its top lead to them. Hit points: press the bar and type
 `-7` or `+5`.
 
 ![A sheet beside the map: scores, saves and skills, a press on a row rolls it](../images/sheet.webp)
@@ -112,7 +112,7 @@ everybody. The game master sees each such step and can take a turn back.
 an ability is the game master's to give. The ability and the bonuses work while the item is in hand or worn, the attack can be rolled at any time, and **to the panel** puts the attack or the
 ability into a slot.
 
-**Abilities** sit in the slots of the bottom panel, keys `1` to `9`. Press one, aim, click the target. `Esc` cancels. The table
+**Abilities** sit in the slots of the bottom panel, keys `1` to `9`; a tablet held upright has two rows of them, and dragging an edge of the panel changes their number. Press one, aim, click the target. `Esc` cancels. The table
 plays the animation for everybody but does not count damage; you and the game master do. When the ability spends a counter of your
 sheet, the table takes it off, and the card of the ability says how much it spends and how much is left.
 

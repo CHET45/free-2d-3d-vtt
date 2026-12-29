@@ -5,7 +5,7 @@
 // The client draws the shapes and puts each chip where its zone is on its screen.
 
 import { sameName } from '../../shared/ids.ts';
-import { roundsLabel, roundsLeft, startRound } from '../../shared/lasting.ts';
+import { lastingLabel, roundsLabel, roundsLeft, startRound } from '../../shared/lasting.ts';
 import type { Id, Vec3, ZoneArea, ZoneLook } from '../../shared/model.ts';
 import { auraOf, byOf, roundsOf } from '../../shared/objects/traits/read.ts';
 import type { TableHost } from './host.ts';
@@ -74,9 +74,9 @@ export function zoneSpecs<C extends TableHost>(table: Table<C>): ZoneSpec[] {
   return out;
 }
 
-/** The chip's words: the name, and for a lasting zone or one with rounds the round of its duration of how many, or ∞. */
+/** The chip's words: the name, and for a lasting zone or one with rounds how many rounds are left of it, or ∞. */
 export const zoneChipLabel = (name: string, rounds: { left: number; of: number } | null, lasting: boolean): string =>
-  rounds !== null || lasting ? `${name} ${roundsLabel(rounds)}` : name;
+  rounds !== null || lasting ? lastingLabel(name, rounds) : name;
 
 /** What the details of a lasting zone say: what, from whom, since which round, what is left. */
 export function zoneDetails(round: number, s: Pick<ZoneSpec, 'name' | 'by' | 'rounds' | 'hidden'>): string[] {

@@ -3,6 +3,7 @@
 
 import type { ThingDraft, WorkshopLook } from '../shared/protocol.ts';
 import { kindOf, tierOf } from '../shared/objects/traits/jjk/construct.ts';
+import { characterArchiveName } from '../shared/file-name.ts';
 import type { Issue } from '../shared/issue.ts';
 import type { LibraryItem } from '../shared/model.ts';
 import { DeskError } from './portable-desk.ts';
@@ -11,7 +12,8 @@ import type { ImportPlan } from './portable-import.ts';
 import { WHY } from './scenes.ts';
 import type { SceneAnswer } from './scenes.ts';
 
-export type DeskAnswer = SceneAnswer | { file: { name: string; bytes: Uint8Array } };
+/** `name`: by the id, plain letters. `title`: by the name of the character, what the browser saves the file as. */
+export type DeskAnswer = SceneAnswer | { file: { name: string; title: string; bytes: Uint8Array } };
 
 export interface DeskHttp {
   /** `rest`: the address after `/gm/api/workshop/`. Null: nothing lives there. */
@@ -61,8 +63,9 @@ export function openDeskHttp(o: { desk: Desk; settle(): void; log(line: string):
       if (rest === 'things') return things();
       if (!rest.startsWith('file/')) return null;
       o.settle();
-      const { name, bytes } = await desk.pack(rest.slice('file/'.length), { whole: query.get('whole') === '1' });
-      return { file: { name, bytes } };
+      const whole = query.get('whole') === '1';
+      const { name, bytes, char } = await desk.pack(rest.slice('file/'.length), { whole });
+      return { file: { name, title: characterArchiveName(char.name, char.id, whole), bytes } };
     }
     if (method !== 'POST' || body === null) return null;
     if (rest === 'read' || rest === 'accept') {

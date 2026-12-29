@@ -13,6 +13,7 @@ import { describeSave } from '../../../shared/fx/describe.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import { isMark } from '../../../shared/journal.ts';
 import type { Id } from '../../../shared/model.ts';
+import { starter } from '../../../shared/starter.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { JournalCast, JournalEntry, JournalFigure, JournalSave, RollEvent } from '../../../shared/protocol.ts';
 import type { Hp } from '../../../shared/view.ts';
@@ -25,6 +26,8 @@ import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import { rollHow } from '../../table/ui/journal-lines.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { t } from '../../../shared/i18n.ts';
+import { onTheWay } from '../undo.ts';
+import { watchDealt } from './dealt.ts';
 
 export type Share = 'whole' | 'half' | 'none';
 const SHARES: ReadonlyArray<readonly [Share, string]> = [['whole', t('весь')], ['half', t('половина')], ['none', t('нет')]];
@@ -33,10 +36,13 @@ const WIDTH = 370;
 /** What a target gets of the number: a half is rounded down, as the books do. */
 export const shareOf = (n: number, share: Share): number => (share === 'whole' ? n : share === 'half' ? Math.floor(n / 2) : 0);
 
-/** The figurines a cast took, those the players do not see too, who else stands in its area out of the caster's sight and the caster himself when he does, each once. */
+/** Healing of the caster himself: he is its target, though the cast names nobody. */
+const healsSelf = (c: JournalCast): boolean => c.gm?.onSelf === true && c.gm.deals === 'heal';
+
+/** The figurines a cast took, those the players do not see too, who else stands in its area out of the caster's sight and the caster himself when he does or heals himself, each once. */
 export function castFigures(c: JournalCast): JournalFigure[] {
   const seen = new Set<Id>();
-  return [...c.targets, ...(c.gm?.unseen ?? []), ...(c.gm?.also ?? []), ...(c.gm?.self ? [c.caster] : [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
+  return [...c.targets, ...(c.gm?.unseen ?? []), ...(c.gm?.also ?? []), ...(c.gm?.self || healsSelf(c) ? [c.caster] : [])].filter((f) => !seen.has(f.token) && seen.add(f.token));
 }
 
 /** Whether a throw met the DC of its cast; null while it is not rolled, or without a DC: then the GM alone knows. */
@@ -98,8 +104,8 @@ interface Draft {
   left: Id[];
 }
 
-/** A figurine of the window; `target` null: it is not on the scene any more. */
-interface Row { token: Id; name: string; target: Target | null; hp: Hp | null }
+/** A figurine of the window; `target` null: it is not on the scene any more, or stands on another one. `key`: of the row alone. */
+interface Row { key: string; token: Id; name: string; target: Target | null; hp: Hp | null }
 
 /** Lies at zero hit points already, with no temporary ones for damage to take: those make him a target like the rest. */
 const fell = (r: Row): boolean => r.hp !== null && r.hp.hpMax > 0 && r.hp.hp <= 0 && r.hp.hpTemp <= 0;
@@ -114,6 +120,7 @@ export function mountCastDamage(table: Table): void {
   const { store, journal } = table;
   const { pop } = table.ctx.ui.shell;
   const drafts = new Map<string, Draft>();
+  const dealt = watchDealt(journal, 'cast', onTheWay(table));
   let open: { id: string; at: Element } | null = null;
   const draftOf = (id: string): Draft => {
     let d = drafts.get(id);
@@ -125,21 +132,27 @@ export function mountCastDamage(table: Table): void {
     return e?.kind === 'cast' ? e.cast : null;
   };
 
+  /** Cast on another scene: its figurines are there, and one here with the id of one of them is somebody else. */
+  const isAway = (c: JournalCast): boolean => c.gm?.scene !== undefined && c.gm.scene !== store.scene();
+
   /** Figurines that share the hit points of one sheet are one row, or it would be hurt twice. */
   function rowsOf(c: JournalCast, d: Draft): Row[] {
     const seen = new Set<string>();
     const out: Row[] = [];
-    for (const f of [...castFigures(c), ...d.added.map((token) => ({ token, name: store.nameOf(token) }))]) {
+    const took = isAway(c) ? [] : castFigures(c);
+    if (isAway(c)) for (const f of castFigures(c)) out.push({ key: `away ${f.token}`, token: f.token, name: f.name || t('Без имени'), target: null, hp: null });
+    for (const f of [...took, ...d.added.map((token) => ({ token, name: store.nameOf(token) }))]) {
       const tok = store.token(f.token);
       const key = tok && !tok.vitals ? `char ${tok.char}` : f.token;
       if (seen.has(key)) continue;
       seen.add(key);
       const target = tok ? { char: tok.char, token: tok.id } : null;
-      out.push({ token: f.token, name: f.name || t('Без имени'), target, hp: target && store.hpOf(target) });
+      out.push({ key, token: f.token, name: f.name || t('Без имени'), target, hp: target && store.hpOf(target) });
     }
     return out;
   }
-  const throwOf = (c: JournalCast, token: Id): JournalSave | undefined => c.gm?.saves?.find((s) => s.token === token);
+  /** One the GM added to a cast of another scene has thrown nothing for it, whatever its id. */
+  const throwOf = (c: JournalCast, r: Row): JournalSave | undefined => (isAway(c) && r.target ? undefined : c.gm?.saves?.find((s) => s.token === r.token));
   /**
    * Till the GM says: a target takes the whole, and what the ability leaves it when its saving throw met the DC; who only
    * stood in the area out of the caster's sight, often behind a wall, nothing, nor the caster in his own area, unless the GM asked him for a throw. One who
@@ -150,15 +163,16 @@ export function mountCastDamage(table: Table): void {
     const mine = d.shares.get(token);
     if (mine !== undefined) return mine;
     if (act === 'dmg' && fell(r) && !d.raised.has(token)) return 'none';
-    const thrown = throwOf(c, token);
+    const thrown = throwOf(c, r);
     // nobody saves against being healed
     if (thrown && act === 'heal') return 'whole';
     if (thrown) return saveMet(c.gm?.save, thrown) ? (c.gm?.save?.half ? 'half' : 'none') : 'whole';
+    if (isAway(c)) return 'whole';
     return c.gm?.also?.some((f) => f.token === token) || (c.gm?.self && c.caster.token === token) ? 'none' : 'whole';
   }
   /** Who may still be asked for a throw: on the scene, and not left out by the GM. */
   const unasked = (c: JournalCast, d: Draft, rows: readonly Row[]): Id[] =>
-    (c.gm?.save ? rows.filter((r) => r.hp !== null && !throwOf(c, r.token) && shareNow(c, d, r) !== 'none').map((r) => r.token).slice(0, LIMITS.removeIds) : []);
+    (c.gm?.save && !isAway(c) ? rows.filter((r) => r.hp !== null && !throwOf(c, r) && shareNow(c, d, r) !== 'none').map((r) => r.token).slice(0, LIMITS.removeIds) : []);
   let asking = false;
   async function askSaves(id: string, tokens: Id[], own?: true): Promise<void> {
     if (asking || tokens.length === 0) return;
@@ -175,7 +189,7 @@ export function mountCastDamage(table: Table): void {
     follow();
   }
   function rollOf(id: string, c: JournalCast): RollEvent | null {
-    return damageAfter(journal.entries(), id, store.token(c.caster.token)?.char ?? null);
+    return damageAfter(journal.entries(), id, isAway(c) ? null : store.token(c.caster.token)?.char ?? null);
   }
 
   /** The saving throw it asked of the targets, as the line keeps it: the sheet may change after, the caster may leave. */
@@ -194,7 +208,7 @@ export function mountCastDamage(table: Table): void {
         const take = shareOf(n, shareNow(c, d, r, act));
         if (r.target && take > 0) changeHp(store, r.target, act, take);
       }
-    }, id);
+    }, id, dealt.knew(id));
     pop.close();
   }
 
@@ -226,12 +240,14 @@ export function mountCastDamage(table: Table): void {
     const seg = (tokens: readonly Id[], label: string, now: Share | null): Tpl => html`<span class="sh-seg" role="group" aria-label=${label}>${SHARES.map(([share, word]) =>
       html`<button type="button" aria-pressed=${String(now === share)} @click=${() => put(tokens, share)}>${word}</button>`)}</span>`;
     const still = store.phase() === 'ready' && !asking;
-    const thrown = ({ token, target }: Row): Tpl => {
-      const s = throwOf(c, token);
+    const away = isAway(c);
+    const thrown = (r: Row): Tpl => {
+      const { token, target } = r;
+      const s = throwOf(c, r);
       if (!s) return d.left.includes(token) ? html`<span class="gm-hit-save">${t('Не спрошен: открыто слишком много просьб о броске. Закройте лишние в «Партии»')}</span>` : nothing;
       if (s.roll === null) {
-        return html`<span class="gm-hit-save">${t`Ждём спасбросок: ${s.by}`} <button type="button" class="sh-chip" ?disabled=${!still}
-          title=${t('Стол бросит со значением из листа, игроки этого не увидят')} @click=${() => void askSaves(id, [token], true)}>${t('Бросить за него')}</button></span>`;
+        return html`<span class="gm-hit-save">${t`Ждём спасбросок: ${s.by}`} ${away ? nothing : html`<button type="button" class="sh-chip" ?disabled=${!still}
+          title=${t('Стол бросит со значением из листа, игроки этого не увидят')} @click=${() => void askSaves(id, [token], true)}>${t('Бросить за него')}</button>`}</span>`;
       }
       const met = saveMet(c.gm?.save, s);
       // whose dice: the player's, or the table's for a character that has a player; an opponent has nobody else
@@ -242,8 +258,8 @@ export function mountCastDamage(table: Table): void {
     const ask = unasked(c, d, rows);
     const row = (r: Row): Tpl => html`<div class=${r.hp ? 'gm-hit' : 'gm-hit gone'}><span class="gm-hit-name" title=${r.name}>${r.name}</span>${r.hp
       ? html`<span class="gm-hit-hp">${r.hp.hp}/${r.hp.hpMax}${r.hp.hpTemp > 0 ? ` +${r.hp.hpTemp}` : ''}</span>${seg([r.token], r.name, shareNow(c, d, r, main))}`
-      : html`<span class="gm-hit-hp">${t('уже не на сцене')}</span>`}${thrown(r)}</div>`;
-    const taken = new Set(rows.map((r) => r.token));
+      : html`<span class="gm-hit-hp">${away && !r.target ? t('на другой сцене') : t('уже не на сцене')}</span>`}${thrown(r)}</div>`;
+    const taken = new Set(rows.filter((r) => !away || r.target).map((r) => r.token));
     const more = store.tokens().filter((x) => !taken.has(x.id)).map((x) => ({ id: x.id, name: store.nameOf(x.id) })).sort((a, b) => a.name.localeCompare(b.name));
     const hurt = html`<button class="sh-btn" type="button" data-act="dmg" ?disabled=${off('dmg')} @click=${() => deal(id, 'dmg', n)}>${t('Нанести урон')}</button>`;
     const cure = html`<button class="sh-btn" type="button" data-act="heal" ?disabled=${off('heal')} @click=${() => deal(id, 'heal', n)}>${t('Вылечить')}</button>`;
@@ -264,9 +280,9 @@ export function mountCastDamage(table: Table): void {
       ${all.length > 2 ? html`<div class="gm-hit"><span class="gm-hit-name">${t`Всем сразу: ${all.length}`}</span>${seg(all, t('Всем сразу'), null)}</div>` : nothing}
       ${c.gm?.also ? html`<div class="hpop-note">${t`Игрок не видел, но в области: ${c.gm.also.map((f) => f.name).join(', ')}. Решите, задело ли их.`}</div>` : nothing}
       ${c.gm?.self ? html`<div class="hpop-note">${t`${c.caster.name} тоже в области своего приёма. Решите, задело ли.`}</div>` : nothing}
-      ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(standing, (r) => r.token, row)}</div>
+      ${rows.length > 0 ? html`<div class="gm-hit-list">${repeat(standing, (r) => r.key, row)}</div>
         ${lying.length > 0 ? html`<div class="hpop-note">${t('Уже лежат. Урон и просьба о спасброске их обходят, пока вы не выберете долю; лечение получат.')}</div>
-          <div class="gm-hit-list fell">${repeat(lying, (r) => r.token, row)}</div>` : nothing}`
+          <div class="gm-hit-list fell">${repeat(lying, (r) => r.key, row)}</div>` : nothing}`
         : html`<div class="hpop-note">${t('Приём никого не назвал. Добавьте, кого он задел.')}</div>`}
       ${more.length > 0 ? html`<select class="inp gm-hit-add" aria-label=${t('Добавить цель')} .value=${live('')} @change=${(e: Event) => {
         const token = (e.currentTarget as HTMLSelectElement).value;
@@ -316,7 +332,9 @@ export function mountCastDamage(table: Table): void {
   table.slots.castOfRoll = (e) => {
     const said = e.said;
     if (said?.kind !== 'cast' || (said.part !== 'damage' && said.part !== 'heal')) return null;
-    return journal.entries().filter((x) => x.kind === 'cast' && x.cast.ability === said.of && nameKey(x.cast.by) === nameKey(e.by)).at(-1)?.id ?? null;
+    // the names come in the language of the page here and as the file has them there
+    const sameAbility = (c: JournalCast): boolean => (c.gm?.ability !== undefined && e.from ? c.gm.ability === e.from.ref : starter.original(c.ability) === starter.original(said.of));
+    return journal.entries().filter((x) => x.kind === 'cast' && sameAbility(x.cast) && nameKey(x.cast.by) === nameKey(e.by)).at(-1)?.id ?? null;
   };
 
   // an ability that takes nobody (a dash, a summons) has no damage to give out

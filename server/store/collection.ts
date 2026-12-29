@@ -17,8 +17,9 @@ import type { Collection, Id } from '../../shared/model.ts';
 import type { Verdict } from '../../shared/permissions.ts';
 import type { FileAction, FileProblem, Notice } from '../../shared/protocol.ts';
 import { decodeJsonText } from '../../shared/validate.ts';
+import { readAhead } from './ahead.ts';
 import { ARRIVING_MS, givenUp, inPlace, makeFolder, onReturn, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, settleFlight, sha256 } from './atomic.ts';
-import type { Flight, ReplaceOptions, ReplaceResult } from './atomic.ts';
+import type { Flight, ReadResult, ReplaceOptions, ReplaceResult } from './atomic.ts';
 import type { BackupReason, Backups, Pending } from './backups.ts';
 import { openHandover } from './handover.ts';
 import type { Given, Rest } from './handover.ts';
@@ -238,8 +239,8 @@ interface Slot<T> {
   retry: ReturnType<typeof setTimeout> | null;
   /** The write that has not started yet; later puts join it. */
   queued: Promise<'saved' | 'parked'> | null;
-  /** The write that is putting bytes in place right now: their hash and value, and what the entity had counted by then. */
-  writing: (Flight & { tag: string; synced: T; puts: number; freed: number }) | null;
+  /** The write that is putting bytes in place right now: their hash and value, and what the entity had counted by then. `seen`: a flush at once found them in the file and went on from there. */
+  writing: (Flight & { tag: string; synced: T; puts: number; freed: number; seen: boolean }) | null;
   /** Removals asked for in the app whose job has not finished. Until it has, that job alone decides about the file. */
   removing: number;
   chain: Promise<void>;
@@ -344,10 +345,12 @@ export async function openCollection<T extends object>(
     return slot;
   }
 
-  const read = (slot: Slot<T>, maxBytes: number) => {
+  const read = (slot: Pick<Slot<T>, 'file'>, maxBytes: number) => {
     const fault = probe.readFault;
     return readCapped(slot.file, maxBytes, fault ? () => fault(slot.file) : undefined);
   };
+  /** The load: a file read ahead, until its turn is over. */
+  const early = new Map<string, ReadResult>();
 
   /** All file work on one entity goes through one chain, so a write and a reconcile of one file never interleave. */
   function run<R>(slot: Slot<T>, job: () => Promise<R>, lost: R): Promise<R> {
@@ -682,7 +685,7 @@ export async function openCollection<T extends object>(
         return writeNow(slot);
       }
     }
-    const flight = { tag, synced, puts, freed, moving: null, stopped: false };
+    const flight = { tag, synced, puts, freed, seen: false, moving: null, stopped: false };
     slot.writing = flight;
     const r = await replaceGuarded(slot.file, bytes, entry.diskTag, {
       tmpDir: env.tmpDir,
@@ -701,8 +704,10 @@ export async function openCollection<T extends object>(
     } else handover.failed(slot.name, tag);
     // removed in the app while the bytes were on their way: the removal that waits in the chain takes the file
     if (slot.entry !== entry) return 'parked';
-    // a flushSync came in between: it knows whether these bytes got there, and wrote what is newer
-    if (flight.stopped) return entry.dirty ? 'parked' : 'saved';
+    // a flushSync came in between: it knows whether these bytes got there, and wrote what is newer. Unless they got there
+    // after it had waited in vain: the file holds the server's own bytes then, nobody's edit, and what is newer goes over them.
+    // A closed table writes nothing more: what is newer waits in backups
+    if (flight.stopped && (closed || r.state !== 'written' || flight.seen)) return entry.dirty ? 'parked' : 'saved';
     if (r.state === 'changed') {
       // an outside edit won the race and is never written over: the poller delivers it once the file rests
       slot.outsidePending = true;
@@ -898,7 +903,7 @@ export async function openCollection<T extends object>(
     }
     if (slot.older) return takeBack(slot);
     const flushed = flushes;
-    const r = await read(slot, spec.maxBytes);
+    const r = early.get(slot.name) ?? await read(slot, spec.maxBytes);
     if (slot.removing > 0) return;
     // a flush came in between: these bytes may be of before it, and are nobody's edit
     if (flushes !== flushed) return poller.kick(slot.name);
@@ -1274,15 +1279,21 @@ export async function openCollection<T extends object>(
 
   const poller = pollDir(spec.dir, accept, onChanged, { everyMs: env.pollMs, log: env.log });
   const listed = await listNames();
-  for (const name of listed) {
+  // what is over `maxCount` is not read, however much lies there
+  const fits = new Set(listed.filter((name) => idOf(name) !== null).slice(0, spec.maxCount));
+  await readAhead(listed, async (name) => {
     const st = await statOf(path.join(spec.dir, name));
-    if (!st) continue;
-    // the poller is told what the load is about to read, so the first passes report only what changed since
+    return { st, r: st && fits.has(name) ? await read({ file: path.join(spec.dir, name) }, spec.maxBytes) : null };
+  }, async (name, { st, r }) => {
+    if (!st) return;
+    // the poller is told of the state before the read, so the first passes report only what changed since
     poller.wrote(name, st);
+    if (r) early.set(name, r);
     onChanged(name, true);
     const id = idOf(name);
     if (id !== null) await slots.get(id)?.chain;
-  }
+    early.delete(name);
+  });
   await findUnsaved();
 
   const store: FileCollection<T> = {
@@ -1474,6 +1485,7 @@ export async function openCollection<T extends object>(
     } catch {
       return; // in use or away: the pass finds out
     }
+    writing.seen = true;
     entry.diskTag = writing.tag;
     entry.synced = writing.synced;
     entry.oldVersion = null;
@@ -1495,7 +1507,10 @@ export async function openCollection<T extends object>(
         if (handover.about(slot.name, entry.diskTag, tag, follows(slot, tag, entry.puts))) handover.keepSync();
         let state = replaceGuardedSync(slot.file, bytes, entry.diskTag, env.tmpDir);
         // a write that was on its way may have landed already: its bytes are the server's own
-        if (state === 'changed' && slot.writing !== null) state = replaceGuardedSync(slot.file, bytes, slot.writing.tag, env.tmpDir);
+        if (state === 'changed' && slot.writing !== null) {
+          state = replaceGuardedSync(slot.file, bytes, slot.writing.tag, env.tmpDir);
+          if (state === 'written') slot.writing.seen = true;
+        }
         if (state === 'written') handover.written(slot.name, tag);
         else handover.failed(slot.name, tag);
         // not written: marked as the async write marks it, so that keepPending copies an edit that never tried before

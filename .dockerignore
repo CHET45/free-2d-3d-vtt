@@ -20,3 +20,4 @@ server/state
 server/starter.json
 before-restore-*
 server/bin
+!CREDITS.md

@@ -38,6 +38,9 @@ export function cardRules(a:Ability, c:Character, stats:readonly string[], chang
   return html`<details><summary>${t('Броски и правила применения')}${infoTip('wk.rules')}</summary>
     <div class="wk-grid">${text(t('Формула попадания'), a.roll?.hit, v=>roll('hit',v))}
     ${text(t('Формула урона'), a.roll?.damage, v=>roll('damage',v))}</div>
+    <label>${t('Прибавить к урону или лечению')}<select aria-label=${t('Прибавить к урону или лечению')} @change=${(e:Event)=>roll('plus',(input(e)||undefined) as AbilityRoll['plus'])}>
+      ${([['',t('Ничего')],['ce',t('Модификатор заклинаний или техник')],['level',t('Уровень')]] as const).map(([k,v])=>html`<option value=${k} ?selected=${(a.roll?.plus ?? '')===k}>${v}</option>`)}</select></label>
+    ${text(t('Уровни, с которых кубиком больше (через запятую)'),a.roll?.grows?.join(', '),v=>roll('grows',v.trim()?v.split(',').map(Number):undefined))}
     ${text(t('Атаки листа (ID через запятую)'), a.roll?.attack?.join(', '), v=>roll('attack',v.trim()?v.split(',').map(s=>s.trim()):undefined))}
     ${text(t('Состояние для удвоения урона'),a.roll?.doubles,v=>roll('doubles',v))}
     ${text(t('Ближняя дальность, фт'),a.roll?.near,v=>roll('near',v===''?undefined:Number(v)),'number')}

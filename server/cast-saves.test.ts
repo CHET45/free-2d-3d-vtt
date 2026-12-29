@@ -8,7 +8,7 @@ import { after, describe, test } from 'node:test';
 import { LIMITS } from '../shared/limits.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { AskedRoll, JournalCast, JournalEntry, JournalSave, RollAsk, RollEvent, UndoHead } from '../shared/protocol.ts';
-import { printPlayers } from '../shared/stable-json.ts';
+import { printPlayers, printTable } from '../shared/stable-json.ts';
 import { castStep } from '../shared/step.ts';
 import type { CharGm } from '../shared/view.ts';
 import { newPlayerKey } from '../shared/validate.ts';
@@ -65,13 +65,13 @@ async function room(o: { helper?: true } = {}) {
       return `c-${r.id}`;
     },
     sync: () => Promise.all(all.map((c) => c.sync())),
-    /** `meanwhile`: what happens to the files while the server is down. */
-    async restart(meanwhile?: () => void) {
+    /** `meanwhile`: what happens to the files while the server is down; `scene`: the one it comes back with. */
+    async restart(meanwhile?: () => void, scene?: string) {
       for (const c of all) c.close();
       all = [];
       await t.close();
       meanwhile?.();
-      t = await startTable({ campaignDir, stateDir: path.join(root, 'state') });
+      t = await startTable({ campaignDir, stateDir: path.join(root, 'state'), ...(scene ? { scene } : {}) });
     },
     async done() {
       for (const c of all) c.close();
@@ -399,6 +399,26 @@ describe('the saving throws of a cast', () => {
   });
 });
 
+test('a cast keeps its scene: on another one a figurine with the id of its target is not asked for a throw', inRoom(async (r) => {
+  const [gm, mio] = [await r.join(null), await r.join('Мио')];
+  const line = await r.cast(gm);
+  await r.sync();
+  const live = [gm, mio].map((c) => lines(c, 'journal').find((e) => e.id === line));
+  assert.equal(gmPart(live[0])?.scene, 'example');
+  assert.ok(live[1], 'the player has the line');
+  assert.equal(gmPart(live[1]), undefined);
+  await r.restart(() => writeFileSync(path.join(r.campaignDir, 'tables', 'example-2d.json'), printTable({ scene: 'example-2d', tokens: [makeToken('t-w1', 'boss')] })), 'example-2d');
+  const there = await r.join(null);
+  await there.sync();
+  assert.equal(there.snapshot.scene, 'example-2d');
+  assert.equal(gmPart(there.snapshot.journal.find((e) => e.id === line))?.scene, 'example');
+  const res = await there.request('cast:saves', { id: line, tokens: ['t-w1'] });
+  assert.equal(res.ok ? 'ok' : res.code, 'not-found');
+  await r.restart(undefined, 'example');
+  const back = await r.join(null);
+  assert.ok((await back.request('cast:saves', { id: line, tokens: ['t-w1'] })).ok, 'back on its scene the figurine is the one');
+}));
+
 describe('the mark of damage dealt at a cast\'s line', () => {
   /** The mark as a GM's page that comes now gets it. */
   const fresh = async (r: Room, line: string): Promise<number | undefined> => {
@@ -445,6 +465,52 @@ describe('the mark of damage dealt at a cast\'s line', () => {
     assert.equal(await fresh(r, line), 1);
     await undo(gm);
     assert.equal(await fresh(r, line), undefined);
+  }));
+
+  test('two pages of the GM press at one moment: the hit points go once, the other page is told; pressed again they go again', inRoom(async (r) => {
+    const [gm, other, mio] = [await r.join(null), await r.join(null), await r.join('Мио')];
+    const line = await r.cast(gm);
+    /** The whole press of one page: a request for each target, all sent in one breath. */
+    const press = (c: TestClient, name: string, knew?: number) => Promise.all(['wolf', 'wall'].map(async (id) => {
+      const a = await c.request('char:patch', { id, set: { vitals: { hp: 7, was: { hp: 10 } } }, step: castStep(name, line, knew) } as never);
+      return a.ok ? 'ok' : a.code;
+    }));
+    const hp = async (): Promise<number[]> => {
+      const c = await r.join(null);
+      await c.sync();
+      return ['wolf', 'wall'].map((id) => (c.snapshot.table.chars.find((x) => x.id === id) as CharGm).vitals.hp);
+    };
+    const from = await hp();
+    const less = (n: number) => from.map((x) => x - n);
+    assert.deepEqual(await Promise.all([press(gm, 'p1', 0), press(other, 'p2', 0)]), [['ok', 'ok'], ['dealt', 'dealt']]);
+    assert.deepEqual(await hp(), less(3));
+    assert.equal(await fresh(r, line), 1);
+    assert.deepEqual(await press(other, 'p3', 1), ['ok', 'ok'], 'the mark was seen, and the press is meant');
+    assert.deepEqual(await hp(), less(6));
+    await undo(gm);
+    await undo(gm);
+    assert.deepEqual(await press(other, 'p4', 0), ['ok', 'ok'], 'nothing of it stands any more');
+    assert.deepEqual(await press(gm, 'p5'), ['ok', 'ok'], 'a page of before says nothing of what it knew');
+    assert.equal(await fresh(r, line), 2);
+    // a player learns nothing from such a step: his own edit goes as it would without one
+    const own = await mio.request('char:patch', { id: 'rin', set: { vitals: { hp: 5 } }, step: castStep('p6', line, 0) } as never);
+    assert.equal(own.ok, true, JSON.stringify(own));
+    const foreign = await mio.request('char:patch', { id: 'wolf', set: { vitals: { hp: 1 } }, step: castStep('p7', line, 0) } as never);
+    assert.notEqual(foreign.ok ? 'ok' : foreign.code, 'ok');
+    assert.notEqual(foreign.ok ? 'ok' : foreign.code, 'dealt');
+    assert.equal(await fresh(r, line), 2, 'nor does he mark the line');
+  }));
+
+  test('the damage of an attack goes once from two pages too', inRoom(async (r) => {
+    const [gm, other] = [await r.join(null), await r.join(null)];
+    const ack = await gm.request('roll', { formula: '1d6+2', label: 'Лук, урон', vis: 'all', from: { kind: 'damage', ref: 'a1' }, said: { kind: 'damage', of: 'Лук' }, char: 'boss' });
+    assert.ok(ack.ok, JSON.stringify(ack));
+    await gm.request('roll:landed', { id: ack.id });
+    const press = async (c: TestClient, name: string): Promise<string> => {
+      const a = await c.request('char:patch', { id: 'wolf', set: { vitals: { hp: 7, was: { hp: 10 } } }, step: castStep(name, `r-${ack.id}`, 0) } as never);
+      return a.ok ? 'ok' : a.code;
+    };
+    assert.deepEqual(await Promise.all([press(gm, 'p1'), press(other, 'p2')]), ['ok', 'dealt']);
   }));
 
   test('the damage of an attack wears it too: for the pages of the GM alone, past a restart, off with Ctrl+Z', inRoom(async (r) => {

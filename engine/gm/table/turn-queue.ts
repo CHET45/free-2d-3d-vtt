@@ -9,7 +9,7 @@ import type { Id } from '../../../shared/model.ts';
 import type { TurnOp } from '../../../shared/protocol.ts';
 import { icon } from '../../shell/icons.ts';
 import type { Table } from '../../table/table.ts';
-import { fallenHere } from '../../table/state/turn.ts';
+import { fallenHere, foeDown } from '../../table/state/turn.ts';
 import { avatar } from '../../table/ui/parts.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
@@ -41,20 +41,47 @@ function outside(table: Table): { shown: Id[]; hidden: number } {
   return { shown: others.filter((x) => !x.hidden).map((x) => x.id), hidden: others.filter((x) => x.hidden).length };
 }
 
-/** Whom the one button before the first turn brings in: neither the hidden nor the fallen. Nobody once the fight goes. */
-function joiners(table: Table): Id[] {
-  const queue = table.store.turn()?.queue;
-  return !queue || queue.at !== null || queue.spent ? [] : outside(table).shown.filter((id) => !fallenHere(table.store, id));
+/** One of the GM's own with nothing to fight with: no attack, no ability, no weapon among the things. */
+function peaceful({ store }: Table, id: Id): boolean {
+  const c = store.charOf(id);
+  return c !== undefined && c.view !== 'card' && c.kind !== 'pc' && c.owner === null && !c.attacks?.length && c.abilities.length === 0
+    && !c.records?.inventory.items.some((x) => x.attack);
 }
 
-/** Before the first turn: one button for everyone the GM has not hidden, seen by the players now or not, with the initiative of those without a player. The fallen stay out. */
+/**
+ * Whom the one button before the first turn brings in: neither the hidden nor a fallen foe; a player's character that lies there has its death saves to roll.
+ * The peaceful stay out while somebody else of the GM's can fight; where nobody can, the GM has written no attacks, and all come. Nobody once the fight goes.
+ */
+function joiners(table: Table): { come: Id[]; stay: Id[] } {
+  const { store } = table;
+  const queue = store.turn()?.queue;
+  if (!queue || queue.at !== null || queue.spent) return { come: [], stay: [] };
+  const all = outside(table).shown.filter((id) => !foeDown(store, id));
+  const stay = all.filter((id) => peaceful(table, id));
+  const foe = (id: Id): boolean => {
+    const c = store.charOf(id);
+    return c !== undefined && c.kind !== 'pc' && c.owner === null && !peaceful(table, id);
+  };
+  const fights = all.some(foe) || queue.list.some((s) => foe(s.token));
+  return fights ? { come: all.filter((id) => !stay.includes(id)), stay } : { come: all, stay: [] };
+}
+
+/** How many names a line gives before «и ещё …». */
+const NAMED = 4;
+const peaceNote = ({ store }: Table, ids: readonly Id[]): string => {
+  const names = ids.slice(0, NAMED).map((id) => store.nameOf(id)).join(', ');
+  return t`Без атак и способностей, поэтому не встанут: ${names}${ids.length > NAMED ? ` ${t`и ещё ${ids.length - NAMED}`}` : ''}. Нужны в бою — добавьте в «Списке» или из меню фигурки`;
+};
+
+/** Before the first turn: one button for everyone the GM has not hidden, seen by the players now or not, with the initiative of those without a player. The fallen foes stay out. */
 export function joinOffer(table: Table, cls: string): Tpl {
   const { store } = table;
-  const tokens = joiners(table);
+  const { come: tokens, stay } = joiners(table);
   if (tokens.length === 0) return nothing;
   const { hidden } = outside(table);
-  const title = t`В порядок ходов встанут все фигурки сцены, кроме скрытых и павших, их ${tokens.length}: и те, кого игроки сейчас не видят в темноте или за стеной. На полоске игроков таких не будет. Инициативу стол бросит всем, у кого нет игрока`;
-  return html`<button type="button" class=${`${cls} turn-join`} ?disabled=${store.phase() !== 'ready'} title=${hidden > 0 ? `${title}. ${hiddenNote(hidden)}` : title}
+  const title = [ t`В порядок ходов встанут все фигурки сцены, кроме скрытых и павших противников, их ${tokens.length}: и те, кого игроки сейчас не видят в темноте или за стеной. На полоске игроков таких не будет. Инициативу стол бросит всем, у кого нет игрока`,
+    ...(stay.length > 0 ? [peaceNote(table, stay)] : []), ...(hidden > 0 ? [hiddenNote(hidden)] : [])].join('. ');
+  return html`<button type="button" class=${`${cls} turn-join`} ?disabled=${store.phase() !== 'ready'} title=${title}
     @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}>${t('Добавить нескрытых и бросить инициативу')}</button>`;
 }
 
@@ -68,7 +95,7 @@ export function rollOffer(table: Table, cls: string): Tpl {
   if (!queue || queue.at !== null || queue.spent) return nothing;
   const without = queue.list.filter((s) => s.init === undefined);
   if (without.length === 0) return nothing;
-  if (joiners(table).length > 0 && queue.list.every((s) => (store.charOf(s.token)?.owner ?? null) !== null)) return nothing;
+  if (joiners(table).come.length > 0 && queue.list.every((s) => (store.charOf(s.token)?.owner ?? null) !== null)) return nothing;
   return html`<button type="button" class=${`${cls} turn-rest`} ?disabled=${store.phase() !== 'ready'}
     title=${t`1к20 и инициатива из листа: ${without.map((s) => store.nameOf(s.token)).join(', ')}. Без числа они пойдут последними, начать можно и так`}
     @click=${() => void sendTurn(table, { kind: 'roll' })}>${t`Бросить за остальных (${without.length})`}</button>`;
@@ -105,8 +132,10 @@ function queueBox(table: Table): Tpl {
   const inList = (id: Id): boolean => queue.list.some((s) => s.token === id);
   const selected = store.selection();
   const late = latecomers(table);
-  const { shown, hidden } = outside(table);
+  const { shown: seen, hidden } = outside(table);
+  const shown = seen.filter((id) => !foeDown(store, id));
   const fallen = fallenOf(table, queue.list.map((s) => s.token));
+  const { stay } = joiners(table);
   return html`<div class="gm-queue"><h6>${t('ПОРЯДОК ХОДОВ')}</h6>
     ${queue.list.length === 0 ? html`<p class="sh-pop-hint">${t('Пока никого. Добавьте фигурки кнопками ниже или из меню фигурки.')}</p>` : html`<div class="gm-queue-list">${repeat(queue.list, (s) => s.token, (s) => {
       const c = store.charOf(s.token);
@@ -122,6 +151,7 @@ function queueBox(table: Table): Tpl {
         <button type="button" class="sh-ib" ?disabled=${off} title=${t('Убрать из порядка ходов')} aria-label=${t`Убрать из порядка: ${name}`} @click=${send({ kind: 'leave', token: s.token })}>${icon('x')}</button></div>`;
     })}</div>
     <p class="sh-pop-hint">${t('Больше число — раньше ход. Ничью решает дробь: 14,5 ходит раньше 14. Бросок инициативы из листа попадает сюда сам.')}</p>`}
+    ${stay.length > 0 ? html`<p class="sh-pop-hint gm-queue-peace">${peaceNote(table, stay)}</p>` : nothing}
     ${hidden > 0 ? html`<p class="sh-pop-hint gm-queue-hidden">${hiddenNote(hidden)}</p>` : nothing}
     <div class="gm-queue-acts">
       ${joinOffer(table, 'sh-btn pri')}${lateOffer(table, 'sh-btn pri')}

@@ -105,6 +105,19 @@ describe('stash:take', () => {
     assert.equal(w.object(byGm.data.id)?.tpl, 'secret-gate');
   });
 
+  test('nothing counts the things by itself: the same item comes out again, till the ability has a counter to pay with', () => {
+    const { w, take } = setup();
+    assert.deepEqual([code(take('camera')), code(take('camera')), code(take('camera'))], ['ok', 'ok', 'ok'], 'the list of the sheet is kept by people');
+    const c = w.char('ti')!;
+    w.putAbility(makeAbility('esoteric-few', { name: 'Два рисунка', target: { kind: 'self' }, does: { kind: 'make', from: { stash: true }, pay: { counter: 'pics' } } }));
+    w.putChar({ ...c, abilities: [...c.abilities, 'esoteric-few'], vitals: { ...c.vitals, counters: [{ id: 'pics', name: 'Рисунки', cur: 4, max: 4, reset: 'none', pinned: false }] } });
+    const few = () => take('camera', { ability: 'esoteric-few' });
+    // the model costs 2
+    assert.deepEqual([code(few()), code(few()), code(few())], ['ok', 'ok', 'counter']);
+    assert.equal(w.char('ti')!.vitals.counters[0].cur, 0);
+    assert.equal(w.env.objects.length, 5);
+  });
+
   test('her player puts the thing back: it goes, and nobody else below the GM may', () => {
     const { w, take, clock } = setup();
     const r = take('camera');

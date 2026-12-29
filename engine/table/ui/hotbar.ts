@@ -21,7 +21,7 @@ import { toStage } from '../../stage-keys.ts';
 import { magicWords, saveDc, statLabelsOf } from '../state/magic.ts';
 import { cellInfo, pickerGroups, type CellInfo } from '../state/cells.ts';
 import { cells, type Cell } from '../state/panel.ts';
-import type { RollMods } from '../state/rolls.ts';
+import { castDamage, type RollMods } from '../state/rolls.ts';
 import { hotbarState, type HotbarState } from '../state/select.ts';
 import type { AimController, Table } from '../table.ts';
 import { drawnIcon } from './ability-icon.ts';
@@ -61,9 +61,16 @@ export function abilityTarget(table: Table, a: AbilityView, inline = false): str
   return inline ? t`дальность: ${formatFeet(a.range)}` : t`Дальность: ${formatFeet(a.range)}`;
 }
 
-/** The dice and the saving throw of an ability card, with the save DC of its caster `char`; '' for a card that names none. */
-export const abilityRolls = (table: Table, a: AbilityView, char: CharView | undefined): string =>
-  describeRoll(a.roll, statLabelsOf(table.store), magicWords(table.store).attackIn, saveDc(char));
+/** The dice and the saving throw of an ability card, with the numbers of the sheet of its caster `char`; '' for a card that names none. */
+export function abilityRolls(table: Table, a: AbilityView, char: CharView | undefined): string {
+  const own = char ? table.rolls.charOf(char.id) : null;
+  let { roll } = a;
+  if (roll && own) {
+    roll = { ...roll, damage: castDamage(own, roll) };
+    delete roll.plus;
+  }
+  return describeRoll(roll, statLabelsOf(table.store), magicWords(table.store).attackIn, saveDc(char));
+}
 
 /** What a cast takes off a counter the ability names, with what is left of it among `counters`; '' for one that names none (its price is in the words of its card). */
 export function abilitySpend(a: AbilityView, counters: readonly Counter[]): string {
@@ -404,12 +411,13 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const aimed = info.cast !== null && st?.ability === info.cast;
     const mark = info.view ? abilityMark(info.view) : null;
     const name = digit ? t`${info.name} — клавиша ${digit}` : info.name;
+    // `data-through` (engine/ui.ts): the press that closes the card of the first visit may land on an attack or an ability.
     // A greyed cell is aria-disabled, not disabled: a disabled button gets no right click in every browser, and the
     // card is a look, not an act. A press on it is refused by use() as a digit is: the hint, or nothing offline.
     return html`<button class=${classMap({
       sl: true, off: off !== null, aimed, busy: aimed && st !== null && sending(st), draft: mark !== null, missing: info.missing !== null,
     })}
-      type="button" data-i=${at} aria-pressed=${String(aimed)} aria-disabled=${off !== null ? 'true' : 'false'}
+      type="button" data-i=${at} data-through aria-pressed=${String(aimed)} aria-disabled=${off !== null ? 'true' : 'false'}
       title=${lookTitle(off ?? info.name)} aria-label=${name}
       @click=${(e: Event) => {
         if (swallow) return;

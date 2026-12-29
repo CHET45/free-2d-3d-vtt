@@ -1,5 +1,5 @@
 // The characters tab without a page: the chips of a row, whom a character can be given to, and the requests behind
-// «+ Персонаж», «+ Шаблон» and «Поставить».
+// «+ Персонаж», «+ Пустой шаблон» and «Поставить».
 
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -16,6 +16,7 @@ registerHooks({
 
 const { charChips, createNew, deleteConfirm, ownerChoices, placeRequest, playersFirst } = await import('./library-tab.ts');
 const { setPlaceHidden } = await import('./place.ts');
+const { listedPlayers, watchListedPlayers } = await import('./listed-players.ts');
 
 const look = (color = '#c8644a') => ({ kind: 'standee', color, scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 });
 const gmChar = (over = {}) => ({
@@ -46,6 +47,27 @@ test('a character goes to someone at the table or to a name the campaign knows a
     gmChar({ id: 'e', owner: null }),
   ];
   assert.deepEqual(ownerChoices(roster, chars), { here: ['Аня', 'Боря'], known: ['Вика', 'Гоша'] });
+});
+
+test('a player just added to the list of personal links is offered before he has a character or comes to the table', () => {
+  const roster = [{ name: 'Аня', screens: 1 }];
+  const chars = [gmChar({ id: 'b', owner: 'вика' })];
+  // the spelling of the list wins: the GM typed it there himself
+  assert.deepEqual(ownerChoices(roster, chars, ['Гоша', 'аня', 'Вика']), { here: ['Аня'], known: ['Вика', 'Гоша'] });
+  assert.deepEqual(ownerChoices([], [], ['Мио']), { here: [], known: ['Мио'] });
+});
+
+test('the list of personal links is kept from the snapshot and from every change of it', () => {
+  const heard = {};
+  const table = { store: { wire: { on: (name, fn) => { heard[name] = fn; } } } };
+  assert.deepEqual(listedPlayers(table), []);
+  watchListedPlayers(table);
+  heard.snapshot({ players: [{ name: 'Мио', key: 'k' }] });
+  assert.deepEqual(listedPlayers(table), ['Мио']);
+  heard.players([{ name: 'Мио', key: 'k' }, { name: 'Рин', key: 'r' }]);
+  assert.deepEqual(listedPlayers(table), ['Мио', 'Рин']);
+  heard.snapshot({});
+  assert.deepEqual(listedPlayers(table), []);
 });
 
 test('nobody at the table and nobody known: only «Никому» and a typed name are left', () => {
@@ -92,7 +114,7 @@ function table(answer) {
   };
 }
 
-test('«+ Персонаж» and «+ Шаблон» create one with its default name and open its sheet fresh', async () => {
+test('«+ Персонаж» and «+ Пустой шаблон» create one with its default name and open its sheet fresh', async () => {
   const pc = table();
   await createNew(pc.t, 'pc');
   assert.deepEqual(pc.sent, [['char:create', { kind: 'pc', name: 'Новый персонаж' }]]);

@@ -143,11 +143,23 @@ test('the press waits for a blow that is still on its way', async () => {
   assert.deepEqual(b.steps(), [{ n: 'p2' }]);
 });
 
+test('a step done again is on its way till its answer', async () => {
+  const b = setup();
+  const seen = [];
+  b.socket.answer('undo:step', () => (seen.push(b.undo.redoing()), { ok: true, label: 'урон 5', done: true, left: [] }));
+  b.head({ n: 'p1', label: 'урон 5' }, { n: 'p1', label: 'урон 5' });
+  await b.undo.press(false);
+  assert.equal(b.undo.redoing(), false);
+  await b.undo.press(true);
+  assert.deepEqual(seen, [false, true]);
+  assert.equal(b.undo.redoing(), false);
+});
+
 test('names are few in a line, and every reason has its sentence', () => {
   assert.equal(stepName('урон 5\nСтраж'), 'урон 5, Страж');
   const many = ['а', 'б', 'в', 'г', 'д', 'е'].map((who) => ({ why: 'gone', who }));
   assert.deepEqual(leftText(many), ['Больше нет: а, б, в, г и ещё 2']);
-  for (const why of ['changed', 'part', 'there', 'gone', 'over', 'full', 'turns', 'door', 'spent', 'less', 'edited', 'bag', 'other']) assert.equal(leftText([{ why, who: '' }]).length, 1, why);
+  for (const why of ['changed', 'part', 'there', 'gone', 'over', 'full', 'turns', 'door', 'spent', 'less', 'edited', 'bag', 'other', 'cell', 'unkept']) assert.equal(leftText([{ why, who: '' }]).length, 1, why);
 });
 
 test('on a phone the marks stand beside the button of the scene, not over it: its long name is cut', () => {

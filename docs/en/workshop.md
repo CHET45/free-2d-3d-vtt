@@ -1,6 +1,6 @@
 # The character workshop
 
-A page of its own that needs no server. A player opens the archive of a character (`<id>.character.zip`), changes the sheet,
+A page of its own that needs no server. A player opens the archive of a character (`<name of the character>.character.zip`), changes the sheet,
 the appearance, the abilities with their animations and the character's own things for Construction, and tries all of it
 in the arena, a sandbox. The changes are saved in the browser by themselves and outlast a reload. **Download the
 character** gives the archive, which the player sends to you.
@@ -11,6 +11,26 @@ An old character file `.json` opens too. If a computer has unpacked the archive 
 The workshop opens in Russian or English, by the language of the browser. The first card changes it, and the browser
 remembers the choice; a link with `?lang=en` opens it in English at once. The guide for an AI comes in the same
 language.
+
+## The workshop at the game master's table
+
+You need no site: the program has a workshop of its own. **Figures** → **Workshop archives** → **Open the workshop** opens it
+in a new tab, and **⋯** by a player's character → **Edit in the workshop** opens it with that character. If edits of another
+character are still there and went nowhere, it asks first. **Send to the campaign** shows the same card “What the archive
+changes” as an archive from a player does. Nothing is written until you press **Take**, and the sheet from before stays in the
+backups. If the sheet has changed at the table meanwhile, the workshop says so and shows the difference again. Abilities only you
+use are not in the workshop: they stay with the character in the campaign, so you can give a file downloaded there to the
+player.
+
+The address `/gm/workshop/` opens with the game master's key only. Players use the site and the files, as before. The draft and
+the sandbox are kept in the browser for each address apart: what you began on the site does not appear at the table, take it
+over as a file. There is one draft for the whole browser: of two tabs with the workshop it holds what was changed last, and
+the other tab says so.
+
+In the archive of the program and in the container the workshop is built already. A table started from the sources builds it at
+the first press: the tab says “Building the workshop…” and opens by itself, usually in less than a minute, and the game goes on
+meanwhile. It happens once more after an update. If it cannot be built, the tab says why, and characters still go
+as files.
 
 ## The arena
 
@@ -37,8 +57,9 @@ sheet, but your campaign takes them only when you say so, see below.
 You give archives out and take them back in **Figures** → **Workshop archives**:
 
 - “Give an archive to a player”: choose the character and press **Download**, then send the file to the player.
+  The file is called by the name of the character, without the signs a file name may not hold (by its id when no usable name is left).
   It leaves out the abilities only you use, and when it comes back they stay with the character. **The whole one, for you** appears
-  beside the button then: that archive (`<id>.gm.character.zip`) has them, for another campaign. Do not give it to the player.
+  beside the button then: that archive (`<name>.gm.character.zip`) has them, for another campaign. Do not give it to the player.
 - When an item gives the character an ability, the archive opens in a workshop no older than this version of the table. An older page
   answers “nothing refers to this file” (the one of version 0.2.0 in Russian, «на этот ресурс нет ссылки») and has to be updated.
 - **Take an archive…** reads what the player sent back and shows what will change. Nothing is written until you press
@@ -126,7 +147,7 @@ pictures and models from it.
 
 ## Publish a workshop of your own
 
-`node tools/build-workshop.mjs` makes `dist/workshop/`: static files with relative links, for GitHub Pages or any folder
+`node tools/build-workshop.mjs` makes `dist/workshop/` (without the buttons of the table, which builds its own page with `--table`): static files with relative links, for GitHub Pages or any folder
 of a site. The build stops if a module of the game master or of the network, a text from `forbidden.txt` or a link to a
 foreign file got into it. To look at it on your computer run
 

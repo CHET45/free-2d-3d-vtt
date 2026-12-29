@@ -6,6 +6,7 @@
 // (engine/table/objects/card.ts) shows it —, the GM drags one to move it, Escape drops the selection; the aim asks
 // `thing` for an ability that may target one. The GM sees a hidden thing at half strength with a dashed rim.
 
+import { trackPicture } from '../engine/loading/track.ts';
 import { mountObjectCard } from '../engine/table/objects/card.ts';
 import { setHandPicker } from '../engine/table/objects/hand.ts';
 import { mountHeld } from '../engine/table/objects/held.ts';
@@ -205,6 +206,7 @@ export function attachThings2d(table: Table<App2d>, tokens: TokenLayer2d, o: Thi
         ctx.markDirty('over');
       }, PICTURE_RETRY_MS);
     };
+    trackPicture(img);
     img.src = src;
     pictures.set(src, img);
     return null;

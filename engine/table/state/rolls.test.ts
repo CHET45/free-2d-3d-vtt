@@ -120,17 +120,17 @@ describe('the cells of the bottom panel (F1 calls this)', () => {
     assert.equal(cellRoll(ilya, { kind: 'feature', id: 'x' }, ENERGY_WORDS), null);
   });
 
-  test('an attack cell naming an item rolls the item\'s attack from the sheet\'s data: its stat, proficiency and addition', () => {
+  test('an attack cell naming an item rolls the number the sheet counted for the item\'s attack', () => {
     const pistol = { stat: 1, prof: true, hit: 1, damage: '1d10+2 колющ.', range: '15 / 45 м', note: '', name: 'Пистолет' };
     const armed: RollChar = {
       ...ilya,
-      calc: { ...calc, prof: n(2) } as unknown as SheetCalc,
+      calc: { ...calc, hits: { ...calc.hits, 'item.gun': n(6) } } as unknown as SheetCalc,
       stats: [12, 14, 12, 17, 16, 11],
       records: { inventory: { items: [{ id: 'gun', name: 'Пистолет', attack: pistol }, { id: 'rope', name: 'Верёвка', attack: null }] } },
     };
-    // ЛОВ 14 → +2, proficiency +2, addition +1
+    // the server's number, additions "to every hit" in it: nothing is counted again here
     assert.deepEqual(cellRoll(armed, { kind: 'attack', id: 'gun' }, ENERGY_WORDS),
-      { kind: 'd20', mod: 5, label: 'Пистолет', from: { kind: 'attack', ref: 'item.gun' }, char: 'ilya' });
+      { kind: 'd20', mod: 6, label: 'Пистолет', from: { kind: 'attack', ref: 'item.gun' }, char: 'ilya' });
     assert.deepEqual(attackRoll(armed, 'gun', 'damage'),
       { kind: 'formula', formula: '1d10+2', label: 'Пистолет, урон', said: { kind: 'damage', of: 'Пистолет' }, from: { kind: 'damage', ref: 'item.gun' }, char: 'ilya' });
     assert.equal(cellRoll(armed, { kind: 'attack', id: 'rope' }, ENERGY_WORDS), null, 'an item without an attack rolls nothing');
@@ -201,6 +201,17 @@ describe('the dice of a cast', () => {
   test('dice that heal are called healing', () => {
     const [r] = castRolls(ilya, card({ damage: '2d8+3', heals: true }));
     assert.deepEqual([r!.label, r!.said], ['Выстрел: лечение', { kind: 'cast', of: 'Выстрел', part: 'heal' }]);
+  });
+  test('what a card takes from the sheet: the modifier of its spells, its level, a die more from some levels', () => {
+    const at = (c: Partial<RollChar>, roll: object) => castRolls({ ...ilya, ...c }, card(roll)).map((x) => x.kind === 'formula' && x.formula);
+    assert.deepEqual(at({ ceAbility: 3 }, { damage: '1d8', plus: 'ce', heals: true }), ['1d8+3']);
+    assert.deepEqual(at({ ceAbility: 5 }, { damage: '1d8', plus: 'ce' }), ['1d8'], 'a modifier of nothing');
+    assert.deepEqual(at({ ceAbility: null }, { damage: '1d8', plus: 'ce' }), ['1d8'], 'the sheet names no ability: its DC and its attack have none either');
+    assert.deepEqual(at({ level: 4 }, { damage: '1d10', plus: 'level' }), ['1d10+4']);
+    const bolt = { damage: '1d10', grows: [5, 11, 17] };
+    assert.deepEqual([1, 4, 5, 11, 20].map((level) => at({ level }, bolt)[0]), ['1d10', '1d10', '2d10', '3d10', '4d10']);
+    assert.deepEqual(at({ level: 5 }, { damage: 'd6+2d4', grows: [2, 5] }), ['3d6+2d4'], 'the first dice alone');
+    assert.deepEqual(castRolls(null, card({ ...bolt, plus: 'level' })).map((x) => x.kind === 'formula' && x.formula), ['1d10'], 'no sheet: as written');
   });
   test('ce rolls the attack of cursed energy; written formulas roll without a sheet too', () => {
     const ce = castRolls(ilya, card({ hit: 'ce', damage: '1d12' }));

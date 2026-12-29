@@ -66,3 +66,27 @@ test('two concurrent GM next requests each advance and broadcast the campaign se
     gm.close(); player.close(); await server.close();
   }
 });
+
+test('the window of the server hears of a new language of the table once, and players who chose none get it with the campaign', async () => {
+  const dir = path.join(scratch('campaign-lang'), 'campaign');
+  writeCampaign(dir, { settings: defaultSettings(), chars: [makeChar('rin', { kind: 'pc', owner: 'Аня' })] });
+  const heard: string[] = [];
+  const server = await startTable({ campaignDir: dir, onLang: (lang) => heard.push(lang) });
+  const gm = await connectClient(server.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+  const player = await connectClient(server.url, { role: 'player', name: 'Аня', protocol: PROTOCOL });
+  try {
+    assert.equal(player.snapshot.table.campaign.lang, undefined);
+    assert.equal((await gm.request('campaign:patch', { lang: 'en' })).ok, true);
+    await player.sync();
+    assert.equal((player.all('delta').at(-1)![0] as Delta).campaign?.lang, 'en');
+    // the same language again, and a change of something else: no news for the window
+    assert.equal((await gm.request('campaign:patch', { lang: 'en' })).ok, true);
+    assert.equal((await gm.request('campaign:patch', { title: 'Кампания' })).ok, true);
+    assert.equal((await player.request('campaign:patch', { lang: 'ru' })).ok, false);
+    assert.deepEqual(heard, ['en']);
+    assert.equal((await gm.request('campaign:patch', { lang: 'ru' })).ok, true);
+    assert.deepEqual(heard, ['en', 'ru']);
+  } finally {
+    gm.close(); player.close(); await server.close();
+  }
+});

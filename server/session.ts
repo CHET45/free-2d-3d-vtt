@@ -39,6 +39,7 @@ import type { TableDeps } from './handlers/context.ts';
 import { createHandlers } from './handlers/index.ts';
 import { createHelper } from './helper.ts';
 import { createIdentity } from './identity.ts';
+import { finishBack } from './gift-back.ts';
 import { createJournal } from './journal.ts';
 import type { JournalKept } from './journal.ts';
 import { openJournalStore } from './journal-store.ts';
@@ -57,6 +58,7 @@ import { openPlayerKeys, passOf } from './player-keys.ts';
 import { addressOf, atHome } from './rate.ts';
 import { createRecorder } from './recorder.ts';
 import { openRelay } from './relay.ts';
+import { hangUp, linksOf, watchReplies } from './replies.ts';
 import { reportLines } from './report.ts';
 import { createRequests } from './requests.ts';
 import { createRollAsks } from './roll-asks.ts';
@@ -186,6 +188,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     // hold memory for every link
     perMessageDeflate: { threshold: SQUEEZE_BYTES, serverNoContextTakeover: true, clientNoContextTakeover: true },
   });
+  // after Socket.IO, which takes the place of the listeners there are and would keep its own long polls to itself
+  const replies = watchReplies(o.server);
   const frameCaps = capFrames(io as unknown as Server, o.log, frameProblem);
   shutDoor(io);
   const sockets = () => io.of('/').sockets.values();
@@ -356,7 +360,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     if (!lines.waiting) linesWait();
   };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, named: namedFor, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: linesLater, written: () => (linesNow(), kept.flush()) },
+    scene: o.scene, clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, named: namedFor, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: linesLater, written: () => (linesNow(), kept.written()) },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -457,7 +461,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       dropped: (line, tokens) => journal.saves(line, [], tokens),
     },
   });
-  const castSaves = createCastSaves({ w, journal, rollAsks, sockets, figure: figureFor, record });
+  const castSaves = createCastSaves({ scene: o.scene, w, journal, rollAsks, sockets, figure: figureFor, record });
   castSaves.settle();
   /** The names something is kept for that nobody else may read: private lines and requests for a roll. */
   const privateNames = (): Set<string> => new Set([...journal.privateNames(), ...rollAsks.names()]);
@@ -493,9 +497,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const opEnv: OpEnv = { now: clock, newId, random: Math.random, hooks: o.hooks, frames, setAside, flat: o.sceneKind === '2d' };
   const undo = createUndo({
     world: w, opEnv, drawn: (id) => sketch.has(id), door: (id) => walls.view({ role: 'gm' })?.doors.find((d) => d.id === id)?.open ?? null,
-    tell: (h) => void io.to('gm').emit('undo', h), dealt: (line, by) => journal.dealt(line, by),
+    tell: (h) => void io.to('gm').emit('undo', h), dealt: (line, by) => journal.dealt(line, by), dealtAt: (line) => journal.dealtAt(line),
     gift: (g) => journal.gift({ role: 'gm' }, g),
   });
+  finishBack({ w, journal, opEnv });
   let link: PlayersLink = { url: null, reach: 'here' };
   /** The last address of each kind the GM was shown. */
   const givenLinks = new Map<PlayersLink['reach'], string>();
@@ -691,7 +696,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   /** What the handlers of the requests work with (handlers/context.ts). */
   const deps: TableDeps = {
-    io, clock, greet, w, opened, opEnv, backups: env.backups, log: o.log, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
+    io, clock, greet, w, opened, opEnv, backups: env.backups, log: o.log, onLang: o.onLang, keys, assets, library, play, journal, sound, helper, shown, encounters, casts, rolls, rollAsks, castSaves, fan, sight, fog, fogHides, crossings, walls, sketch, undo,
     mapped: o.map !== undefined, entry: { at: null }, entrance: () => o.entrance?.() ?? null, party, figureName, putBack, deliver, durableNow, finish: createFinish({ deliver, durableNow }),
     record, safely, placeOf, dragFrom, went, endDrag, moveLine,
     door, tvDoor, players, announceRoster, enforceKeys, handKeys, announceKeys, lockedOut, forgetViewer, evictScreens,
@@ -701,7 +706,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   /** Set once `close` begins: from then on a request is neither run nor answered (the page sends it to the next one). */
   let closing: Promise<void> | null = null;
   const requests = createRequests({
-    world: w, handlers: createHandlers(deps), undo, readers: createReaders(o.hooks), queued, clock, log: o.log, probe: o.probe, notice,
+    world: w, handlers: createHandlers(deps), undo, readers: createReaders(o.hooks), queued, readLibrary: () => library.items(), clock, log: o.log, probe: o.probe, notice,
     record, safely, placeOf, settle, made: { first: () => kept.made(), keep: (list) => kept.keepMade(list) },
     worldEpoch: () => worldEpoch, closing: () => closing !== null, stands,
   });
@@ -899,8 +904,14 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
         flights.clear();
         const deadline = sleep(o.probe?.closeMs ?? CLOSE_MS, undefined, { ref: false });
         const fogged = fog.close().catch(() => {});
+        replies.end();
         // the sockets close once the requests already taken are answered (their writes are flushed below)
-        const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
+        const stopped = Promise.race([Promise.all([...requests.replying, replies.sent()]), deadline]).then(() => {
+          const links = linksOf(io);
+          const closed = io.close();
+          void hangUp(links, Promise.race([closed, deadline]));
+          return closed;
+        }).catch(() => {});
         const flushed = (async () => {
           // the mark of a return goes with what the fog and the walls have written
           await Promise.all([opened.close(), fogged, walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), (linesNow(), kept.flush()), encounters.close(), assets.flush(), o.probe?.closing?.()]);

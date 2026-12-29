@@ -37,6 +37,11 @@ export interface SheetUi {
   /** A popover of the sheet at `anchor`; a second press on the same anchor closes it. */
   toggle(anchor: Element, open: () => void): void;
   refresh(): void;
+  /**
+   * «Правка», and after its draw the first `find` of the sheet comes into view with the focus on it, or on its first field
+   * when it is a block: the way from an empty list in «Игра» straight to where it is filled.
+   */
+  editAt(find: string): void;
 }
 
 export interface SectionCtx {

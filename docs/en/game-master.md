@@ -28,16 +28,19 @@ caption or player, among the figures of the scene and the characters at once.
 - **Hidden**, one box for the quick NPC, the ready opponents and the list of characters, places a figure only you see; **Show to the
   players** reveals it. It counts at the click on the scene, and the hint at the pointer says “hidden”. The players' characters and
   their companions always come in sight.
-- **Ready heroes**: a fighter, a wizard and a bard of the 1st level by the SRD 5.1, for players who come without a
-  character. **Take** makes one with the whole sheet (scores, saves, skills, Defense, hit points, attacks, abilities,
+- **Ready heroes** (on top of the section while no player has a character, over the characters afterwards): a fighter,
+  a wizard and a bard of the 1st level by the SRD 5.1, for players who come without a character. **Take** makes one with the whole sheet (scores, saves, skills, Defense, hit points, attacks, abilities,
   things, a portrait and a figure) and asks at once whom to give it to; on a table without personal links a player may
   claim a free hero too. The attacks and abilities lie on the bottom panel already. Abilities the campaign lacks come
   out of the 5e kit with the same press, the rest of the kit does not. **One more** makes another character (“Grom 2”)
-  and leaves the first sheet alone. Nothing of the campaign changes before the press. Once there is a player's
-  character, the block is folded into one line.
-- **+ Character** is one person with one sheet. **+ Template** is a kind of enemy: every figure of it has its own hit points.
+  and leaves the first sheet alone. Nothing of the campaign changes before the press. The sheet of a hero is
+  written in the language of the table (**Settings** → **Language of the table**), whatever language your own page is in. Once
+  there is a player's character, the block is folded into one line. **Open “Figures”** of the card “Where to begin” leads
+  straight to it.
+- **+ Character** is one person with one sheet. **+ Empty template** is a kind of enemy, made empty for you to fill in: every figure of it has its own hit points. Enemies with their numbers ready are in **Ready opponents** above.
 - **Give to a player…** makes the character theirs.
-- From nine characters on, a search over the list finds one by its name, the line under it or its player.
+- **Workshop archives** takes a character's file from a player and gives one out; **⋯** by a player's character → **Edit in the
+  workshop** opens it in the workshop of your own table: [the character workshop](workshop.md).
 - “Deleted” at the bottom keeps the characters you deleted, the newest hundred: **Restore** returns one with the same
   sheet and the same owner; put the figure down yourself. **Library** in “Objects” has such a list too. When another character
   or thing has taken the name of the file meanwhile, it stays, and the one that comes back gets a new one. Players do not see these lists.
@@ -171,8 +174,8 @@ one before it, and a player who has just ended a turn may guess why: leave an am
 **The damage of an attack.** After a hit press **Damage** on the label of the roll. The label stays until you press it, close it
 with “×”, attack again with the same figure or pass the turn. Then the label with the damage waits for a target: choose a figure
 on the scene or in the turn order, and the button names it, “Deal damage: Rin”, beside a number you may change. Hit points
-change only at that press, and Ctrl+Z gives them back. The damage a player rolled waits for you in the same way. At most two
-labels wait; when one is gone, **Deal damage** stands under the line of the damage in the log, with a ✓ once it was pressed.
+change only at that press, and Ctrl+Z gives them back. The damage a player rolled waits for you in the same way. A reload of the page or a
+lost link does not take the label away while the same turn goes on. At most two labels wait; when one is gone, **Deal damage** stands under the line of the damage in the log, with a ✓ once it was pressed.
 
 When somebody uses an ability that hurts or heals, the same button stands at once on the label at the bottom of your screen and
 waits there until you deal the damage or close it.
@@ -181,9 +184,11 @@ waits there until you deal the damage or close it.
 where the card does not say which. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
 down) or nothing, then **Deal damage** or **Heal** (under an ability that heals, **Heal** stands first). The line then wears a ✓ on every page of yours, after a restart too;
-Ctrl+Z gives the hit points back and takes the mark off. The table works out no resistances: that is up to you. Whom the
+Ctrl+Z gives the hit points back and takes the mark off. When the damage of one line is pressed on two pages of yours at almost the same
+moment, the hit points change once and the second page says so; press again if you want it once more. The targets of an ability used on
+another scene are marked “on another scene” and take no damage here: add whom it hit here yourself. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
-you say otherwise; the player learns nothing of it. So does the caster when they stand in the area of their own ability. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
+you say otherwise; the player learns nothing of it. So does the caster when they stand in the area of their own ability. An ability that heals its caster has them in the window at once, with the whole of it. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
 damage and no saving throw until you give them a share, while healing raises them like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
 
 **Saving throws of the targets.** When the ability asks for a save, the same window reminds you which: “DEX save, DC 14 · half on a
@@ -412,7 +417,8 @@ zone**, then click the map. The card of a placed thing holds its behaviour: open
 ## Abilities
 
 Each is a card with an animation. **▶ For me** plays it on your screen only. Give an ability to a character in
-their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Abilities** (**Techniques** at a table with cursed energy); the player finds it in the slots of the bottom panel.
+their sheet: the tab **Character**, **Edit**, the block **Assign abilities** under **Abilities** (**Techniques** at a table with cursed energy); the player finds it in the slots of the bottom panel. A character with no
+abilities has **Add** there in **Play**, which opens that block; **Add** beside “No attacks.” makes the first attack the same way.
 
 For one of your own press **New** in **Abilities**, type a name and take a sample if you like. In its **Card** each field is saved as you
 leave it: what the players read, the target, the area, **To hit** (the attack of the sheet or dice of its own), **Damage or healing**

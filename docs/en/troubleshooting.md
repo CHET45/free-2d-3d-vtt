@@ -122,6 +122,8 @@ computer off. The table does not move to another scene meanwhile, so that nothin
   from the folder before.
 - **“The file … is overwritten: the table has a newer one”.** You edited a file by hand while the folder was away or had only just come
   back. Your edit is safe in the folder the message names. Copy what you need from there into the file: the table takes it over as usual.
+  Edit the files of `tables`, `objects`, `masks`, `walls`, `sketches` and `name-binds.json` only while the table is stopped: while it runs,
+  it writes them itself.
 - **“Another program holds a file of the campaign”.** Most often an open editor, an antivirus or OneDrive. Close it, or pause
   the syncing while you play.
 - **The table was closed too early.** The window says that the last changes are not saved. At the next start the table is as it was

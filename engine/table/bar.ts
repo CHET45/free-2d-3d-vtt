@@ -9,6 +9,7 @@ import { sameCell } from '../../shared/bar.ts';
 import type { BarCell, Id } from '../../shared/model.ts';
 import type { SheetOp } from '../../shared/protocol.ts';
 import type { CharGm, CharSheet } from '../../shared/view.ts';
+import { isPhone } from '../shell/phone.ts';
 import type { ShellGrid } from '../shell/shell.ts';
 import { barCells, cellInfo, type CellDeps } from './state/cells.ts';
 import { magicWords, statLabelsOf } from './state/magic.ts';
@@ -81,7 +82,8 @@ export function createBar(o: BarDeps): TableBar {
       }
       if (plan.rows > grid.rows()) grid.set(plan.rows, grid.cols());
       send(c, [{ at: plan.at, cell }]);
-      o.toast(t`${name}: на панели, ячейка ${plan.at + 1}`);
+      // a phone shows no cells: say where to look for it
+      o.toast(isPhone() ? t`${name}: на панели, ячейка ${plan.at + 1}. Ячейки видны на компьютере и планшете` : t`${name}: на панели, ячейка ${plan.at + 1}`);
       return true;
     },
     remove(charId, at) {

@@ -266,6 +266,24 @@ function measured(b, { stage, fixed = 500, labels = 120, chips = 110 }) {
   b.shell.relayout();
 }
 
+test('a tablet held upright has two rows of cells, till the player sets them himself', () => {
+  const b = bench();
+  const stage = (width, height) => {
+    Object.defineProperty(b.hud, 'clientHeight', { value: height, configurable: true });
+    measured(b, { stage: width });
+    return b.shell.grid.rows();
+  };
+  assert.deepEqual([stage(768, 1024), stage(1024, 768), stage(768, 600), stage(1280, 900)], [2, 1, 1, 1]);
+  assert.equal(stage(820, 1100), 2);
+  assert.equal(b.shell.hud.root.style.getPropertyValue('--rows'), '2');
+  b.shell.grid.set(1, 6);
+  assert.equal(b.shell.grid.rows(), 1);
+  b.shell.grid.reset();
+  assert.equal(b.shell.grid.rows(), 2);
+  b.shell.grid.set(3, 6);
+  assert.equal(b.shell.grid.rows(), 3);
+});
+
 test('the panel is one row of six cells until the player changes it; rows and cells are written on the panel', () => {
   const b = bench();
   assert.deepEqual([b.shell.grid.rows(), b.shell.grid.cols(), b.shell.grid.shownCols()], [1, 6, 6]);

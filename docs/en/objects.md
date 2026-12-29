@@ -126,7 +126,7 @@ under “Latest abilities”; or the ability leaves it by itself, when its file 
 
 Your **Next round** counts the rounds of every zone, and one whose term is over disappears. “‹”, one round back, returns
 the count of a zone that still stands; one that has disappeared comes back with Ctrl+Z. The label of a zone says
-“Barrier ∞” or “Fog 2/3”. Click it for the details and the button **Remove**, which you have and so does the player
+“Barrier ∞” or “Fog · 2 rounds left”. Click it for the details and the button **Remove**, which you have and so does the player
 whose ability left the zone.
 
 ## Taking back, and the scene as in its file

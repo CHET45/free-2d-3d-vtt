@@ -38,9 +38,9 @@ test('the block lists the lasting effects of the selected figurine, how long eac
   openTools(b);
   assert.ok(block(b));
   assert.ok(text(b.hud.querySelector('.sh-pop')).includes('ЭФФЕКТЫ · Илья Дружинин'));
-  assert.deepEqual(rows(b), ['Реакция: защита 1/1', 'Оберег ∞']);
+  assert.deepEqual(rows(b), ['Реакция: защита', 'Оберег']);
   const notes = [...b.hud.querySelectorAll('.sh-pop .gm-fx-row .mut')].map(text);
-  assert.deepEqual(notes, ['последний раунд', 'пока не снимут · игроки не видят']);
+  assert.deepEqual(notes, ['Идёт раунд 1/1 · последний раунд', 'пока не снимут · игроки не видят']);
   b.store.select('g1');
   dom.flush();
   assert.equal(block(b), null);

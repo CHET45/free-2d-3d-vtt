@@ -525,6 +525,7 @@ i.death-mark { cursor: default; }
   .sheet-row2 button.sh-chip { min-height: 40px; min-width: 40px; justify-content: center; }
   .sheet-body .sk, .sheet-body .ab, .sheet-body .sheet-ov { min-height: 40px; }
   .sheet-body :is(button.sh-chip, .sh-btn, .inp) { min-height: 40px; }
+  .sheet-body table.attacks .fld { display: inline-grid; place-content: center; min-width: 40px; min-height: 40px; box-sizing: border-box; }
   /* these stay as small as they look, the press reaches past them */
   .sheet-fold, .sheet-prof { position: relative; }
   .sheet-fold::after { content: ''; position: absolute; inset: -12px -6px -12px 0; }
@@ -561,6 +562,8 @@ i.death-mark { cursor: default; }
 .sheet-body .fld.sheet-ov { border: 0; color: inherit; font: inherit; margin-left: auto; }
 .sheet-body .sheet-add { margin-top: 4px; }
 .sheet-body .sheet-add:disabled { opacity: .45; cursor: default; }
+/* «Добавить» of an empty list in «Игра» stands beside the words that say it is empty */
+.sheet-body .sheet-no-attacks .sheet-fill { margin: 0 0 0 6px; }
 .ed-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 /* the tables: attacks, resources */
 .sheet-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -601,6 +604,7 @@ i.death-mark { cursor: default; }
   .sheet-bonus { flex-wrap: wrap; }
   .sheet-bonus .inp.mod { flex-basis: 170px; }
 }
+.sheet-jumps { display: flex; flex-wrap: wrap; gap: 6px; }
 .sheet-atk-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
 .ovpop .npop-row { display: flex; gap: 6px; margin-top: 8px; }
 .sheet-sec-edit .sheet-sec-title { flex: 1; font: 600 15px Georgia, 'Times New Roman', serif; }

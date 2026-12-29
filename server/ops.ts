@@ -17,6 +17,7 @@ import { setCounterTo, setPoints } from '../shared/vitals.ts';
 import { deepEqual } from '../shared/merge.ts';
 import { migrate } from '../shared/migrate.ts';
 import { blankAbility, defaultCharacter, ofPlayers } from '../shared/model.ts';
+import { keptStatLabels } from '../shared/stat-labels.ts';
 import type {
   Ability, AssetId, Bar, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
 } from '../shared/model.ts';
@@ -1046,7 +1047,18 @@ export function campaignPatch(w: World, a: Actor, patch: Requests['campaign:patc
     next.session = session + 1;
   } else if (patch.session !== undefined) next.session = patch.session;
   if (patch.title !== undefined) next.title = patch.title;
-  if (patch.statLabels !== undefined) next.statLabels = [...patch.statLabels];
+  if (patch.statLabels !== undefined) {
+    // typed by the GM, they are the GM's words from now on and no page translates them; typed back into the set a table
+    // of this language begins with, they follow the language of a page again
+    // the same list changes nothing: an untouched file stays in whichever language it began, and names typed before
+    // the mark existed stay without it
+    if (patch.statLabels.some((l, i) => l !== cur.statLabels[i])) {
+      const kept = keptStatLabels(cur.statLabels, cur.statLabelsOwn === true, patch.statLabels, cur.lang ?? 'ru');
+      next.statLabels = kept.labels;
+      if (kept.own) next.statLabelsOwn = true;
+      else delete next.statLabelsOwn;
+    }
+  }
   if (patch.wealth !== undefined) {
     // nothing written is no member at all, as in the file of a campaign that never named its levels
     if (patch.wealth.some((s) => s !== '')) next.wealth = [...patch.wealth];
@@ -1237,6 +1249,7 @@ export function castResolve(w: World, a: Actor, req: CastRequest, env: OpEnv, ru
   if (deals !== null) cast.deals = deals;
   if (also.length > 0) cast.also = also;
   if (self) cast.self = true;
+  if (ab.target.kind === 'self' && !ab.target.area) cast.onSelf = true;
   if (ab.roll?.save) {
     const dc = found.c ? namedDc(found.c.ceAbility, sheetCalc(found.c, () => true).ceDc) : null;
     cast.save = { ...ab.roll.save, ...(dc === null ? {} : { dc }) };

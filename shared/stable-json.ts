@@ -110,7 +110,7 @@ export const ORDER: {
   encounters: { keys: ['v', 'id', 'name', 'turns', 'gone', 'figures'], children: { figures: { keys: [], each: { keys: ['char', 'label', 'at', 'ry'], inline: true } } } },
   players: { keys: ['v', 'players', 'tv'], children: { players: { keys: [], each: { keys: ['name', 'key', 'helps'] } }, tv: { keys: ['key', 'sound'] } } },
   settings: {
-    keys: ['v', 'title', 'statLabels', 'wealth', 'policy', 'fog', 'dark', 'energy', 'diagonal', 'lang', 'session'],
+    keys: ['v', 'title', 'statLabels', 'statLabelsOwn', 'wealth', 'policy', 'fog', 'dark', 'energy', 'diagonal', 'lang', 'session'],
     children: { dark: { keys: ['when', 'range'] }, policy: { keys: ['claims', 'playerCreate', 'playerUploads', 'playerModels', 'playerDraw', 'anyDevice', 'maxOwned', 'playerMessages', 'showWounds'] } },
   },
   table: {

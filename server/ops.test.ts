@@ -890,6 +890,60 @@ describe('campaign:patch', () => {
     assert.equal((w.campaign as typeof w.campaign & { theme?: string }).theme, 'тёмная');
     assert.equal(code(campaignPatch(w, MIO, { title: 'x' })), 'forbidden');
   });
+
+  test('the names of the stats typed by the GM are marked as his own; the same list sent again marks nothing', () => {
+    const w = table();
+    assert.equal(code(campaignPatch(w, GM, { statLabels: [...w.campaign.statLabels] })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, undefined, 'a campaign as it began: its names follow the language of a page');
+    assert.equal(code(campaignPatch(w, GM, { statLabels: ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, true);
+    assert.equal(code(campaignPatch(w, GM, { title: 'Новая' })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, true);
+    // typed back into the set a table of this language begins with, they follow the language of a page again
+    const begun = ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР'];
+    assert.equal(code(campaignPatch(w, GM, { statLabels: begun })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, undefined);
+    // and the other way round on an English table: its own set is the English one, the Russian one is typed
+    assert.equal(code(campaignPatch(w, GM, { lang: 'en' })), 'ok');
+    assert.equal(code(campaignPatch(w, GM, { statLabels: ['Мощь', ...begun.slice(1)] })), 'ok');
+    assert.equal(code(campaignPatch(w, GM, { statLabels: begun })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, true, 'Russian names on an English table are the GM\'s own');
+    assert.equal(code(campaignPatch(w, GM, { statLabels: ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] })), 'ok');
+    assert.equal(w.campaign.statLabelsOwn, undefined);
+  });
+
+  test('a table begun in Russian and switched to English: one name typed leaves the other five English, and typed back the table is untouched', () => {
+    const w = table();
+    const begun = [...w.campaign.statLabels];
+    const english = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+    assert.equal(code(campaignPatch(w, GM, { lang: 'en' })), 'ok');
+    assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [begun, undefined], 'the file keeps the Russian set, unmarked');
+    // the same list of an untouched table changes nothing in the file
+    assert.equal(code(campaignPatch(w, GM, { statLabels: begun })), 'ok');
+    assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [begun, undefined]);
+    // the page sends the other five as the file has them; unmarked, they were English on every English page
+    assert.equal(code(campaignPatch(w, GM, { statLabels: ['MIGHT', ...begun.slice(1)] })), 'ok');
+    assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [['MIGHT', ...english.slice(1)], true]);
+    assert.equal(code(campaignPatch(w, GM, { statLabels: english })), 'ok');
+    assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [english, undefined]);
+  });
+
+  test('a campaign written before the mark existed: names of the GM\'s own without it are not written over when one is changed', () => {
+    const begun = [...table().campaign.statLabels];
+    for (const old of [['МОЩЬ', 'ПРОВ', 'ТЕЛО', 'УМ', 'ВОЛЯ', 'ШАРМ'], ['МОЩЬ', ...begun.slice(1)], ['MIGHT', 'DEX', 'CON', 'INT', 'WIS', 'CHA']]) {
+      for (const lang of ['ru', 'en', undefined] as const) {
+        const w = table();
+        w.campaign.statLabels = [...old];
+        if (lang !== undefined) w.campaign.lang = lang;
+        // the same list sent again leaves the file as it was written
+        assert.equal(code(campaignPatch(w, GM, { statLabels: [...old] })), 'ok');
+        assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [old, undefined]);
+        const sent = old.map((l, i) => (i === 1 ? 'ЛВК' : l));
+        assert.equal(code(campaignPatch(w, GM, { statLabels: sent })), 'ok');
+        assert.deepEqual([w.campaign.statLabels, w.campaign.statLabelsOwn], [sent, true], `${old.join(' ')} on a table of ${lang}`);
+      }
+    }
+  });
 });
 
 describe('renameOwner', () => {

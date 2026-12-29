@@ -13,8 +13,9 @@ import { mountHitDamage } from './hit-damage.ts';
 import { mountGiftBack } from './gift-back.ts';
 import { gmFigurineRows, gmVitalsChip } from './card-gm.ts';
 import { mountKeySheet } from './keys.ts';
-import { mountCampaignTitle, mountDiagonal, mountEnergySwitch, mountPlayerRights, mountStatLabels, mountTableLang, mountWealthTexts } from './campaign-rules.ts';
+import { mountCampaignTitle, mountDiagonal, mountEnergySwitch, mountLangPick, mountPlayerRights, mountStatLabels, mountTableLang, mountWealthTexts } from './campaign-rules.ts';
 import { mountCampaignSession } from './campaign-session.ts';
+import { watchListedPlayers } from './listed-players.ts';
 import { mountPartyTab } from './party-tab.ts';
 import { hideCode } from '../link-code.ts';
 import { noteHelper } from './helper-notice.ts';
@@ -27,7 +28,7 @@ import { mountPictures, pictureChoice } from './pictures.ts';
 import { mountShowPicture } from './show-picture.ts';
 import { mountSoundTab } from './sound-tab.ts';
 import { mountStorage } from './storage.ts';
-import { mountWorkshopDesk } from './workshop-desk.ts';
+import { mountWorkshopDesk, workshopRow } from './workshop-desk.ts';
 import { gmSheetExtra } from './sheet-gm.ts';
 import { mountPause, mountSwitches } from './switches.ts';
 import { mountEncounters } from './encounters.ts';
@@ -60,9 +61,10 @@ export interface GmTableOptions {
 }
 
 export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = {}): GmTableHosts {
+  watchListedPlayers(table);
   mountPartyTab(shell.addTab({ id: 'party', label: t('Партия'), title: t('Партия: хиты, Защита, пассивное Восприятие') }), table);
   const figurines = shell.addTab({ id: 'tokens', label: t('Фигурки') });
-  mountFigurines(figurines, table);
+  mountFigurines(figurines, table, workshopRow);
   // here and not in mountFigurines: the workshop shows that part too, and it has no server to ask
   const archives = div('gm-part');
   figurines.body.insertBefore(archives, figurines.body.lastElementChild);
@@ -112,6 +114,7 @@ export function attachGmTable(table: Table, shell: GmShell, o: GmTableOptions = 
   mountEnergySwitch(energy, table);
   mountDiagonal(diagonal, table);
   mountTableLang(tableLang, table);
+  mountLangPick(table);
   mountPictures(pictures);
   mountStorage(storage);
   mountServerLog(log);

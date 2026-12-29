@@ -39,7 +39,7 @@ async function sent(b, t) {
 
 test('the head carries a chip per condition, then «+ состояние»; another player\'s card shows neither', () => {
   const b = opened({ conditions: [{ id: 'poisoned', n: null, rounds: null }, { id: 'exhaustion', n: 2, rounds: null }, { id: 'Горит', n: null, rounds: { left: 1, of: 2 } }] });
-  assert.deepEqual(shownChips(b).map(text), ['Отравлен', 'Истощение 2', 'Горит · 2/2', '+ состояние']);
+  assert.deepEqual(shownChips(b).map(text), ['Отравлен', 'Истощение 2', 'Горит · последний раунд', '+ состояние']);
   b.table.openSheet({ char: 'akira', token: null });
   dom.flush();
   assert.equal(conds(b), null);
@@ -133,7 +133,7 @@ test('a chip opens its condition: the count, the rounds and «Снять»; each
   type(popBox(b).querySelector('input[aria-label="Раундов"]'), '3');
   click(byText(popBox(b), 'button', 'Задать'));
   dom.flush();
-  click(byText(conds(b), 'button', 'Истощение 3 · 1/3'));
+  click(byText(conds(b), 'button', 'Истощение 3 · ещё 3 р.'));
   dom.flush();
   click(byText(popBox(b), 'button', 'Снять'));
   dom.flush();

@@ -14,7 +14,7 @@ function bench(kept = new Map()) {
   const opener = document.createElement('button');
   document.body.appendChild(opener);
   let n = 0;
-  return { view, opener, show: (p) => handlers.picture(p && { id: `s${++n}`, ...p }) };
+  return { view, opener, show: (p) => handlers.picture(p && { id: `s${++n}`, ...p }), snapshot: (s) => handlers.snapshot?.(s) };
 }
 const overlay = () => document.querySelector('.shown-picture');
 const tab = (shiftKey = false) => press(document.activeElement, 'Tab', { shiftKey });
@@ -130,4 +130,22 @@ test('a reload opens again nothing this tab has had, closed or not; a tab that n
   dom.reset();
   bench().show(letter);
   assert.ok(overlay());
+});
+
+test('a player sent back to the door loses what was on his screen, shown to him or opened by himself; let in, he gets it again', () => {
+  const b = bench();
+  const letter = { id: 'p1', title: 'Письмо', text: 'слова', to: null };
+  b.show(letter);
+  assert.ok(overlay());
+  b.snapshot({ door: true });
+  assert.equal(overlay(), null);
+  b.snapshot({});
+  b.show(letter);
+  assert.ok(overlay(), 'still up at the table');
+  b.view.close();
+  b.view.open({ title: 'Из журнала', text: 'слова' });
+  b.snapshot({});
+  assert.ok(overlay(), 'any other snapshot leaves it');
+  b.snapshot({ door: true });
+  assert.equal(overlay(), null);
 });

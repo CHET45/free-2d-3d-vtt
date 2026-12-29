@@ -5,7 +5,8 @@ import { dom, byText, click, FakeEvent, press, text, type } from './fake-html.mj
 import { card, gm, settle, sheet, snapshot, tableBench, token } from './bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { defaultSettings, defaultSheetV2 } from '../../../shared/model.ts';
+import { defaultCharacter, defaultSettings, defaultSheetV2 } from '../../../shared/model.ts';
+import { sheetCalc } from '../../../shared/sheet-calc.ts';
 import { localDay } from '../state/records.ts';
 
 beforeEach(() => dom.reset());
@@ -759,6 +760,37 @@ test('an item with an attack or an ability has «на панель» on that lin
   t.mock.timers.tick(150);
   await settle();
   assert.deepEqual(ops(b).filter((op) => op.op === 'cell').map((op) => op.cell), [{ kind: 'attack', id: 'i3' }, { kind: 'item', id: 'i4' }]);
+});
+
+test('the attack of an item rolls from its card: a phone has no cells to roll it from', async (t) => {
+  const was = globalThis.matchMedia;
+  t.after(() => { globalThis.matchMedia = was; });
+  globalThis.matchMedia = () => ({ matches: true, media: '', addEventListener() {}, removeEventListener() {} });
+  const gun = { id: 'i3', name: 'Пистолет', qty: 1, where: 'hands', worn: false, note: '', bonuses: [], counter: null, by: 'аня', ability: null,
+    attack: { name: 'Выстрел', stat: 1, prof: true, hit: 1, damage: '1d10+2', range: '15 м', note: '' } };
+  const records = { ...RECORDS, inventory: { ...RECORDS.inventory, items: [gun] } };
+  // a bonus to every hit counts for the item too
+  const features = [{ id: 'f1', name: 'Меткость', source: 'feat', when: 'passive', text: '', counter: null, bonuses: [{ to: 'hit', ref: null, n: 2, stat: null }] }];
+  const b = owner(records);
+  b.delta({ chars: [sheet('yuli', 'Юлий', { ...defaultSheetV2('Аня'), rev: 9, records, calc: sheetCalc({ ...defaultCharacter('yuli', 'pc', 'Юлий', 'Аня', { color: '#888888', portrait: null }), features, records }, () => true) })] });
+  b.socket.answer('roll', () => ({ ok: true }));
+  openRec(b);
+  click(sectionButton(b, 'Инвентарь'));
+  dom.flush();
+  click(items(b)[0].querySelector('.rec-t'));
+  dom.flush();
+  const [hit, damage] = items(b)[0].querySelectorAll('.rec-roll');
+  assert.equal(text(hit), 'Выстрел +5');
+  assert.equal(text(damage), 'урон 1d10+2');
+  click(hit);
+  await settle();
+  click(damage);
+  await settle();
+  assert.deepEqual(b.socket.requests('roll').map((r) => r.from), [{ kind: 'attack', ref: 'item.i3' }, { kind: 'damage', ref: 'item.i3' }]);
+  assert.equal(b.socket.requests('roll')[0].formula, '1d20+5', 'the journal gets the number of the card');
+  click(byText(items(b)[0], 'button', 'на панель'));
+  dom.flush();
+  assert.match(b.toasts.at(-1), /ячейка 1\. Ячейки видны на компьютере и планшете$/);
 });
 
 test('a worn item put in the bag is not called worn, and «надеть» there puts it on the body; the player gives it bonuses, but not in a locked sheet', async (t) => {

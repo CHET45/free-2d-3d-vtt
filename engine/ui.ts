@@ -228,7 +228,8 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
       return;
     }
     const at = document.activeElement;
-    if (at === null || !typed(at)) ok.focus();
+    // the button stands at the end: on a low screen the card would open at its last lines
+    if (at === null || !typed(at)) ok.focus({ preventScroll: true });
   };
   const openHelp = () => {
     if (help.classList.contains('open')) return;
@@ -249,7 +250,16 @@ export function setupUI(root: HTMLElement, cfg: UIConfig, initial: Record<string
     for (const then of now) then();
   };
   ok.addEventListener('click', closeHelp);
-  help.addEventListener('click', (e) => e.target === help && closeHelp());
+  // A press beside the card closes it. One that was aimed at an attack or an ability of the bottom panel seen through the
+  // dimming, or at a button that only opens something, presses it too: the card of the first visit does not cost a
+  // newcomer a press. Only the buttons that say so with `data-through` take it: «Закончил ход», hit points, a gift or a
+  // saving throw are not pressed by somebody who meant to put the card away.
+  help.addEventListener('click', (e) => {
+    if (e.target !== help) return;
+    closeHelp();
+    const under = document.elementFromPoint?.(e.clientX, e.clientY)?.closest<HTMLElement>('button[data-through]:not(:disabled)');
+    if (under && !help.contains(under)) under.click();
+  });
   // The first key listener of the page, and it stops the event: the Escape that closes the card
   // must not go on to end a tool or close a panel behind it
   window.addEventListener('keydown', (e) => {
@@ -458,7 +468,8 @@ export function onFatal(fn: typeof aid): void {
   aid = fn;
 }
 
-export function showFatal(root: HTMLElement, title: string, text: string): void {
+/** Returns what takes it off again, for a page that came round by itself. */
+export function showFatal(root: HTMLElement, title: string, text: string): () => void {
   const box = el('div', 'fatal');
   const card = el('div', 'panel help-card');
   card.append(el('h2', '', title), el('p', '', text));
@@ -468,4 +479,5 @@ export function showFatal(root: HTMLElement, title: string, text: string): void 
   root.ownerDocument.getElementById(BOOT_ID)?.remove();
   document.body.classList.add('ready');
   aid(card);
+  return () => box.remove();
 }

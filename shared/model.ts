@@ -520,6 +520,11 @@ export interface CampaignSettings {
   session?: number;
   /** Exactly six; default ['СИЛ', 'ЛОВ', 'ТЕЛ', 'ИНТ', 'МДР', 'ХАР']. */
   statLabels: string[];
+  /**
+   * The GM has typed the names himself: every page shows them as typed. Absent (and in every older file): the set the
+   * campaign began with, which follows the language of the page (shared/stat-labels.ts).
+   */
+  statLabelsOwn?: boolean;
   /** What the levels of «Достаток» mean, from level 0 on, in the GM's own words; '' or absent: the sheet shows the number alone. */
   wealth?: string[];
   policy: Policy;
@@ -961,6 +966,13 @@ export interface AbilityRoll {
   hit?: string;
   /** A dice formula. Over the attack's damage. */
   damage?: string;
+  /**
+   * What of the caster's sheet is added to `damage`: 'ce' the modifier of the ability its spells or techniques come from (the
+   * one its save DC reads; nothing when the sheet names none), 'level' the level.
+   */
+  plus?: 'ce' | 'level';
+  /** The levels of the caster at which `damage` gets one more of its first dice: [5, 11, 17] of a 5e cantrip. */
+  grows?: number[];
   /** The dice of `damage` heal: only the words of the roll and of the GM's window change. */
   heals?: true;
   /** A rig state of the caster: the damage dice double for each step of it above the first, as it stands after the cast. */

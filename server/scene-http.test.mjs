@@ -159,8 +159,11 @@ test('with personal links given, the map and its picture are for those who hold 
     for (let i = 0; i < 100 && (await get('/scene/map.json')).status !== status; i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal((await get('/scene/map.json')).status, status);
   };
+  const entry = async () => (await get('/scene.json')).headers.get('x-entry');
+  assert.equal(await entry(), 'names');
   writeFileSync(roster, JSON.stringify({ v: 1, players: [{ name: 'Мио', key }] }));
   await until(403);
+  assert.equal(await entry(), null);
   assert.equal((await get(image)).status, 403);
   assert.equal((await get('/scene/map.json', { 'x-player-key': 'B'.repeat(22) })).status, 403);
   assert.equal((await get(image, { cookie: 'playerpass=zz' })).status, 403);

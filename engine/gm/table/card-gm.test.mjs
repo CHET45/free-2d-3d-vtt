@@ -81,7 +81,7 @@ test('«Состояние…» of the menu: a condition with its rounds in thre
   assert.deepEqual(b.socket.requests('token:patch'), [{ id: 'g1', conditions: [{ id: 'stunned', set: { rounds: 2 } }] }]);
   menu();
   press('Состояние…');
-  press('Ошеломлён · 1/2');
+  press('Ошеломлён · ещё 2 р.');
   press('Снять');
   assert.deepEqual(b.store.token('g1').conditions, []);
 });

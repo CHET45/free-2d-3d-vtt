@@ -71,7 +71,7 @@ npm run dev -- example-2d    # the same table over a flat map
 This is an early version, 0.x. It grew at one table and shows it:
 
 - the guide, the pages of the table and the server's window are in both languages. A new table takes the one of your
-  computer, and everybody may choose another in the menu “⋯”;
+  computer; the game master changes it for the whole table in the menu “⋯”, a player there for themselves;
 - the rules of the sheet follow D&D 5e. An addition for Jujutsu Kaisen (cursed energy, its techniques) is switched on in
   the settings. No other rules yet: they are part of the code;
 - the layout of the folders will change when rules and content become separate packs.

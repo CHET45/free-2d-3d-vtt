@@ -48,6 +48,29 @@ test('an opponent felled before the GM: the label names it and one press tells t
   assert.equal(steps.size, 1, 'one press is one step of Ctrl+Z');
 });
 
+test('the first thing that happens after the page came, or after its link came back, may be a fall: the label names it', () => {
+  const o = bench([foe('g1', 7), foe('g2', 7), foe('g3', 7)]);
+  o.put(foe('g1', 0, { rev: 2 }));
+  assert.match(text(o.label()), /Хитов не осталось: Гоблин 1\. /);
+  // the tablet slept and g2 was felled meanwhile: nobody else tells the GM of it
+  const comes = (tokens, more = {}) => {
+    o.b.connect({ ...snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { kind: 'npc', unique: false })], tokens }), ...more });
+    dom.flush();
+  };
+  comes([foe('g1', 0, { rev: 2, toldDown: true }), foe('g2', 0, { rev: 2 }), foe('g3', 7), foe('g4', 0)]);
+  assert.match(text(o.label()), /Хитов не осталось: Гоблин 2\. /, 'neither g1, told of, nor g4, brought in lying');
+  // the world begun anew, or another scene, opens with its dead in silence
+  comes([foe('g2', 7), foe('g3', 0)], { world: 'anew' });
+  assert.equal(o.label(), null);
+  o.put(foe('g2', 0, { rev: 2 }));
+  assert.match(text(o.label()), /Хитов не осталось: Гоблин 2\. /);
+  comes([foe('g2', 7), foe('g3', 7)], { world: 'anew' });
+  comes([foe('g2', 0), foe('g3', 7)], { scene: 'other', world: 'anew' });
+  assert.equal(o.label(), null);
+  o.put(foe('g3', 0, { rev: 2 }));
+  assert.match(text(o.label()), /Хитов не осталось: Гоблин 3\. /);
+});
+
 test('the label goes with the one it names: raised, taken off, told elsewhere; «×» closes it for good', () => {
   const o = bench([foe('g1', 7)]);
   const fall = (rev) => { o.put(foe('g1', 7, { rev })); o.put(foe('g1', 0, { rev: rev + 1 })); assert.ok(o.label()); };

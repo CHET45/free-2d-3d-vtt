@@ -113,6 +113,15 @@ test('every player character has a row with its numbers: the player and whether 
   ]);
 });
 
+test('a ready character given to a player is in the party like one made for him, a template with nobody is not', () => {
+  const given = gm('guard', 'Страж', { owner: 'Юки', vitals: vit(11, 11), calc: calc(16, 12), ...v2 });
+  const b = bench({}, { chars: [...chars().filter((c) => c.id !== 'guard'), given, gm('wolf', 'Волк')] });
+  assert.deepEqual(b.rows().map((r) => r.dataset.char ?? `игрок ${r.dataset.name}`), ['akira', 'ilya', 'free', 'guard', 'yuna']);
+  assert.deepEqual(cells(rowOf(b, 'guard')).slice(0, 4), ['СтражЮки · на связи', '− 11 / 11 +', '16', '12']);
+  // Юки has a character now: no row of a player with none
+  assert.deepEqual(partyRows(b.store).find((r) => r.name === 'Юки').chars, [{ id: 'guard', name: 'Страж', token: 't-guard' }]);
+});
+
 test('a table without cursed energy has no column for it', () => {
   const plain = chars().map((c) => ({ ...c, vitals: { ...c.vitals, counters: [] } }));
   assert.deepEqual([...bench({}, { chars: plain }).t.body.querySelectorAll('th')].map(text), ['Персонаж', 'Хиты', 'Защ.', 'Воспр.']);

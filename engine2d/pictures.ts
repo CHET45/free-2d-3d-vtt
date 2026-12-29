@@ -3,6 +3,7 @@
 // smaller copy of a large one (`FloorPicture.small`) is drawn just where the picture itself would be.
 
 import { createLeft } from '../engine/floors/left.ts';
+import { trackMap } from '../engine/loading/track.ts';
 import type { FloorPicture } from '../shared/map2d.ts';
 import type { DrawFrame } from './app.ts';
 
@@ -77,6 +78,8 @@ export function createPictures(src: () => string, first: HTMLImageElement, o: { 
           if (o.lost?.(key)) o.loaded();
           else o.failed();
         }, { once: true });
+        // the floor the page opens on: nothing stands in for it
+        trackMap(own);
         own.src = key;
         held.set(key, own);
       }

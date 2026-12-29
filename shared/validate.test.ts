@@ -1246,6 +1246,11 @@ test('an ability roll reads near, the normal distance of a weapon, in feet withi
   assert.deepEqual(read({ damage: '8d6', save: { stat: 1, half: true } }), { value: { damage: '8d6', save: { stat: 1, half: true } }, out: [] });
   assert.deepEqual(read({ save: { stat: 4 } }), { value: { save: { stat: 4 } }, out: [] });
   assert.deepEqual(read({ damage: '2d8+3', heals: true }), { value: { damage: '2d8+3', heals: true }, out: [] });
+  const grown = { damage: '1d8', plus: 'ce', grows: [5, 11, 17] };
+  assert.deepEqual(read(grown), { value: grown, out: [] });
+  for (const [bad, path] of [[{ plus: 'str' }, '/roll/plus'], [{ grows: [0] }, '/roll/grows/0'], [{ grows: [5, 5] }, '/roll/grows/1'], [{ grows: [] }, '/roll/grows']] as const) {
+    assert.ok(read({ damage: '1d8', ...bad }).out.some((i) => i.level === 'error' && i.path === path), path);
+  }
   assert.ok(read({ damage: '2d8', heals: false }).out.some((i) => i.level === 'error' && i.path === '/roll/heals'));
   for (const bad of [{ stat: 6 }, { stat: 'dex' }, { half: true }, { stat: 1, half: false }, 'dex']) {
     assert.ok(read({ save: bad }).out.some((i) => i.level === 'error' && i.path.startsWith('/roll/save')), `save ${JSON.stringify(bad)} is refused`);

@@ -234,8 +234,9 @@ export function mountShowPicture(table: Table): () => void {
       <div class="gm-show-row">${card >= 0 ? html`<button type="button" class="btn" ?disabled=${busy || card === 0} @click=${() => void move(-1)}>${t('Раньше')}</button>
           <button type="button" class="btn" ?disabled=${busy || card === deck.length - 1} @click=${() => void move(1)}>${t('Позже')}</button>
           <button type="button" class="btn" ?disabled=${busy} @click=${() => void move(null)}>${t('Убрать из колоды')}</button>`
-        : picture === null ? nothing : html`<button type="button" class="btn" ?disabled=${busy} @click=${() => void add()}>${t('В колоду')}</button>`}
+        : picture === null ? nothing : html`<button type="button" class="btn" ?disabled=${busy} title=${t('Отложить эту картинку с подписью, чтобы показать позже')} @click=${() => void add()}>${t('В колоду')}</button>`}
         ${picturesButton(t('Несколько в колоду…'), busy, (files) => void addFiles(files))}</div>
+      ${deck.length === 0 ? html`<p class="gm-note gm-deck-what">${t('Колода: картинки, приготовленные до игры. Во время игры их показывают по одной, не выбирая файл.')}</p>` : nothing}
       ${takeOff()}
     </div>`;
   };

@@ -14,9 +14,11 @@ export interface UndoHead { back: UndoTop | null; again: UndoTop | null }
  * 'turns': the order of turns went on; 'door': the door was moved since. Of a thing handed over: 'spent': the one who had it
  * has it no more, and nothing came back; 'less': he had only a part of it left, and that part came back; 'edited': it came back as it
  * was given, without what was written on it since; 'bag': no room on the sheet it goes to, and it stays where it is;
- * 'other': under its id stands a thing of another name or with other gifts, which stays.
+ * 'other': under its id stands a thing of another name or with other gifts, which stays;
+ * 'cell': the thing came back, its cell found no place on a full panel; 'unkept': the journal takes no write, and after a restart the
+ * line will not know that the thing went back.
  */
-export interface UndoLeft { why: 'changed' | 'part' | 'there' | 'gone' | 'over' | 'full' | 'turns' | 'door' | 'spent' | 'less' | 'edited' | 'bag' | 'other'; who: string }
+export interface UndoLeft { why: 'changed' | 'part' | 'there' | 'gone' | 'over' | 'full' | 'turns' | 'door' | 'spent' | 'less' | 'edited' | 'bag' | 'other' | 'cell' | 'unkept'; who: string }
 
 export interface UndoRequests {
   /**
@@ -24,7 +26,8 @@ export interface UndoRequests {
    * step the button showed; refused 'stale' when another one is on top by now. `done` false: nothing of the step was
    * left to take back, and it is forgotten. Any request may carry `step` beside its own members (as `rid`, not part of
    * the request): the GM's requests with the same one are one step. That of «Урон целям» names the line of the cast
-   * (shared/step.ts `castStep`), which wears `JournalCast.gm.dealt` while the step stands.
+   * (shared/step.ts `castStep`), which wears `JournalCast.gm.dealt` while the step stands; with a number of presses its
+   * page knew of, it is refused 'dealt' when more of them stand by now.
    */
   'undo:step': { req: { n: string; again?: boolean }; res: { label: string; done: boolean; left: UndoLeft[] } };
 }

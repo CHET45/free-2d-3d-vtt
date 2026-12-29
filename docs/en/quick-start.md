@@ -32,8 +32,9 @@ starts again by itself. If a step did not work: [If something goes wrong](../../
 `start.cmd example` opens the 3D example, `start.cmd example-crypt` a crypt with walls, doors and a secret room. The table takes
 port 3000, or the next free one when another program has it. A port of your choice: `start.cmd example-2d --port 3001`.
 
-The table speaks English and Russian. A new one takes the language of your computer; **Settings** → **Table language for new
-players** changes it for everybody, the menu **⋯** at the bottom right for one browser.
+The table speaks English and Russian. A new one takes the language of your computer. The menu **⋯** at the bottom right of
+the game master's page changes it for the whole table: your page, the server's window and every player who chose none. The
+same menu on a player's page changes that page alone, and a player's own choice stays.
 
 ## 2. Look around as the game master
 

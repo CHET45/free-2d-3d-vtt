@@ -8,6 +8,7 @@ import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { energyCounter } from '../../../shared/cursed-energy.ts';
 import { sameName } from '../../../shared/ids.ts';
+import { ofPlayers } from '../../../shared/model.ts';
 import type { Counter, DeathSaves, Id } from '../../../shared/model.ts';
 import { deathSavesShown } from '../../../shared/rest.ts';
 import type { Hp } from '../../../shared/view.ts';
@@ -28,11 +29,11 @@ export interface PartyRow {
   name: string;
   /** Has a screen open now. */
   online: boolean;
-  /** Player characters this name owns, with the figurine this page holds of each; null: none on the scene. */
+  /** The characters this name owns, with the figurine this page holds of each; null: none on the scene. */
   chars: Array<{ id: Id; name: string; token: Id | null }>;
 }
 
-/** One row per player, by name key: every name on the line, every owner of a player character. */
+/** One row per player, by name key: every name on the line, every owner of a character, a ready one given to him too. */
 export function partyRows(store: TableStore): PartyRow[] {
   const rows: PartyRow[] = [];
   const row = (name: string): PartyRow => {
@@ -45,7 +46,7 @@ export function partyRows(store: TableStore): PartyRow[] {
   };
   for (const r of store.roster()) if (r.screens > 0) row(r.name).online = true;
   for (const c of store.chars()) {
-    if (c.kind === 'pc' && c.owner) row(c.owner).chars.push({ id: c.id, name: c.name, token: store.tokensOf(c.id)[0]?.id ?? null });
+    if (c.owner) row(c.owner).chars.push({ id: c.id, name: c.name, token: store.tokensOf(c.id)[0]?.id ?? null });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
@@ -74,7 +75,7 @@ export function partyLines(store: TableStore): PartyLine[] {
   const online = (name: string | null) => name !== null && store.roster().some((r) => r.screens > 0 && sameName(r.name, name));
   const lines: PartyLine[] = [];
   for (const c of store.chars()) {
-    if (c.kind !== 'pc') continue;
+    if (!ofPlayers(c)) continue;
     const token = store.tokensOf(c.id)[0]?.id ?? null;
     const sheet = hasSheet(c) ? c : null;
     const ce = sheet ? energyCounter(store.countersOf({ char: c.id, token: null })) : null;

@@ -26,6 +26,7 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Сохранено в браузере': 'Saved in this browser',
   'Проверяем локальный черновик…': 'Looking for a saved draft…',
   'Черновик восстановлен': 'Your draft is back',
+  'Мастерская открыта в двух вкладках, а черновик в браузере один: теперь в нём то, что в другой вкладке. Здесь ничего не пропало, но скачайте персонажа, прежде чем закрыть или обновить эту вкладку.': 'The workshop is open in two tabs, and the browser keeps one draft: it now holds what the other tab has. Nothing here is lost, but download the character before you close or reload this tab.',
   'Не удалось восстановить черновик. {0}': 'The draft could not be brought back. {0}',
   'Черновик не сохранён. Скачайте файл персонажа. {0}': 'The draft is not saved. Download the character file. {0}',
   'Песочница не сохранена в браузере. {0}': 'The sandbox is not saved in this browser. {0}',
@@ -44,6 +45,12 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Инструкция подготовлена для скачивания': 'The guide is ready to download',
   'Инструкция не загрузилась. {0}': 'The guide did not load. {0}',
   'Архив подготовлен для скачивания': 'The archive is ready to download',
+  // served by a table to its GM (at-table.ts)
+  'Персонажа кампании откройте в консоли ведущего: «Фигурки» → «⋯» у его имени → «Править в мастерской».': 'Open a character of the campaign from the GM’s console: “Figures” → “⋯” by the name → “Edit in the workshop”.',
+  'Отправить в кампанию': 'Send to the campaign',
+  'из кампании': 'from the campaign',
+  'В мастерской остались правки персонажа «{0}», которых нет ни в файле, ни в кампании. Открыть персонажа из кампании и потерять их? «Отмена» вернёт вас к этим правкам.': 'The workshop still holds edits of “{0}” that are neither in a file nor in the campaign. Open the character from the campaign and lose them? “Cancel” takes you back to those edits.',
+  'Персонаж из кампании не открылся. {0}': 'The character from the campaign did not open. {0}',
   'Папка персонажа больше 96 МиБ': 'The character folder is over 96 MiB',
 
   // ── «Внешность» ──
@@ -91,6 +98,9 @@ export const EN_WORKSHOP: Readonly<Record<string, string>> = {
   'Броски и правила применения': 'Rolls and rules of use',
   'Формула попадания': 'Hit formula',
   'Формула урона': 'Damage formula',
+  'Прибавить к урону или лечению': 'Add to the damage or healing',
+  'Модификатор заклинаний или техник': 'Modifier of spells or techniques',
+  'Уровни, с которых кубиком больше (через запятую)': 'Levels with one more die (separated by commas)',
   'Атаки листа (ID через запятую)': 'Attacks of the sheet (ids, comma between)',
   'Состояние для удвоения урона': 'State that doubles the damage',
   'Ближняя дальность, фт': 'Normal range, ft',

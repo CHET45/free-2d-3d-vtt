@@ -7,8 +7,9 @@ import { createTable, type LookEditorHandle, type UploadResult } from '../table/
 import { infoTip, moreHelp } from '../table/ui/info-tip.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
 import { heard, lang, LANGS, setLang, t } from '../../shared/i18n.ts';
-import { PORTABLE_LIMITS, portableAssetIds, type PortableCharacter } from '../../shared/portable.ts';
+import { PORTABLE_LIMITS, portableAssetIds, readPortableFile, type PortableCharacter } from '../../shared/portable.ts';
 import { LIMITS } from '../../shared/limits.ts';
+import { characterArchiveName } from '../../shared/file-name.ts';
 import { blankCharacter, checked, exportDocument, localOwner, openFile, openFolder, openNotices } from './document.ts';
 import { mountAbilityEditor } from './ability-editor.ts';
 import { thingPreview } from './thing-preview.ts';
@@ -18,13 +19,17 @@ import { attachDice } from '../dice/attach.ts';
 import { attachTurns } from '../table/turns.ts';
 import { decodeMedia, uploadMedia } from './media.ts';
 import { mountSandboxGm } from './gm-mount.ts';
+import { atTable } from './at-table.ts';
 import type { SandboxState } from './sandbox-world.ts';
 import { CASTER, workshopSession, type View } from './session.ts';
-import { draftStorage, sandboxStorage, type Draft } from './storage.ts';
+import { draftStorage, draftTabs, sandboxStorage, type Draft } from './storage.ts';
 import { ownRigs } from './look-rigs.ts';
 
 // the «i» marks of this page in English, a piece of the bundle of its own
 if (lang() === 'en') void import('./lang/help-en.ts').then((m) => moreHelp(m.HELP_WORKSHOP_EN), () => {});
+
+/** Served by a table to its GM (tools/build-workshop.mjs --table), not the page anyone opens on the web. */
+declare const __AT_TABLE__: boolean;
 
 /** How the sandbox is looked at, kept in the browser: as the GM (default) or as the player. */
 const VIEW_KEY = 'wk-view';
@@ -52,6 +57,8 @@ export function mountWorkshop(ctx: AppContext) {
   welcome.className = 'wk-welcome';
   document.body.append(welcome);
   let filename = '';
+  /** The character differs from what was opened, downloaded or sent last. */
+  let changed = false;
   let notices: string[] = [];
   let state = '';
   let failure = '';
@@ -61,6 +68,9 @@ export function mountWorkshop(ctx: AppContext) {
   let busy = true;
   let storageFlight: Promise<void> = Promise.resolve();
   let saveVersion = 0;
+  /** Another tab has put its character in the place of this one. */
+  let overwritten = false;
+  const tabs = draftTabs(() => { if (session.document()) { overwritten = true; paint(); } });
   let look: LookEditorHandle | undefined;
   let urls = new Map<string,string>();
   const inflight = new Set<Promise<UploadResult>>();
@@ -77,7 +87,8 @@ export function mountWorkshop(ctx: AppContext) {
   folderPicker.setAttribute('aria-label',t('Открыть папку персонажа'));
   folderPicker.hidden = true;
   document.body.append(folderPicker);
-  const session = workshopSession(() => { save(); paint(); }, { view });
+  const session = workshopSession(() => { changed = true; campaign?.edited(); save(); paint(); }, { view });
+  const campaign = __AT_TABLE__ ? atTable({ refresh: () => paint(), sent: () => { changed = false; save(); } }) : null;
   session.onSandbox(keepSandbox);
   /** The newest state of the sandbox goes to the browser; older ones still waiting are skipped. */
   function keepSandbox(sandbox: SandboxState) {
@@ -94,13 +105,15 @@ export function mountWorkshop(ctx: AppContext) {
   function save() {
     const bundle=session.document();
     if (!bundle) return;
-    const draft: Draft = { bundle, filename, notices: [...notices] };
+    const draft: Draft = { bundle, filename, notices: [...notices], changed };
     const version=++saveVersion;
     state=t('Сохраняется…');
     storageFlight=storageFlight.then(async () => {
       if (version!==saveVersion) return;
       try {
         await storage.save(draft);
+        overwritten=false;
+        tabs.wrote();
         if (version===saveVersion) { state=t('Сохранено в браузере'); savingError=''; }
       } catch (e) {
         savingError=t`Черновик не сохранён. Скачайте файл персонажа. ${message(e)}`;
@@ -111,7 +124,7 @@ export function mountWorkshop(ctx: AppContext) {
   }
 
   // a dead link is worse than none: a copy of the workshop with no guide beside it does not name one
-  void fetch(GUIDE_URL,{method:'HEAD'}).then(r=>{ hasGuide=r.ok; if(hasGuide) paint(); },()=>{});
+  if (!__AT_TABLE__) void fetch(GUIDE_URL,{method:'HEAD'}).then(r=>{ hasGuide=r.ok; if(hasGuide) paint(); },()=>{});
 
   function alertUser(text: string) { failure=text; paint(); ctx.ui.flashHint(text.split('\n')[0]); }
   const clock={now:Date.now,synced:true,whenSynced:async()=>{},measure:async()=>{},dispose(){}};
@@ -193,7 +206,7 @@ export function mountWorkshop(ctx: AppContext) {
     const missing=doc.character.abilities.filter(id=>!doc.abilities.some(a=>a.id===id)).concat(
       portableAssetIds(doc.character).filter(id=>!doc.assets.some(a=>a.id===id)));
     const rig=doc.character.look.rig;
-    return [...notices,...(missing.length ? [t`В листе отсутствуют определения или медиа: ${missing.join(', ')}. Откройте полный экспорт ведущего либо замените недостающие данные.`] : []),
+    return [...notices,...(overwritten ? [t('Мастерская открыта в двух вкладках, а черновик в браузере один: теперь в нём то, что в другой вкладке. Здесь ничего не пропало, но скачайте персонажа, прежде чем закрыть или обновить эту вкладку.')] : []),...(missing.length ? [t`В листе отсутствуют определения или медиа: ${missing.join(', ')}. Откройте полный экспорт ведущего либо замените недостающие данные.`] : []),
       ...(doc.character.look.kind==='rig' && rig && !Object.hasOwn(ctx.def.rigs?.rigs ?? {},rig) ? [t`Риг «${rig}» недоступен на полигоне. Его идентификатор сохранён.`] : [])];
   }
   function sheet() { const c=session.document()?.character; if(c) table.openSheet({char:c.id,token:CASTER}); }
@@ -207,7 +220,8 @@ export function mountWorkshop(ctx: AppContext) {
     if(!doc) render(html`<main class="wk-start"><h1>${t('Мастерская персонажа')}</h1><p>${t('Откройте файл персонажа, чтобы изменить лист и испытать его способности на полигоне.')}</p>
       <div class="wk-actions"><button class="wk-primary" ?disabled=${busy} @click=${()=>picker.click()}>${t('Открыть файл')}</button>
       <button ?disabled=${busy} @click=${()=>folderPicker.click()}>${t('Открыть папку')}</button>
-      <button ?disabled=${busy} @click=${()=>void action(()=>replace({bundle:blankCharacter(),filename:t('Новый персонаж'),notices:[]},true))}>${t('Создать персонажа')}</button></div>
+      <button ?disabled=${busy} @click=${()=>void action(()=>replace({bundle:blankCharacter(),filename:t('Новый персонаж'),notices:[],changed:false},true))}>${t('Создать персонажа')}</button></div>
+      ${campaign ? html`<p>${t('Персонажа кампании откройте в консоли ведущего: «Фигурки» → «⋯» у его имени → «Править в мастерской».')}</p>` : nothing}
       <p class="wk-guide-link" ?hidden=${!hasGuide}><a href=${GUIDE_URL} target="_blank" rel="noopener">${t('Гайд с картинками: что и где менять')}</a></p>
       <p class="wk-lang" role="group" aria-label=${t('Язык страницы')}>${LANGS.map(([id,name])=>html`<button type="button" lang=${id} aria-pressed=${String(id===lang())} @click=${()=>id!==lang()&&setLang(id)}>${name}</button>`)}</p>
       <small role="status">${state}</small>${feedback}</main>`,welcome);
@@ -219,7 +233,9 @@ export function mountWorkshop(ctx: AppContext) {
       <button ?disabled=${busy} @click=${clearSandbox}>${t('Очистить песочницу')}</button>${infoTip('wk.sandbox')}</div>
       <div class="wk-actions"><button ?disabled=${busy} @click=${()=>picker.click()}>${t('Открыть файл')}</button>
       <button ?disabled=${busy} @click=${()=>folderPicker.click()}>${t('Открыть папку')}</button>
-      <button class="wk-primary" ?disabled=${busy} @click=${()=>void action(download)}>${t('Скачать персонажа')}</button></div>
+      <button class=${campaign ? '' : 'wk-primary'} ?disabled=${busy} @click=${()=>void action(download)}>${t('Скачать персонажа')}</button>
+      ${campaign ? html`<button class="wk-primary" ?disabled=${busy || campaign.busy()} @click=${()=>void action(send)}>${t('Отправить в кампанию')}</button>` : nothing}</div>
+      ${campaign?.panel() ?? nothing}
       <div class="wk-actions wk-guide"><a class="wk-link" ?hidden=${!hasGuide} href=${GUIDE_URL} target="_blank" rel="noopener">${t('Гайд')}</a><button @click=${()=>void copyGuide()}>${t('Инструкция для ИИ')}</button>
       <button @click=${()=>void saveGuide()}>${t('Скачать её файлом')}</button>${infoTip('wk.aiGuide')}</div>
       ${warnings(doc).map(w=>html`<p class="wk-warning" role="status">${w}</p>`)}${feedback}`,panel);
@@ -247,6 +263,7 @@ export function mountWorkshop(ctx: AppContext) {
     table.slots.aim?.cancel(); dock.hide();look?.dispose();look=undefined;
     const previous=urls; urls=next;
     filename=draft.filename;
+    changed=draft.changed !== false;
     notices=[...draft.notices];
     if(draft.bundle.character.owner===null) notices.push(t`В исходном листе нет владельца. Личные записи мастерской сохраняются за владельцем «${localOwner}».`);
     preview.clear();
@@ -294,12 +311,20 @@ export function mountWorkshop(ctx: AppContext) {
     catch(e) { alertUser(t`Инструкция не загрузилась. ${message(e)}`); }
     paint();
   }
+  async function send() {
+    await drain();
+    await campaign!.send(await exportDocument(session.document()!));
+    // the panel is short: what the campaign answers stands below its buttons
+    panel.querySelector('.wk-send')?.scrollIntoView({block:'nearest'});
+  }
   async function download() {
     await drain();
     const doc=session.document()!;
     const g=await guide();
     const zip=await exportDocument(doc,[{name:g.name,bytes:new TextEncoder().encode(g.text)}]);
-    giveFile(doc.character.id+'.character.zip',zip,'application/zip');
+    changed=false;
+    save();
+    giveFile(characterArchiveName(doc.character.name,doc.character.id),zip,'application/zip');
     state=t('Архив подготовлен для скачивания');
   }
   picker.onchange=()=>{
@@ -309,7 +334,7 @@ export function mountWorkshop(ctx: AppContext) {
       const result=await openFile(new Uint8Array(await file.arrayBuffer()),session.document()??undefined);
       const bundle=checked(result);
       const notes=result.ok ? openNotices(result.warnings) : [];
-      await replace({bundle,filename:file.name,notices:notes},true);
+      await replace({bundle,filename:file.name,notices:notes,changed:false},true);
     });
   };
   folderPicker.onchange=()=>{
@@ -320,12 +345,27 @@ export function mountWorkshop(ctx: AppContext) {
       const result=await openFolder(files);
       const bundle=checked(result);
       const notes=result.ok ? openNotices(result.warnings) : [];
-      await replace({bundle,filename:files[0].path.split('/')[0],notices:notes},true);
+      await replace({bundle,filename:files[0].path.split('/')[0],notices:notes,changed:false},true);
     });
   };
+  /** The character the address asks for, out of the campaign; false when the draft of this browser stays instead. */
+  async function fromCampaign(draft: Draft|undefined): Promise<boolean> {
+    const id=campaign?.asked();
+    if (!id) return false;
+    if (draft && draft.changed!==false && !confirm(t`В мастерской остались правки персонажа «${draft.bundle.character.name}», которых нет ни в файле, ни в кампании. Открыть персонажа из кампании и потерять их? «Отмена» вернёт вас к этим правкам.`)) return false;
+    try {
+      const result=await readPortableFile(await campaign!.take(id));
+      const bundle=checked(result);
+      await replace({bundle,filename:t('из кампании'),notices:result.ok ? openNotices(result.warnings) : [],changed:false},true);
+      return true;
+    } catch(e) { failure=t`Персонаж из кампании не открылся. ${message(e)}`;return false; }
+  }
   state=t('Проверяем локальный черновик…');paint();
   void (async()=>{
-    try { const draft=await storage.read();if(draft) await replace(draft,false);else state=''; }
+    try {
+      const draft=await storage.read().catch((e:unknown)=>{ savingError=t`Не удалось восстановить черновик. ${message(e)}`;return undefined; });
+      if(!await fromCampaign(draft)) { if(draft) await replace(draft,false);else state=''; }
+    }
     catch(e){ savingError=t`Не удалось восстановить черновик. ${message(e)}`;state=''; }
     finally {busy=false;paint();}
   })();

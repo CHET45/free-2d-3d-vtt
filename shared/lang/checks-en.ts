@@ -246,6 +246,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'это character.json из архива: откройте весь архив .character.zip': 'this is character.json out of an archive: open the whole .character.zip',
   'эта мастерская читает файлы персонажа версий 1 и 2': 'this workshop reads character files of versions 1 and 2',
   'неизвестное поле пропущено': 'an unknown field is left out',
+  'поле пропущено: ожидалось true': 'the field is left out: true was expected',
   'в старом листе нет id, выбран {0}': 'the old sheet has no id, {0} is chosen',
   'недопустимый id': 'an id that is not allowed',
   'слишком глубокая вложенность JSON': 'the JSON is nested too deep',
@@ -326,7 +327,6 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'V Военное': 'V Military',
   'Портрет': 'Portrait',
   'Ночное зрение': 'Night vision',
-  'Атаки': 'Attacks',
   'ступень {0}': 'tier {0}',
   'высота {0} м': 'height {0} m',
 

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import type { Issue, Result } from '../../shared/issue.ts';
 import type { MergeSpec } from '../../shared/merge.ts';
 import type { Collection, Id } from '../../shared/model.ts';
@@ -1286,6 +1288,94 @@ test('flushSync writes what waits in memory before it returns', async () => {
   store.flushSync();
   assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 7 })));
   store.close();
+});
+
+/** The next rename onto `file` hangs: `meanwhile` runs, and only then the system does it. */
+function hangingRename(t: TestContext, file: string, meanwhile: () => void): void {
+  const real = fs.promises.rename;
+  const put = (value: unknown) => {
+    Object.defineProperty(fs.promises, 'rename', { value, configurable: true, writable: true });
+    syncBuiltinESMExports();
+  };
+  t.after(() => put(real));
+  let once = true;
+  put(async (from: string, to: string) => {
+    await null;
+    if (once && to === file) {
+      once = false;
+      meanwhile();
+    }
+    return real(from, to);
+  });
+}
+
+test('a write that hung through a flushSync and got there after it: the table goes on with the newest value, and edits by hand are taken as ever', async (t) => {
+  const r = room();
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  hangingRename(t, r.file('rin.json'), () => {
+    void store.put('rin', sheet({ hp: 3 }));
+    store.flushSync();
+    assert.equal(r.text('rin.json'), printSheet(sheet()), 'nothing goes under a rename that is on its way');
+  });
+  void store.put('rin', sheet({ hp: 2 }));
+  await settle(store);
+  assert.equal(store.get('rin')?.hp, 3);
+  assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 3 })));
+  assert.deepEqual(r.changes.map((c) => c.kind), [], 'its own bytes are nobody\'s edit');
+  assert.deepEqual(r.copies('rin').filter((n) => /\.(outside|overridden|pending)\./.test(n)), []);
+  assert.equal(store.unsaved(), false);
+  // the same text as the write that hung, put there by hand: an edit
+  r.write('rin.json', printSheet(sheet({ hp: 2 })));
+  await settle(store);
+  assert.equal(store.get('rin')?.hp, 2);
+  assert.deepEqual(r.changes.map((c) => [c.kind, c.fields]), [['outside', ['/hp']]]);
+  store.close();
+});
+
+test('an edit by hand right after the write that hung got there is merged with what the table holds', async (t) => {
+  const r = room();
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  let hung = false;
+  const file = r.file('rin.json');
+  hangingRename(t, file, () => {
+    void store.put('rin', sheet({ hp: 3 }));
+    store.flushSync();
+    hung = true;
+  });
+  const real = fs.promises.rename;
+  Object.defineProperty(fs.promises, 'rename', { configurable: true, writable: true, value: async (from: string, to: string) => {
+    await real(from, to);
+    // the other program saves the moment those bytes are there, before the server hears of its own rename
+    if (hung && to === file) {
+      hung = false;
+      r.write('rin.json', printSheet(sheet({ hp: 2, notes: 'рукой' })));
+    }
+  } });
+  syncBuiltinESMExports();
+  void store.put('rin', sheet({ hp: 2 }));
+  // the write that finds the edit, the look at it, the write of both
+  for (let i = 0; i < 10; i++) await settle(store);
+  assert.deepEqual([store.get('rin')?.hp, store.get('rin')?.notes], [3, 'рукой']);
+  assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 3, notes: 'рукой' })));
+  store.close();
+});
+
+test('a table that is closed writes nothing after a write that hung: what is newer waits in backups', async (t) => {
+  const r = room();
+  r.write('rin.json', printSheet(sheet()));
+  const { store } = await open(r);
+  hangingRename(t, r.file('rin.json'), () => {
+    void store.put('rin', sheet({ hp: 3 }));
+    store.flushSync();
+    store.close();
+  });
+  void store.put('rin', sheet({ hp: 2 }));
+  await store.flush();
+  assert.equal(r.text('rin.json'), printSheet(sheet({ hp: 2 })));
+  const kept = r.copies('rin').filter((n) => n.endsWith('.pending.json'));
+  assert.deepEqual(kept.map((n) => r.copyText('rin', n)), [printSheet(sheet({ hp: 3 }))]);
 });
 
 test('after close the poller reports nothing', async () => {

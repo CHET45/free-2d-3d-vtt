@@ -55,7 +55,8 @@ function open({ encounters, tokens = TOKENS, chars = CHARS } = {}) {
 test('the block is folded over the quick NPC, and an older server that keeps none leaves it empty', () => {
   const b = open();
   const page = b.shell.panel.querySelector('.gm-page[data-tab="tokens"]');
-  assert.ok(page.children[1].contains(b.block));
+  const parts = [...page.children];
+  assert.equal(parts.findIndex((p) => p.contains(b.block)) + 1, parts.findIndex((p) => p.classList.contains('gm-figs')));
   assert.equal(b.block.querySelectorAll('.gm-enc').length, 0);
   assert.equal(text(b.block.querySelector('summary')), 'Заготовки встреч');
 });
@@ -70,6 +71,12 @@ test('the chosen figurines go to the server under a name; players’ characters 
   await b.submit(form);
   assert.equal(form.querySelector('input').getAttribute('aria-invalid'), 'true', 'a name is needed');
   assert.deepEqual(b.socket.requests('encounter:save'), []);
+  // in words too, and with the field in hand: a red border alone was taken for a button that does nothing
+  assert.equal(text(b.block.querySelector('[role="alert"]')), 'Сначала назовите встречу: впишите название в поле «Название встречи».');
+  assert.equal(document.activeElement, form.querySelector('input'));
+  type(form.querySelector('input'), 'С');
+  dom.flush();
+  assert.equal(b.block.querySelector('[role="alert"]'), null, 'gone with the first letter');
   b.socket.answer('encounter:save', () => ({ ok: true, id: 'pack', left: 1 }));
   type(form.querySelector('input'), ' Стая у брода ');
   await b.submit(form);

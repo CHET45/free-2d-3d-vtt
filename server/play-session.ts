@@ -22,7 +22,7 @@ import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
 import { clearConditionHistory } from './conditions.ts';
 import { clearEffectHistory } from './effects.ts';
-import { givenUp, makeFolderSync } from './store/atomic.ts';
+import { givenUp, inPlace, makeFolderSync, reason, undoneText } from './store/atomic.ts';
 import type { Id, Settings } from '../shared/model.ts';
 import { cutSession, filesAhead } from './chronicle-files.ts';
 
@@ -443,6 +443,8 @@ export function openPlaySessions(o:{
         }
         if(req.rev!==state.rev) return {ok:false,code:'stale',msg:'Состояние сессии уже изменилось.'};
         // All guarded disk writes and the in-memory commit below are synchronous, so even file pollers cannot interleave.
+        // a file that went with its folder is not one somebody changed
+        inPlace(file);
         const current=bytes(file);
         const goesOn=carrying!==undefined;
         if((current===null?null:hash(current))!==tag) return {ok:false,code:'stale',msg:'Сохранённый снимок изменён вне стола; действие отменено.'};
@@ -462,7 +464,7 @@ export function openPlaySessions(o:{
           try {write(starting,start);} catch(e) {undo();throw e;}
           baseline=start;state=starting;
           chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
-          if(o.chronicle!==false&&chronicle?.file()===null) {undo();chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
+          if(o.chronicle!==false&&chronicle?.file()===null) {const why=undoneText(chronicle.trouble()?.why??'');undo();chronicle=null;persist();return{ok:false,code:'internal',msg:why??'Не удалось открыть запись сессии.'};}
           if(chronicle?.trouble()) lossy=true;
           record=chronicle?{session:chronicle.session,ahead:filesAhead(recordDir,path.basename(chronicle.file()!))}:null;
           chronicle?.setPlaces(places);
@@ -510,7 +512,7 @@ export function openPlaySessions(o:{
       } catch(e) {
         // it broke off halfway, but the server goes on, and so does what the characters see
         if(returning) {returning=false;try {persist();} catch {/* the reason below says it */}}
-        o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
+        o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:undoneText(reason(e,'записи'))??'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
     },
     joined(char){
       if(baseline===null||!awaited.includes(char)) return;

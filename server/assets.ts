@@ -100,7 +100,7 @@ export interface AssetsProbe {
 
 type Ext = 'png' | 'jpg' | 'webp' | 'glb' | 'mp3' | 'ogg' | 'm4a';
 type Index = { items: Record<AssetId, AssetMeta> };
-type UploadCode = 'auth' | 'length' | 'too-big' | 'busy' | 'type' | 'dims' | 'model' | 'full' | 'io';
+type UploadCode = 'auth' | 'length' | 'too-big' | 'busy' | 'type' | 'dims' | 'model' | 'full' | 'gone' | 'io';
 
 interface Ticket {
   /** Whose quota and name the upload carries: a name key, or 'gm'. */
@@ -584,6 +584,15 @@ export async function openAssets(
     }
   }
 
+  const folderGone = (): boolean => {
+    try {
+      inPlace(assetsDir);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
   // ── POST /upload ───────────────────────────────────────────────────────────
 
   /** An upload in flight. `owner`: a player name key or 'gm'. */
@@ -675,10 +684,14 @@ export async function openAssets(
     const total = setTimeout(() => stop(408, 'io', 'загрузка шла слишком долго и прервана'), totalMs);
     idle.unref();
     total.unref();
+    /** The page words the reason itself: the folder of the campaign is gone, or nothing better is known. */
+    const unkept = () => {
+      const [status, code] = folderGone() ? [503, 'gone'] as const : [500, 'io'] as const;
+      return () => refuse(res, status, code, 'файл не удалось сохранить');
+    };
     const failedWith = (e: unknown) => {
       env.log(`Загрузка файла не сохранена: ${reason(e)}`);
-      const full = codeOf(e) === 'ENOSPC';
-      return () => refuse(res, full ? 507 : 500, full ? 'full' : 'io', full ? 'на сервере кончилось место для файлов' : 'файл не удалось сохранить');
+      return codeOf(e) === 'ENOSPC' ? () => refuse(res, 507, 'full', 'на сервере кончилось место для файлов') : unkept();
     };
     try {
       let failure: unknown = null;
@@ -744,7 +757,7 @@ export async function openAssets(
     /** The whole body is in the part file: check it, put it in place, and say what to answer. */
     async function adopt(digest: string): Promise<() => void> {
       const read = await readCapped(part, length);
-      if (read.state !== 'ok' || read.tag !== digest) return () => refuse(res, 500, 'io', 'файл не удалось сохранить');
+      if (read.state !== 'ok' || read.tag !== digest) return unkept();
       const facts = inspect(read.bytes, t.kind, UPLOAD_CAPS[t.role], hooks);
       if (!facts.ok) return () => refuse(res, facts.status, facts.code, facts.msg);
       // shown out while the file was read and checked: answered already

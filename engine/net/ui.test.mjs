@@ -120,6 +120,8 @@ test('the name dialog is modal, says what the name is for, and resolves with the
   form.dispatchEvent(new Event('submit'));
   assert.ok(document.querySelector('.net-join'), 'an empty name keeps the dialog');
   assert.equal(layer.querySelector('.net-wrong').hidden, false, 'and says why');
+  input.dispatchEvent(new Event('input'));
+  assert.equal(layer.querySelector('.net-wrong').hidden, true, 'gone once a name is being typed');
 
   input.value = '  Аня 2 ';
   const submit = new Event('submit');
@@ -144,6 +146,8 @@ test('the card «Нужна личная ссылка» takes a pasted link: an 
   send('https://table.test/');
   assert.equal(wrong.hidden, false);
   assert.match(text(wrong), /нет личного ключа/);
+  input.dispatchEvent(new Event('input'));
+  assert.equal(wrong.hidden, true);
   assert.deepEqual(opened, []);
   send(`https://table.test/#key=${'k'.repeat(22)}`);
   assert.deepEqual(opened, ['k'.repeat(22)]);

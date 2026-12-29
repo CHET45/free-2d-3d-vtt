@@ -25,6 +25,8 @@ export interface Library {
    * Shared between the callers: not to be changed. A file changed by hand counts within LOOK_MS.
    */
   items(): Promise<LibraryItem[]>;
+  /** What `items` gave last, without the disk. */
+  ready(): LibraryItem[];
 }
 
 type Listing = { items: LibraryItem[]; issues: Issue[] };
@@ -106,6 +108,7 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
 
   /** The last listing read, the names, sizes and times of the files it was read from, and when they were looked at. */
   let kept: { items: LibraryItem[]; print: string; at: number } | null = null;
+  let ready: LibraryItem[] = [];
   const clock = o.clock ?? (() => performance.now());
 
   /** What tells one state of the folder from another without reading its files. */
@@ -271,9 +274,10 @@ export function openLibrary(o: { dir: string; tmpDir: string; backups: Pick<Back
       return next;
     },
     items() {
-      const next = tail.then(() => keptItems().catch(() => []));
+      const next = tail.then(async () => (ready = await keptItems().catch(() => [])));
       tail = next;
       return next;
     },
+    ready: () => ready,
   };
 }

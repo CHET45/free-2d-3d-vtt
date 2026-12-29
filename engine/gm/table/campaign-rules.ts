@@ -3,11 +3,12 @@
 
 import { html } from 'lit-html';
 import type { Diagonal } from '../../../shared/diagonal.ts';
-import { keepLang, type Lang, LANGS, t } from '../../../shared/i18n.ts';
+import { keepLang, type Lang, LANGS, setLang, t } from '../../../shared/i18n.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Policy } from '../../../shared/model.ts';
+import { ownStatLabels, typedStatLabels } from '../../../shared/stat-labels.ts';
 import type { Table } from '../../table/table.ts';
-import { energyOn } from '../../table/state/magic.ts';
+import { energyOn, statLabelsOf } from '../../table/state/magic.ts';
 import { errorText } from '../../table/ui/errors.ts';
 import { field } from '../../table/ui/field.ts';
 import { mountView, type View } from '../../table/ui/view.ts';
@@ -66,7 +67,8 @@ export function mountCampaignTitle(host: HTMLElement, table: Table): View {
 export function mountStatLabels(host: HTMLElement, table: Table): View {
   const { store } = table;
   return mountView(host, store, ['campaign', 'phase'], () => {
-    const labels = store.campaign().statLabels;
+    // as the sheets of this page show them: the set a campaign began with follows the language of the page until it is typed over
+    const labels = statLabelsOf(store);
     const off = store.phase() !== 'ready';
     return html`<div class="gm-item gm-stats"><b>${t('Характеристики')}</b><div class="gm-stats-row">
       ${labels.map((label, i) => html`<input class="inp" type="text" aria-label=${t`Характеристика ${i + 1}`} maxlength=${LIMITS.statLabel} ?disabled=${off}
@@ -74,9 +76,11 @@ export function mountStatLabels(host: HTMLElement, table: Table): View {
           value: label, format: (s) => s,
           parse: (raw) => raw.trim() || undefined,
           // the server's list as it is now: another name may have come since this field was drawn
-          commit: (s) => void patch(table, { statLabels: store.campaign().statLabels.map((l, n) => (n === i ? s : l)) }),
+          // the other five go as the file has them, not as this page shows them; the name this page shows for an untouched
+          // table, typed back, is the table's own again (typedStatLabels)
+          commit: (s) => void patch(table, { statLabels: typedStatLabels(store.campaign().statLabels, i, s, store.campaign().lang ?? 'ru') }),
         })}>`)}
-    </div><p class="gm-note">${t('Так они подписаны в листах у всех.')}</p></div>`;
+    </div><p class="gm-note">${ownStatLabels(store.campaign().statLabels, store.campaign().statLabelsOwn === true) ? t('Так они подписаны в листах у всех.') : t('Так они подписаны в листах. Пока вы их не меняли, у каждого они на языке его страницы; изменённые у всех будут такими, как вы набрали.')}</p></div>`;
   });
 }
 
@@ -120,12 +124,53 @@ export function mountDiagonal(host: HTMLElement, table: Table): View {
 /** «Язык стола»: what the page of a player is in until his browser chooses another («⋯» at the bottom panel). */
 export function mountTableLang(host: HTMLElement, table: Table): View {
   const { store } = table;
-  return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>${t('Язык стола для новых игроков')}</span>
+  return mountView(host, store, ['campaign', 'phase'], () => html`<div class="gm-item"><label class="gm-field"><span>${t('Язык стола для игроков')}</span>
     <select class="inp" name="table-lang" ?disabled=${store.phase() !== 'ready'} @change=${(e: Event) => {
         // the GM set it for the others: their own page keeps the words it has
         keepLang();
         void patch(table, { lang: (e.target as HTMLSelectElement).value as Lang });
       }}>
       ${LANGS.map(([id, name]) => html`<option value=${id} ?selected=${id === (store.campaign().lang ?? 'ru')}>${name}</option>`)}</select></label>
-    <p class="gm-note">${t('На этом языке игрок увидит стол, пока сам не выберет другой в меню «⋯». Язык своей страницы вы меняете там же.')}</p></div>`);
+    <p class="gm-note">${t('На этом языке стол видят игроки, которые не выбрали свой в меню «⋯». Ваше меню «⋯» меняет язык сразу и вашей страницы, и стола; здесь игрокам можно задать другой, чем у вас.')}</p></div>`);
+}
+
+/** What the GM's page says once it has come back in another language: a mark of this tab, taken at the next start. */
+const TOLD_KEY = 'dnd3d:lang-told';
+const told = (value?: 'table' | 'page' | 'same'): string | null => {
+  try {
+    const was = sessionStorage.getItem(TOLD_KEY);
+    if (value) sessionStorage.setItem(TOLD_KEY, value);
+    else sessionStorage.removeItem(TOLD_KEY);
+    return was;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The choice of a language in the menu «⋯» on the GM's page: one press for his page and for the table, so that the
+ * players who chose none read the same language. A helper's page is a player's and changes itself alone.
+ */
+export function mountLangPick(table: Table): void {
+  const { store } = table;
+  table.hudButtons.setLangPick({
+    heading: t('ЯЗЫК СТОЛА'),
+    label: t('Язык стола'),
+    pick: (to) => void (async () => {
+      let moved: 'table' | 'page' | 'same' = 'page';
+      if (store.phase() !== 'ready') moved = 'page';
+      // the table speaks it already: nothing has changed for the players, and the GM is not told that it has
+      else if ((store.campaign().lang ?? 'ru') === to) moved = 'same';
+      else {
+        const r = await store.wire.request('campaign:patch', { lang: to });
+        if (r.ok) moved = 'table';
+      }
+      told(moved);
+      setLang(to);
+    })(),
+  });
+  const was = told();
+  if (was === 'table') table.toast(t('Язык сменился и у игроков, которые не выбирали свой. Отдельно от вашего язык игроков задают в «Настройках»'), 'lang');
+  else if (was === 'same') table.toast(t('Сменился язык вашей страницы. Стол уже говорил на нём: у игроков ничего не изменилось'), 'lang');
+  else if (was === 'page') table.toast(t('Сменился язык только этой страницы: стол не ответил. Язык для игроков задают в «Настройках»'), 'lang');
 }

@@ -3,7 +3,7 @@
 import { PROTOCOL } from '../shared/protocol.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -384,6 +384,37 @@ test('a built file goes squeezed to the browser that takes it, plain to the othe
   const later = new Date(Date.now() + 60_000);
   utimesSync(join(dir, 'app-1.js'), later, later);
   assert.equal((await get('app-1.js', 'br')).h['content-encoding'], undefined);
+});
+
+test('while a build writes the pages a browser waits for them and keeps nothing it read meanwhile', async (t) => {
+  const mark = join(dist, 'player.building');
+  t.after(() => rmSync(mark, { force: true }));
+  mkdirSync(join(dist, 'player', 'assets'), { recursive: true });
+  writeFileSync(join(dist, 'player', 'assets', 'half-1.js'), 'let a = 1;');
+  const get = async (path) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`);
+    return { status: r.status, cache: r.headers.get('cache-control'), again: r.headers.get('refresh'), text: await r.text() };
+  };
+  writeFileSync(mark, String(process.pid));
+  const page = await get('/');
+  assert.deepEqual([page.status, page.cache, page.again], [503, 'no-store', '3']);
+  assert.match(page.text, /<html lang="en">.*updating its pages/s);
+  assert.equal((await get('/assets/half-1.js')).cache, 'no-store');
+  const none = await get('/assets/not-yet-1.js');
+  assert.deepEqual([none.status, none.cache, none.text], [404, 'no-store', 'Not found']);
+  // marks of builds that were killed: long ago, and before the clock was set back
+  for (const away of [-3_600_000, 3_600_000]) {
+    const at = new Date(Date.now() + away);
+    utimesSync(mark, at, at);
+    assert.equal((await get('/')).status, 200, String(away));
+  }
+  // one of a moment ago
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  writeFileSync(mark, String(dead));
+  assert.equal((await get('/')).status, 200);
+  rmSync(mark);
+  assert.match((await get('/')).text, /<title>player/);
+  assert.match((await get('/assets/half-1.js')).cache, /immutable/);
 });
 
 test('what an Accept-Encoding takes', () => {

@@ -43,12 +43,13 @@ export function mountFallTold(table: Table): void {
   box.className = 'roll-toasts sh-pass fall-told';
   box.setAttribute('aria-live', 'polite');
   table.ctx.ui.shell.hud.above.append(box);
-  /** Who lay when this page last looked: only a fall it sees itself raises the label, not a scene that opens with the dead. */
+  /** Who lay when this page last looked: a scene that opens with the dead raises no label. */
   let lay: Set<Id> | null = null;
+  /** Where that was. A link that comes back to the same world tells of who fell meanwhile. */
+  let world: string | null = null;
   let waits: Id[] = [];
   /** Whom this page had on the scene before the change. */
   let seen = new Set<Id>();
-  store.wire.on('snapshot', () => { lay = null; });
 
   const tell = (): void => {
     const ids = waits.filter((id) => untold(table, id));
@@ -71,7 +72,9 @@ export function mountFallTold(table: Table): void {
   store.on(['tokens', 'chars', 'campaign', 'phase'], () => {
     if (store.phase() !== 'ready' && lay === null) return;
     const now = new Set(store.tokens().filter((x) => fallenHere(store, x.id)).map((x) => x.id));
-    const before = lay;
+    // in another scene, or in this one begun anew, who lies did not fall before this page
+    const before = store.world() === world ? lay : null;
+    world = store.world();
     lay = now;
     // a fallen one that was brought in just now did not fall here
     if (before !== null) waits.push(...[...now].filter((id) => !before.has(id) && seen.has(id) && untold(table, id) && !waits.includes(id)));

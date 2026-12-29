@@ -34,6 +34,7 @@ import { keepLine, leftBehind, readLine, writer } from '../state/draft.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
 import { magicWords, statLabelsOf } from '../state/magic.ts';
+import { attackRoll } from '../state/rolls.ts';
 import type { CharEdit } from '../state/patch.ts';
 import { parseText } from '../state/parse.ts';
 import type { StoreDeps } from '../state/store.ts';
@@ -46,6 +47,7 @@ import { errorText } from './errors.ts';
 import { field } from './field.ts';
 import { createGiving } from './give.ts';
 import { itemGives } from './item-gives.ts';
+import { rolling, sg } from './sheet-rolls.ts';
 import { toPanel } from './to-panel.ts';
 import { avatar, safeColor, twoStep } from './parts.ts';
 import { mountView, type Tpl } from './view.ts';
@@ -499,6 +501,19 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
 
   const giving = createGiving(table, () => view.refresh());
 
+  /** The hit and the damage of an item's attack: they roll here, a phone has no cells to roll them from. */
+  function attackLine(id: Id, it: Item, at: NonNullable<Item['attack']>): Tpl {
+    const c = table.bar.canEdit(id) ? table.rolls.charOf(id) : null;
+    const chip = (part: 'hit' | 'damage', shown: string, title: string): Tpl => {
+      const spec = c && attackRoll(c, it.id, part);
+      if (!spec) return html`<span class="sh-chip">${shown}</span>`;
+      const h = rolling(table, spec);
+      return html`<button type="button" class="sh-chip rec-roll" title=${title} @click=${h.click} @mousedown=${h.down}>${shown}${spec.kind === 'd20' ? html` <b>${sg(spec.mod)}</b>` : nothing}</button>`;
+    };
+    return html`<div class="rec-ln"><span class="mut">${t('Атака:')}</span>${chip('hit', at.name || it.name, t('Бросить на попадание'))}${at.damage
+      ? chip('damage', t`урон ${at.damage}`, t('Бросить урон')) : nothing}${toPanel(table, { id }, { kind: 'attack', id: it.id })}</div>`;
+  }
+
   function itemItem(id: Id, it: Item, live: boolean): Tpl {
     const open = opened.has(it.id);
     const patch = (set: Partial<Item>) => send(id, patchElement('items', it.id, set));
@@ -528,7 +543,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
               : nothing}
             ${it.where === STASH_PLACE || it.thing ? modelRow(it, live, patch) : nothing}
             ${it.bonuses.length ? html`<div class="rec-ln"><span class="mut">${t('Даёт, пока надет или в руках:')}</span>${it.bonuses.map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>` : nothing}
-            ${it.attack ? html`<div class="rec-ln"><span class="mut">${t('Атака:')}</span><span class="sh-chip">${it.attack.name || it.name}</span>${it.attack.damage ? html`<span class="sh-chip">${t`урон ${it.attack.damage}`}</span>` : nothing}${toPanel(table, { id }, { kind: 'attack', id: it.id })}</div>` : nothing}
+            ${it.attack ? attackLine(id, it, it.attack) : nothing}
             ${it.ability ? html`<div class="rec-ln"><span class="mut">${t('Способность:')}</span><b>${store.ability(it.ability)?.name ?? t('способность')}</b>${itemActive(it) ? nothing : html`<span class="mut sm">${t('сейчас не применить: возьмите предмет в руки или наденьте')}</span>`}${toPanel(table, { id }, { kind: 'item', id: it.id })}</div>` : nothing}
             ${counter ? html`<div class="rec-ln"><span class="mut">${t('Счётчик:')}</span><span class="sh-chip">${counter.name} ${counter.cur}${counter.max === null ? '' : ` / ${counter.max}`}</span></div>` : nothing}
             ${live && store.access(id) === 'full' ? itemGives(table, id, it, { gm: gmOf(id), patch }) : nothing}

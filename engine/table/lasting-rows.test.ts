@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { offFaces, opensUp, partRows, type Disc, type PartBox, type PartRow, type RowStood } from './lasting-rows.ts';
+import { apart, offFaces, opensUp, partRows, type Disc, type PartBox, type PartRow, type RowStood } from './lasting-rows.ts';
 
 test('the details of a chip in the lower half open above it, clear of the bottom panel', () => {
   assert.equal(opensUp(621, 768), true);
@@ -104,3 +104,10 @@ test('a row goes past the name under a neighbour into the free cell on the other
   assert.deepEqual(partRows([mine], [name]).get('b'), [50, 28]);
 });
 
+
+test('a level and a term of a chip do not read as one number', () => {
+  assert.equal(apart('Истощение 2', '3 раунда'), ' · ');
+  assert.equal(apart('Exhaustion 2', '3 rounds left'), ' · ');
+  assert.equal(apart('Испуган', '1/2'), ' ');
+  assert.equal(apart('Истощение 2', ''), ' ');
+});

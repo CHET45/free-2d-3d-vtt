@@ -5,8 +5,14 @@ import { byText, click, dom, FakeEvent, text, type } from '../../table/ui/fake-h
 import { gm, settle, snapshot, tableBench, token } from '../../table/ui/bench.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { starter } from '../../../shared/starter.ts';
+import { knewOfStep } from '../../../shared/step.ts';
 
+// the stand-in page has no window events, and the chords of `mountUndo` ask for them
+globalThis.addEventListener ??= () => {};
+globalThis.removeEventListener ??= () => {};
 const { castFigures, damageAfter, mountCastDamage, shareOf } = await import('./cast-damage.ts');
+const { mountUndo } = await import('../undo.ts');
 
 beforeEach(() => dom.reset());
 
@@ -88,6 +94,27 @@ test('the cast tells the GM of its button on the label, which waits, passes to t
   assert.ok(labels().includes('boss: УдарЛечение целям×'), labels().join('|'));
 });
 
+test('«Урон целям» stands again after a lost link, with the roll of its damage when that came, and not once it was dealt', async () => {
+  const o = await open({ journal: [] });
+  const labels = () => o.b.hud.querySelectorAll('.roll-toast').map(text);
+  const line = (extra = {}) => cast('c-k1', [figure('w1', 'Волк 1')], { by: 'Аня', gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...extra } });
+  const back = (journal) => {
+    o.b.socket.fire('snapshot', { ...snapshot({ you: { role: 'gm', name: '' }, chars: [gm('boss', 'Босс'), gm('wolf', 'Волк')], tokens: [token('boss', 'boss', { vitals: own(20) }), token('w1', 'wolf', { vitals: own(10) })] }), journal });
+    dom.flush();
+  };
+  o.b.socket.fire('journal', line());
+  back([line()]);
+  assert.deepEqual(labels(), ['boss: УдарУрон целям×']);
+  const thrown = roll('d', 7, { said: { kind: 'cast', of: 'Удар', part: 'damage' }, by: 'Аня', role: 'player' });
+  const landed = { id: 'r-d', at: 2, kind: 'roll', roll: thrown };
+  back([line(), landed]);
+  assert.deepEqual(labels(), ['Босс: Удар: урон 7Урон целям×']);
+  back([line(), landed]);
+  assert.deepEqual(labels(), ['Босс: Удар: урон 7Урон целям×']);
+  back([line({ dealt: 1 }), landed]);
+  assert.deepEqual(labels(), []);
+});
+
 test('a half goes down; the hidden targets are among the figurines, each once', () => {
   assert.deepEqual(['whole', 'half', 'none'].map((s) => shareOf(7, s)), [7, 3, 0]);
   const c = cast('c1', [figure('a'), figure('b')], { gm: { audience: 'all', unseen: [figure('b'), figure('h')], over: null } }).cast;
@@ -148,6 +175,133 @@ test('one press takes the whole, a half and nothing, through the ordinary edits'
   assert.ok(one !== undefined && one === two, 'one step of Ctrl+Z');
   assert.equal(one.split('@')[1], 'c1', 'the step names the line, and the server marks it');
   assert.equal(o.window(), null);
+});
+
+test('the press says how many presses at the line the GM had the time to see: a mark that has only just come is not one', async () => {
+  const line = (dealt) => cast('c1', [figure('w1', 'Волк 1')], { gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...(dealt ? { dealt } : {}) } });
+  const o = await open({ journal: [line(0), rolled(roll('d', 7))] });
+  o.b.socket.answer('token:patch', () => ({ ok: false, code: 'dealt' }));
+  const knew = () => knewOfStep(o.steps().at(-1));
+  click(o.button());
+  // the other page of the GM was faster by a breath
+  o.b.socket.fire('journal:line', line(1));
+  dom.flush();
+  click(o.window().querySelector('[data-act="dmg"]'));
+  await o.sent();
+  assert.equal(knew(), 0, 'and the server refuses it');
+  click(o.button());
+  click(o.window().querySelector('[data-act="dmg"]'));
+  await o.sent();
+  assert.equal(knew(), 1, 'told of it, the GM presses again and means it');
+});
+
+/** The clock of the page in the hands of the test: which marks the GM has seen is told by it. */
+function handClock(t) {
+  const real = Object.getOwnPropertyDescriptor(performance, 'now');
+  let now = 100_000;
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+  t.after(() => (real ? Object.defineProperty(performance, 'now', real) : delete performance.now));
+  return (ms) => void (now += ms);
+}
+
+test('presses of this page that have no answer yet are known to the next one, and a refused one is not counted', async (t) => {
+  const wait = handClock(t);
+  const line = (dealt) => cast('c1', [figure('w1', 'Волк 1')], { gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...(dealt ? { dealt } : {}) } });
+  const o = await open({ journal: [line(0), rolled(roll('d', 3))] });
+  const deal = (act = 'dmg') => {
+    click(o.button());
+    click(o.window().querySelector(`[data-act="${act}"]`));
+  };
+  const knew = () => o.steps().map(knewOfStep);
+  const settleFirst = async (res) => {
+    o.b.socket.waiting.shift().done(null, res);
+    await settle();
+    // what waited behind it leaves
+    await o.sent();
+  };
+  deal();
+  await o.sent();
+  wait(300);
+  // the mark of the first is still on its way: the damage, then «Вылечить»
+  deal('heal');
+  await o.sent();
+  assert.deepEqual(knew(), [0], 'the second waits for the answer to the first');
+  // the answer took longer than three seconds, the mark comes just before it
+  wait(3_500);
+  o.b.socket.fire('journal:line', line(1));
+  await settleFirst({ ok: true });
+  assert.deepEqual(knew(), [0, 1]);
+  wait(100);
+  deal();
+  await settleFirst({ ok: false, code: 'forbidden' });
+  assert.deepEqual(knew(), [0, 1, 2]);
+  await settleFirst({ ok: false, code: 'forbidden' });
+  assert.equal(o.b.socket.waiting.length, 0);
+  deal();
+  await o.sent();
+  assert.deepEqual(knew(), [0, 1, 2, 1], 'the two refused took nothing');
+});
+
+test('Ctrl+Y brings the mark back by this hand: a press right after it knows', async (t) => {
+  const wait = handClock(t);
+  const line = (dealt) => cast('c1', [figure('w1', 'Волк 1')], { gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...(dealt ? { dealt } : {}) } });
+  const o = await open({ journal: [line(1), rolled(roll('d', 3))] });
+  const undo = mountUndo(o.b.table);
+  t.after(() => undo.dispose());
+  let stands = 1;
+  o.b.socket.answer('undo:step', (req) => {
+    stands += req.again ? 1 : -1;
+    o.b.socket.fire('journal:line', line(stands));
+    return { ok: true, label: 'урон 3', done: true, left: [] };
+  });
+  o.b.socket.fire('undo', { back: { n: 'p1', label: 'урон 3' }, again: { n: 'p1', label: 'урон 3' } });
+  await undo.press(false);
+  wait(5_000);
+  await undo.press(true);
+  wait(400);
+  click(o.button());
+  click(o.window().querySelector('[data-act="dmg"]'));
+  await o.sent();
+  assert.equal(knewOfStep(o.steps().at(-1)), 1);
+});
+
+test('a press that came second is told in words, once', async () => {
+  const o = await open({ journal: [cast('c1', [figure('w1'), figure('w2')]), rolled(roll('d', 7))] });
+  o.b.socket.answer('token:patch', () => ({ ok: false, code: 'dealt' }));
+  click(o.button());
+  click(o.window().querySelector('[data-act="dmg"]'));
+  await o.sent();
+  await settle();
+  assert.equal(o.b.socket.requests('token:patch').length, 2);
+  assert.equal(o.b.shown.length, 1);
+  assert.match(o.b.shown[0], /уже изменили мгновение назад/);
+  assert.equal(o.b.table.store.hpOf({ char: 'wolf', token: 'w1' }).hp, 10, 'the page shows what the server has');
+});
+
+test('a cast of another scene: a figurine here with the id of its target is somebody else, and only who is added is hurt', async () => {
+  const away = { gm: { audience: 'all', scene: 'other', save: { stat: 1, half: true, dc: 14 }, saves: [{ token: 'w1', by: '', roll: { parts: [], total: 20, formula: '1d20', sheet: '1d20' } }], unseen: [figure('w3', 'Волк 3')], over: null, deals: 'dmg' } };
+  const o = await open({ journal: [cast('c1', [figure('w1', 'Гоблин')], away), rolled(roll('d', 7))] });
+  click(o.button());
+  assert.match(text(o.row('Гоблин')), /на другой сцене/);
+  assert.match(text(o.row('Волк 3')), /на другой сцене/);
+  assert.equal(o.window().querySelector('[data-act="dmg"]').disabled, true, 'nobody of it is here');
+  assert.equal(o.window().querySelector('[data-act="saves"]'), null, 'nor can anybody be asked');
+  const add = o.window().querySelector('.gm-hit-add');
+  add.value = 'w1';
+  add.dispatchEvent(new FakeEvent('change'));
+  dom.flush();
+  click(o.window().querySelector('[data-act="dmg"]'));
+  assert.deepEqual(await o.sent(), [['w1', { hp: 6, hpTemp: 0, was: { hp: 10, hpTemp: 3 } }]], 'the whole: the throw at the line was of the other one');
+});
+
+test('a cast of this scene and one of a server before finds its targets by their ids', async () => {
+  for (const scene of ['test', undefined]) {
+    dom.reset();
+    const o = await open({ journal: [cast('c1', [figure('w2')], { gm: { audience: 'all', ...(scene ? { scene } : {}), unseen: [], over: null } }), rolled(roll('d', 7))] });
+    click(o.button());
+    click(o.window().querySelector('[data-act="dmg"]'));
+    assert.deepEqual((await o.sent()).map(([id]) => id), ['w2'], String(scene));
+  }
 });
 
 test('the mark is the server\'s: it stands on a page that has just come, and goes when the damage is taken back', async () => {
@@ -220,6 +374,51 @@ test('a target taken off meanwhile is said and skipped; one sheet with two figur
   click(o.window().querySelector('[data-act="dmg"]'));
   assert.deepEqual(await o.sent(), []);
   assert.equal(o.b.socket.requests('char:patch').length, 1);
+});
+
+test('healing of the caster himself has him for its target, whole, and the GM may leave him out', async () => {
+  const mine = (deals) => cast('c1', [], { caster: figure('w2', 'Волк 2'), gm: { audience: 'all', unseen: [], onSelf: true, deals, over: null } });
+  const o = await open({ journal: [mine('heal'), rolled(roll('d', 5, { char: { id: 'wolf', name: 'Волк' } }))] });
+  click(o.button());
+  assert.doesNotMatch(text(o.window()), /никого не назвал/);
+  assert.equal(chosen(o.row('Волк 2')), 0);
+  press(o.row('Волк 2'), 2);
+  assert.equal(o.window().querySelector('[data-act="heal"]').disabled, true);
+  press(o.row('Волк 2'), 0);
+  click(o.window().querySelector('[data-act="heal"]'));
+  assert.deepEqual(await o.sent(), [['w2', { hp: 17, was: { hp: 12 } }]]);
+  dom.reset();
+  const hurts = await open({ journal: [mine('dmg'), rolled(roll('d', 5))] });
+  click(hurts.button());
+  assert.match(text(hurts.window()), /никого не назвал/, 'a rage that adds damage hurts not the one in it');
+});
+
+test('on an English page the roll of the damage or the healing takes the place of the label of its cast, with the number', async () => {
+  starter.use({ 'Лечение ран': 'Cure Wounds', 'Луч холода': 'Ray of Frost' });
+  for (const [ru, id, part, deals, word] of [['Лечение ран', 'cure-wounds', 'heal', 'heal', 'лечение 8Лечение целям×'], ['Луч холода', 'ray-of-frost', 'damage', 'dmg', 'урон 8Урон целям×']]) {
+    for (const ability of [id, undefined]) {
+      dom.reset();
+      const o = await open({ journal: [] });
+      const labels = () => o.b.hud.querySelectorAll('.roll-toast').map(text);
+      const en = starter.word(ru);
+      const heard = starter.fill({ id: 'k1', committed: true, by: 'Аня', name: ru, caster: { token: 'boss' } });
+      o.b.socket.fire('cast', heard);
+      o.b.socket.fire('journal', starter.fill(cast('c-k1', [figure('w1', 'Волк 1')], { by: 'Аня', ability: ru, gm: { audience: 'all', ...(ability ? { ability } : {}), unseen: [], over: null, deals } })));
+      assert.equal(labels().length, 1);
+      o.b.socket.fire('roll', starter.fill(roll('d', 8, { by: 'Аня', role: 'player', from: { kind: 'damage', ref: id }, said: { kind: 'cast', of: ru, part } })));
+      assert.deepEqual(labels(), [`Босс: ${en}: ${word}`], ability ?? 'a line of an older server');
+      click(o.b.hud.querySelector('.roll-toast .sh-btn'));
+      dom.flush();
+      assert.equal(o.window().querySelector('input').value, '8');
+      assert.match(text(o.window()), new RegExp(`Из броска «${en}: `));
+      o.b.app.ctx.ui.shell.pop.close();
+      // another ability whose name reads the same is another one
+      if (ability) {
+        o.b.socket.fire('roll', starter.fill(roll('e', 3, { by: 'Аня', role: 'player', from: { kind: 'damage', ref: 'other' }, said: { kind: 'cast', of: ru, part } })));
+        assert.equal(labels().filter((x) => /целям/.test(x)).length, 1);
+      }
+    }
+  }
 });
 
 test('an area that named nobody: the GM adds a figurine', async () => {

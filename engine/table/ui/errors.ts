@@ -9,6 +9,8 @@ export const ACT = t('Сейчас ваш персонаж не может де�
 
 /** The same while the GM holds the table on pause; the server says it in the same words (server/requests.ts). */
 export const PAUSED = t('Стол на паузе: ходить, применять способности и открывать двери пока нельзя');
+/** The damage of a line of the journal pressed twice at one moment, on two pages of the GM as a rule: the second press changes nothing. */
+export const DEALT = t('По этой строке хиты уже изменили мгновение назад, второй раз они не изменились. Если нужно ещё раз, нажмите снова у этой строки в журнале');
 /** Why one's own character may not act now. */
 export const whyNot = (s: Pick<Settings, 'paused'>): string => (s.paused === true ? PAUSED : ACT);
 
@@ -51,6 +53,7 @@ const UPLOAD: Record<string, string> = {
   model: NOT_TAKEN,
   busy: BUSY,
   rate: BUSY,
+  gone: t('Файл не сохранён: папки кампании сейчас нет на месте. Когда ведущий вернёт её, загрузите файл ещё раз.'),
   full: t('На сервере кончилось место для файлов.'),
 };
 

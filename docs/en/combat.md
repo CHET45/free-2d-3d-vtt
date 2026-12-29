@@ -41,8 +41,8 @@ own.
 - **What everybody sees.** A new round comes to every screen as a short line, “Round N” (after “‹” it is “Back: round
   N”), and as a line “Round N” in the log. Players also hear a short sound if “Sound” is on.
 - **Chips under the figures.** Everything that lasts on a figure, an effect of an ability, a condition, a state an
-  ability put on it, is shown under it as a chip: “Name 2/3” (the second round of three is going on) or “Name ∞” (until
-  it is removed). Point at it for the details, click to open them. On a flat map the chips of neighbours make room for
+  ability put on it, is shown under it as a chip: “Name · 2 rounds left” (the round going on is counted), “Name · last round” or
+  “Name ∞” (until it is removed). Point at it for the details, click to open them. On a flat map the chips of neighbours make room for
   each other; in a dense crowd some still lie over each other, and a closer zoom parts them. A click or a tap opens a chip
   wherever it lies. A drag from there moves the figure whose face it lies on, or else the map; a finger held on it opens the
   menu of that figure. **Remove** is there for you, for the owner of the
@@ -63,7 +63,9 @@ own.
 
 There is none by default. You switch it on: **Tools** → **Turn order**. A strip of portraits appears under “Round N” on
 every screen: the higher the initiative, the earlier the turn, and the one who goes now has a ring. Opponents of
-one kind have their number on the portrait: “3” of “Goblin 3”. On the map four
+one kind have their number on the portrait: “3” of “Goblin 3”. Without a picture the first letter of the name stands there,
+and two of them where names begin alike: “Gr” and “Go”. Beside them it says in words whose turn it is; on a phone a tap on a
+portrait shows its name. On the map four
 wedges point at that figure, for everybody who sees it. The order only shows. Moving, rolling and using abilities is
 possible out of turn as well.
 
@@ -73,8 +75,10 @@ possible out of turn as well.
   A player who comes in the middle of the fight is not put in automatically: a button “Add” with the name appears on the
   round bar, in **List** and in the **Party** tab, and the player reads that they are not in the order yet.
   Before the first turn the round bar has **Add all not hidden and roll initiative**: every figure of the scene but the
-  hidden and the fallen joins, also those the players do not see yet in the dark or behind a wall (their strip does not show
-  such ones), and the table rolls at once for all who have no player. While somebody has no number, **Roll for the others**
+  hidden and the fallen opponents joins (a player's character at zero hit points does: in its turn it rolls a death save), also those the players do not see yet in the dark or behind a wall (their strip does not show
+  such ones), and the table rolls at once for all who have no player. The peaceful, whose sheet has no attack, no ability and no
+  weapon, stay out: the hint of the button and **List** name them, and “Add all not hidden (…)” in **List** takes them too. If none
+  of your figures has an attack, all of them join. While somebody has no number, **Roll for the others**
   stands beside **Begin**; you can begin without it, and such figures go last. The hidden ones never join by themselves; **List** says how many are left.
   Or take a group: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the
   table rolls initiative for each of yours that has no number; if there is no order yet, it is switched on, with the players'
@@ -100,14 +104,15 @@ possible out of turn as well.
   a fallen one as at one alive, for the skip would tell the players what the table does not. When your damage takes
   the last hit point, a label over the bottom panel names the figure with the button **Show the players that it has fallen**:
   it lies down on their screens, and they see no hit points. The menu of the figure has the same row and takes it back; after
-  healing, another fall is told anew. If you would rather not say, you see that it lies and
+  healing, another fall is told anew. The label waits for you: an opponent felled while your tablet slept is named when the
+  link comes back. If you would rather not say, you see that it lies and
   press once more, or remove the fallen at once. Nor does the table skip one that fell out of sight of a player who has
   met it. A player's character at zero hit points is never stepped over: it has a death save to roll. **Turn** in
   **List** gives the turn to anybody, to a fallen one too.
 - **A player passes the turn on.** While their figure goes, the player has “Your turn” and the button **End my turn**
   under the round. It passes the turn on as your **Next turn** does, and after the last in the list it begins a new
   round. You can press yours too: if you both press at once, the turn passes once. Whoever goes after that reads “You
-  are next”. If the player was mistaken, “‹” gives the turn back.
+  are next”. On a phone the same button stands at the foot of the open sheet. If the player was mistaken, “‹” gives the turn back.
 - **A hidden one after a player.** The table does not tell the players that somebody else is in the list: “You are next”
   counts only those the player sees on the strip. But while a hidden figure goes, the ring stays on the one before it,
   and an attentive player who has just passed the turn on may guess. To avoid that, do not put an ambush into the list
@@ -124,7 +129,8 @@ possible out of turn as well.
   drew goes from the strip too. One whom the player's characters have not seen yet is not on the strip, and while it
   goes the ring is on the one before it. The same is true of a figure you have hidden, even if they have met it. A
   player sees the numbers of their own figures only. When the turn comes to them, the line “Your turn” appears, with a
-  sound if “Sound” is on.
+  sound if “Sound” is on. While the tab of the table is not on view, its title begins with “Your turn” until the player opens it
+  or the turn passes; with “The GM asks for a roll” too.
 - **The camera.** It moves just far enough for whoever has the turn to be in the picture, and never closer; when the
   figure is seen already, it stays. While you hold a figure or move the map it waits until you let go. The switch is
   **Camera follows the turn** in the menu **⋯**. For players it is on from the start, for you it is not.
@@ -137,6 +143,7 @@ a restart. Switch it off in the same place in **Tools**: the round stays, the li
 - The round bar shows which round it is, and with an order of turns also who goes after whom. The slots of abilities,
   the rolls and your own figure are always yours to use, the table waits for nobody's turn. In your turn you see “Your
   turn” and the button **End my turn**, which passes the turn on; one turn before it reads “You are next”.
+  Gone to another tab? The title of the table's tab says “Your turn” or “The GM asks for a roll”.
 - When the game master begins a new round, the line “Round N” appears, a line comes into the log, and there is a
   short sound (if “Sound” is on).
 - Conditions stand at the top of the sheet and as chips under the figure, effects of abilities as chips. You can take

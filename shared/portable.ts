@@ -41,6 +41,8 @@ export interface PortableCharacter {
   abilities: Ability[];
   assets: PortableAsset[];
   statLabels: string[];
+  /** The GM of the table typed these names (CampaignSettings.statLabelsOwn): every page shows them as typed. */
+  statLabelsOwn?: true;
   /** The things for «Созидание»: the catalog for a character with the technique and the player's own; only the archive carries them. */
   things: PortableThing[];
 }
@@ -48,8 +50,8 @@ export interface PortableCharacter {
 const FORMAT = 'jjk-character' as const;
 const VERSION = 2 as const;
 const ENCODER = new TextEncoder();
-const ENVELOPE_V1 = new Set(['format', 'version', 'character', 'abilities', 'assets', 'statLabels']);
-const ENVELOPE_V2 = new Set(['format', 'version', 'character', 'abilities', 'media', 'statLabels', 'things']);
+const ENVELOPE_V1 = new Set(['format', 'version', 'character', 'abilities', 'assets', 'statLabels', 'statLabelsOwn']);
+const ENVELOPE_V2 = new Set(['format', 'version', 'character', 'abilities', 'media', 'statLabels', 'statLabelsOwn', 'things']);
 /** Files of an archive: the JSON, the guide, the media of a sheet and of every thing, and a few stray ones to report. */
 const ARCHIVE_ENTRIES = 2 + SHEET_ASSETS_MAX + THINGS_MAX + 16;
 type Ref<T> = { id: T; path: string };
@@ -87,6 +89,7 @@ export function makePortable(
   statLabels = defaultSettings().statLabels,
   things: PortableThing[] = [],
   gmOnly?: (id: Id) => boolean,
+  statLabelsOwn = false,
 ): PortableCharacter {
   const sheet = characterForPortable(character, gmOnly);
   const wantedAbilities = new Set(portableAbilityIds(sheet));
@@ -98,13 +101,14 @@ export function makePortable(
     abilities: abilities.filter((a) => wantedAbilities.has(a.id)).map(abilityForPortable),
     assets: assets.filter((a) => wantedAssets.has(a.id)).map(({ id, name, mime, data }) => ({ id, name, mime, data })),
     statLabels: [...statLabels],
+    ...(statLabelsOwn ? { statLabelsOwn: true as const } : {}),
     things: things.map((t) => ({ ...t })),
   };
 }
 
 /** The character and its abilities as a file carries them: required in-memory GM defaults are left out. */
 function wireBody(bundle: PortableCharacter) {
-  const made = makePortable(bundle.character, bundle.abilities, bundle.assets, bundle.statLabels, bundle.things);
+  const made = makePortable(bundle.character, bundle.abilities, bundle.assets, bundle.statLabels, bundle.things, undefined, bundle.statLabelsOwn === true);
   const { gmNotes: _gmNotes, ...sheet } = made.character;
   return {
     made,
@@ -119,6 +123,7 @@ export function printPortable(bundle: PortableCharacter): string {
   const { made, character, abilities } = wireBody(bundle);
   const text = JSON.stringify({
     format: FORMAT, version: 1, character, abilities, assets: made.assets, statLabels: made.statLabels,
+    ...(made.statLabelsOwn ? { statLabelsOwn: true } : {}),
   }) + '\n';
   if (text.length > PORTABLE_LIMITS.file || ENCODER.encode(text).length > PORTABLE_LIMITS.file) {
     throw new Error('Файл персонажа больше 96 МиБ');
@@ -133,6 +138,7 @@ export function packPortable(bundle: PortableCharacter, extra: ZipEntry[] = []):
     format: FORMAT, version: VERSION, character, abilities,
     media: made.assets.map(({ id, name }) => ({ id, name })),
     statLabels: made.statLabels,
+    ...(made.statLabelsOwn ? { statLabelsOwn: true } : {}),
     ...(made.things.length > 0 ? { things: made.things } : {}),
   }, null, 1) + '\n';
   const zip = writeZip([
@@ -238,6 +244,10 @@ function readBody(
     }
     if (!Object.hasOwn(raw, 'statLabels')) fail(out, '/statLabels', 'missing', 'нет названий характеристик');
     else statLabels = collect(parseSettingsFile({ statLabels: raw.statLabels }), '', out)?.statLabels ?? statLabels;
+    // the mark is `true` or absent; anything else is a spoiled file, and the names are read as nobody's own
+    if (Object.hasOwn(raw, 'statLabelsOwn') && raw.statLabelsOwn !== true) {
+      out.push({ path: '/statLabelsOwn', code: 'type', msg: 'поле пропущено: ожидалось true', level: 'warn' });
+    }
   }
   if (envelope !== null) {
     for (const key of Object.keys(raw)) {
@@ -254,7 +264,7 @@ function readBody(
     checkRefs(assigned, abilities, '/abilities', 'способность', out, legacy, portableAbilityIds(character));
   }
   if (character === null || out.some((i) => i.level === 'error')) return { ok: false, issues: out };
-  return { ok: true, value: { format: FORMAT, version: VERSION, character, abilities, assets, statLabels, things }, warnings: out };
+  return { ok: true, value: { format: FORMAT, version: VERSION, character, abilities, assets, statLabels, ...(!legacy && raw.statLabelsOwn === true ? { statLabelsOwn: true as const } : {}), things }, warnings: out };
 }
 
 /** The old file .jjk.json, or a sheet file of the table without an envelope. */

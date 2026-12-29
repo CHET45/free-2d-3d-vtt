@@ -26,10 +26,12 @@ test('a typed name finds the catalog by id or by name in any case; anything else
   assert.equal(conditionId('x'.repeat(LIMITS.label + 1)), null);
 });
 
-test('a label: the name, the count, the round of its duration of how many', () => {
+test('a label: the name, the count, and the rounds left in words; never «1/2», which read as a half', () => {
+  assert.equal(conditionLabel({ id: 'frightened', n: null, rounds: { left: 2, of: 2 } }), 'Испуган · ещё 2 р.');
+  assert.equal(conditionLabel({ id: 'exhaustion', n: 2, rounds: { left: 3, of: 3 } }), 'Истощение 2 · ещё 3 р.');
   assert.equal(conditionLabel(cond('poisoned')), 'Отравлен');
   assert.equal(conditionLabel(cond('exhaustion', 2)), 'Истощение 2');
-  assert.equal(conditionLabel({ id: 'stunned', n: null, rounds: { left: 1, of: 2 } }), 'Ошеломлён · 2/2');
+  assert.equal(conditionLabel({ id: 'stunned', n: null, rounds: { left: 1, of: 2 } }), 'Ошеломлён · последний раунд');
 });
 
 test('withCondition adds, changes and removes one condition; the others keep their places', () => {

@@ -222,7 +222,7 @@ function parsed(piece) {
 }
 
 const LASTS = ['until', 'defense', 'count', 'stages', 'turns'];
-const ROLL = ['attack', 'hit', 'damage', 'heals', 'doubles', 'near', 'save'];
+const ROLL = ['attack', 'hit', 'damage', 'plus', 'grows', 'heals', 'doubles', 'near', 'save'];
 const MAKE = ['from', 'pay', 'check', 'owner'];
 /** Members quoted for a word of theirs in a sentence, which stand in no one place. */
 const WORDS = ['radius', 'kind', 'shape', 'mode', 'to', 'id', 'at', 'clear', 'done', 'reply'];
@@ -244,7 +244,7 @@ function put(a, piece) {
     a.fx.blocks.push({ type: 'dash' });
   } else if (key === 'palette') a.fx.palette = p.palette;
   else if (LASTS.includes(key)) a.fx.blocks.push({ type: 'code', effect: 'contour', lasts: p });
-  else if (ROLL.includes(key)) a.roll = { ...(['heals', 'doubles'].includes(key) ? { damage: '1d6' } : {}), ...p };
+  else if (ROLL.includes(key)) a.roll = { ...(['plus', 'grows', 'heals', 'doubles'].includes(key) ? { damage: '1d6' } : {}), ...p };
   else if (MAKE.includes(key)) a.does = { kind: 'make', from: { list: 'pocket' }, ...p };
   else if (key === 'fx' && Object.keys(p.fx).length === 0) return true;
   else if (abilityPaths().includes(key)) Object.assign(a, p);

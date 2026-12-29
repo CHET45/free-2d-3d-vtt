@@ -1,5 +1,6 @@
 // What the panels show, computed from the store. Pure: no DOM, no three.js.
 
+import { ofPlayers } from '../../../shared/model.ts';
 import type { AssetId, BarCell, Id } from '../../../shared/model.ts';
 import type { Hp } from '../../../shared/view.ts';
 import { barCells } from './cells.ts';
@@ -26,18 +27,22 @@ export function shownToken(s: TableStore, charId: Id): Id | null {
   return s.tokensOf(charId).find((t) => !t.hidden)?.id ?? null;
 }
 
-/** PCs with a visible figurine, the viewer's own first, then by name; plus the viewer's main character even without a figurine. */
+/**
+ * The players' characters (`ofPlayers`: a ready one given to a player too) with a visible figurine, the viewer's own first,
+ * then by name; plus the viewer's main character even without a figurine.
+ */
 export function partyList(s: TableStore): PartyEntry[] {
   const me = s.me();
   const main = s.mainChar();
   const entries: PartyEntry[] = [];
   for (const c of s.chars()) {
-    if (c.kind !== 'pc') continue;
+    if (!ofPlayers(c)) continue;
     const token = shownToken(s, c.id);
     const mine = isMine(me, c);
     if (token === null && !(mine && c.id === main)) continue;
     entries.push({
-      char: c.id, token, name: c.name, portrait: c.portrait, color: c.look.color,
+      // another's character goes by what its figurine is signed with: the GM may have closed the name with a caption
+      char: c.id, token, name: mine || token === null ? c.name : s.nameOf(token), portrait: c.portrait, color: c.look.color,
       hp: s.hpOf({ char: c.id, token }), mine, here: token !== null,
     });
   }

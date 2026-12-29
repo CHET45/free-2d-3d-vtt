@@ -59,8 +59,8 @@ The switches are in the console: **Players** → **What the players may do**. In
 
 While `playerCreate` is off, you make the characters in **Figures** and give them to the players there or in
 **Players**, see [Quick start](quick-start.md#4-give-the-players-someone-to-play). Beside `policy` there may be
-`"lang": "en"`: new players then see the entry and the menu in English. In the console it is **Settings** → **Table
-language for new players**.
+`"lang": "en"`: players who chose no language of their own then see the table in English. On the game master's page it is
+the menu **⋯**, or **Settings** → **Table language for the players**.
 
 ## Models of figures
 
@@ -75,8 +75,8 @@ name that fits.
 
 ## Commands
 
-Run them in a command window in the program's folder. They speak the language of the campaign (**Settings** → **Table
-language for new players**), and until one is chosen the language of the computer. `sight.mjs` alone writes in Russian.
+Run them in a command window in the program's folder. They speak the language of the campaign (the menu **⋯** on the game master's page, or **Settings** → **Table
+language for the players**), and until one is chosen the language of the computer. `sight.mjs` alone writes in Russian.
 
 | Command | What it does |
 |---|---|

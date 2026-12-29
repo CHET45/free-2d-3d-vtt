@@ -7,7 +7,7 @@
 import { html, nothing, render } from 'lit-html';
 import { t } from '../../../shared/i18n.ts';
 import type { AssetId } from '../../../shared/model.ts';
-import type { ShownPicture } from '../../../shared/protocol.ts';
+import type { ShownPicture, Snapshot } from '../../../shared/protocol.ts';
 import type { StoreDeps, Wire } from '../state/store.ts';
 import { focusReturn, keepTabInModals, typed } from '../../shell/focus.ts';
 import './shown-picture.css';
@@ -123,6 +123,13 @@ export function mountShownPicture(wire: Pick<Wire, 'on'>, url: (id: AssetId) => 
     tab.set(LAST, last);
     open(p);
     given = true;
+  });
+  // a page sent back to the door of a name shows nothing of the table; what is still up comes again once it is let in
+  wire.on('snapshot', (s: Pick<Snapshot, 'door'>) => {
+    if (!s.door) return;
+    close();
+    last = null;
+    tab.set(LAST, null);
   });
 
   return { open, close, current: () => shown, onChange: (fn) => void watchers.push(fn), refit: fit };

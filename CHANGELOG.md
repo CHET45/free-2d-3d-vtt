@@ -29,6 +29,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A table behind a web server** on another computer or in another container: name its address with `--proxy` or `VTT_PROXY`.
   Until then all the players behind it count as one address, and the table's window tells you once which one to name
   ([docs/en/reverse-proxy.md](docs/en/reverse-proxy.md)).
+- A table started while its pages are being built, or two tables started at once, wait for each other; before, one of them could
+  stop with an error about a `.gz` file. A page asked for in the middle of a build opens by itself when it is ready.
 - “Tell me about new versions” is off until the game master ticks it. It then compares with the last release instead of the
   main branch and links to the page of the release.
 - The window, the pages and the guides all say “campaign folder” now; it was “data folder” in some places.
@@ -42,6 +44,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Ready heroes** for a first evening: “Figures” → “Ready heroes” → “Take” makes a fighter, a wizard or a bard of the 1st level by
   the SRD 5.1 with the whole sheet, two or three attacks, an ability over an area and a portrait, and asks whom to give it to.
   The abilities a hero casts come out of the 5e kit with the same press. The kit has a new one, “Fire Breath”.
+  The sheet of a hero is written in the language of the table, whatever language the game master's page is in.
 - **A kit for 5e (SRD 5.1)**: 34 spells and features with animations, and 41 things for dungeons, taverns and roads. A
   new table offers it instead of the starter set; later it can be added under “Abilities” → “Kits”.
 - **A bestiary**: 39 ready opponents of the SRD 5.1, challenge 1/8 to 5, with portraits, attacks, skills, saves, darkvision
@@ -51,6 +54,29 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Coming in is clearer for a player.** The first windows have the button “English” / “Русский”. After a refusal there is a
   button to ask once more, and whoever finds no character of their own is told to check the spelling of their name.
 - The abilities that come with the table arrive approved, not as drafts for the game master to check.
+- A ready character given to a player (a template, a figure of an example scene) is one of the party: it has its row in
+  “Party”, its place on the strip of the party at the left and on the player's line in “Players”. Before, only a character
+  made with “+ Character” was shown there.
+- “Give to a player…” offers the players of the list of personal links too: a player added a minute ago, who has no
+  character yet and has not come in, is there to pick.
+- An empty sheet leads on: “Add” under the empty abilities opens “Edit” at the list of the campaign, and “No attacks. Add”
+  makes the first attack with its name ready to type.
+- “Save the chosen” without a name says in words that the encounter needs one and puts the cursor into the field, instead
+  of only a red border.
+- The archive of a character is called by its name (`Rin.character.zip`), not by a code of letters, in the workshop and in
+  “Workshop archives”; signs a file name may not hold are left out.
+- Clearer words. A chip under a figure, on a zone and on the sheet says “Frightened · 2 rounds left” or “· last round”
+  instead of “Frightened 1/2”, which read as a half. A table begun in English and switched to Russian shows the Russian short
+  names of the stats, and the other way round; names you typed yourself stay as typed. An empty deck of pictures says what a
+  deck is. The advice to give a new character to a player goes once somebody holds it.
+- “+ Template” is now “+ Empty template”, and its hint says where the ready opponents are: it was taken for a choice among
+  ready ones.
+- **One language for the whole table.** The menu “⋯” on the game master's page now changes the language of that page, of the
+  table and of the server's window at once, and says so in one line. Players whose browser chose no language get it too: a page
+  that is open already shows a chip with the new language and a cross to keep the old one, a screen for a television goes
+  over by itself. A player's own choice stays the stronger one. “Settings” → “Table language for the players” sets the
+  players' language apart from the game master's. Before, the menu changed the game master's page alone, and the players
+  of a table begun on an English computer came in to English pages.
 - When the program that makes a link for the internet is not on the computer, “Players” names the command that installs it. How
   to keep one address for good: [docs/en/permanent-address.md](docs/en/permanent-address.md).
 
@@ -70,6 +96,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   ran short), the map came back bare until something was drawn anew, and a player saw what the fog hides. On a slow link it
   stood open after twenty seconds, and zooming in uncovered what the walls hide when fog was drawn by hand on it. Now the map
   stays dark until the fog is there.
+- **“The map cannot be drawn” goes away by itself** when the browser gives the picture of the map back after all. The words used
+  to stay over a map that worked until the page was loaded again.
 - **Large map pictures** open on phones: for one over 4096 pixels on its long side the players' pages and the 3D view get a
   smaller copy; the picture itself is kept as it was made (up to 40 MB), where before it was scaled down. A picture that a
   phone keeps turned (EXIF) is no longer stretched; what was laid over the stretched one has to be laid anew.
@@ -148,9 +176,13 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   scene, “Deal damage: Rin”, with the number filled in. What a player rolled waits there too. Hit points still change only at
   the game master's press.
 - **“Damage the targets” is on the screen.** After an ability that hurts or heals the button stands on the label over the
-  bottom panel and waits there; before, it was only a small link in the log.
+  bottom panel and waits there; before, it was only a small link in the log. The Fireball of the starter set has its 8d6 and
+  its save now; in a campaign you already have it gets them only if you have not changed that ability.
 - **“Show the players that it has fallen”.** When your damage takes the last hit point of an opponent and the players are not told of
   wounds, a label offers it: the figure lies down on their screens, without its hit points, and the order of turns skips it.
+  One felled while your tablet slept is named when the link comes back.
+- **The labels that wait come back** after a reload of the page or a lost link: “Damage”, “Deal damage” and “Damage the targets”
+  stand again while the turn is the same, unless you closed or used them.
 - **Attacks on the bottom panel can be told apart.** A cell shows two words of the name, “Fire / breath” and “Fire / bolt”; it was
   four letters, the same “Fire” twice.
 - **Fewer clicks** for the game master: `T` is the next turn and `Shift + T` the next round, “Condition…” in the menu of a
@@ -159,6 +191,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Into the order of turns with one press**: “Add all not hidden and roll initiative” on the round bar, “Into the order of
   turns” in the menu of several figures. The table rolls for yours, the players roll for themselves. For somebody who comes in
   the middle of the fight the game master gets a button “Add” with the name.
+  Figures with no attack and no ability stay out of it by themselves; “List” names them and can add them.
+- On a phone the open sheet has “End my turn” at its foot, and a tablet held upright shows two rows of slots on the bottom panel.
 - A fight that begins while no session is being recorded offers to start one, once a day. “Break for the players” also stands
   beside the session in the section “Scene”.
 - **The end of a fight.** “End the fight” brings the round counter back to the first and clears the order of turns; it asks
@@ -167,7 +201,14 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   figures at zero hit points off the scene.
 - In an order of turns a player reads “You are next” and passes their own turn with “End my turn”. An enemy the players have
   met and lost from sight stays there in grey, as they last saw it. The view of a flat map keeps your own figure together with
-  the one whose turn it is.
+  the one whose turn it is. The order says in words whose turn it is, names that begin alike have two letters on their
+  portraits, and on a phone a tap on a portrait shows its name.
+- **A player in another tab** of the browser reads “Your turn” or “The GM asks for a roll” in the title of the table's tab.
+- **Damage pressed on two pages at one moment goes once.** When two pages of the game master deal the damage of the same line
+  together, the hit points change once and the second page says so. Pressing again deals it once more, as before. Two presses
+  on one page, as damage and then “Heal”, both count, also when the answer to the first takes long.
+- **“Damage the targets” after a change of scene** no longer takes a figure of the new scene for a target because it has the same
+  id as one of the old. The targets that stayed there are marked “on another scene”.
 - **Damage from the log.** Under an ability in the game master's log stands “Damage the targets” or “Heal the targets”: the
   targets and the damage rolled after it are filled in, each takes the whole, a half or nothing, and one press deals it.
   Whom the area covered and the player did not see is named to the game master alone.
@@ -190,6 +231,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **An ability of your own rolls its dice without a file.** Its card now has the roll to hit, the damage or healing and the
   counter it spends. The table rolls when the ability is used, takes the charge off the sheet and says how many are left. An
   icon can be taken off the card and brought back.
+- **The numbers of the 5e kit.** Cure Wounds, Healing Word, Second Wind, Fire Bolt, Ray of Frost, Sacred Flame, Eldritch Blast,
+  Scorching Ray, Spiritual Weapon, Divine Smite and Sneak Attack roll their dice too. A card can add the spellcasting modifier
+  or the level of the character's sheet (“Add from the sheet” beside the damage), and a cantrip gets its extra dice at the 5th,
+  11th and 17th level. A campaign you already have gets this for the cards you have not changed.
 - “Download the file” on the card and “From a file…” in “New” take an ability to another campaign.
 - **An item gives its ability.** The card of an item in “Inventory” has “What the item gives”: an ability, which the game
   master chooses, an attack, a counter and bonuses. The player uses it from the bottom panel while the item is in hand or
@@ -207,6 +252,10 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 **The game master**
 
+- **The character workshop opens from the table.** “Figures” → “Workshop archives” → “Open the workshop”, or “⋯” by a player's
+  character → “Edit in the workshop”: the character opens in a new tab, and “Send to the campaign” shows what will change before
+  anything is written. No site and no files are needed for it. The archive of the program has it built; a table started from the
+  sources builds it at the first press, while the game goes on. Only the game master gets in; players use the site as before.
 - **`Delete` takes the chosen figures off the scene**, and on a flat map a double click on a figure opens its sheet. Ctrl+Z
   brings the figures back, with what they held.
 - At the condition “Invisible” the game master reads that it is only a mark, and where to hide a figure from the players.
@@ -240,6 +289,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   out at the entrance. If the new scene does not start, everybody is where they were.
   A page that lost the link just before comes back under the curtain too: the figures of the new scene no longer stand on the
   old map for a moment.
+- **The next scene comes sooner.** The table leaves the old scene at once, also while a player's phone sleeps, reads a big campaign
+  faster, and a flat map opens as soon as its picture, the fog and the portraits on it are there.
 - **The scenes in the order of your evening**, with a note to each that only you read. Scenes, characters, records and ready
   opponents have a search once the list is long. In “Figures” one search on top finds the figures of the scene and the
   characters at once.
@@ -267,6 +318,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the item” at the line of the gift in the game master's log takes it from one and gives it back to the other, as far as the receiver still
   has it; the game master's own gifts go back by Ctrl+Z. What they saw in one inventory they see in the next. The same thing joins the pile the
   receiver has of it, and the window says when the receiver's inventory is open to the party. Distance and walls do not count.
+- **Two players at one computer** have a tab each: a second tab of the browser asks who plays in it, and each tab keeps its
+  player after a reload and shows the player's nick in its title. With personal links each opens their own in their tab, and a link that stopped
+  working seats nobody as the other player. “Change name” asks whether you take the characters with you or are another player; before, the
+  second player always took them away.
+- **The attack of a thing** rolls from its card in “Notes” → “Inventory”: press its name to hit, “damage” for the damage. On a
+  phone, which has no slots, there was no way to roll it. Bonuses to every hit count for it as for an attack of the sheet.
 - **A phone** takes damage and healing as one number, lists the party with its hit points, has a button for death saves,
   slides the map while a finger carries a figure near the edge of the screen, and works held sideways: the sheet
   and the log stand beside the map there, and a fight takes one row: who goes and who is next.
@@ -310,7 +367,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A table that cannot save says so.** When the disk is full, the campaign's folder is gone, or another program holds a file,
   the game master reads at once what happened and what to do, and again when everything is written. The changes wait in memory,
   and the table does not move to another scene until they are saved. What a stopped server could not write is offered in
-  “Settings” at the next start.
+  “Settings” at the next start. A file you edited by hand while the folder was away is named with the place where your edit
+  is kept, and a picture or a session refused for that reason says so and what to do.
 - **On a bad connection nothing happens twice**: an ability, a roll, an item or a message the server did not answer is not
   counted a second time when it is sent again. A link that hangs is told of within ten seconds or so.
 - **A thing handed over has one owner**, also when the computer stops in the middle of it or the disk takes no write for a
@@ -323,6 +381,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
   mix up what was typed: what one player began waits in this tab for their name, and a line not sent because of it is told of.
+  A personal link that does not work no longer takes the place of the good one the browser remembers.
 - **A recording outlives a fall of the server**: the session goes on by itself when its last event is not older than two
   hours. A recording that stopped reaching the disk is said to the game master at once.
 - **A server that falls** in the middle of a game starts again by itself on the same scene and tells the game master. What its
@@ -376,7 +435,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A device that waits for “Let in” hears nothing of the game**: no names, no order of turns, no rolls, messages or pictures
   shown, until the game master lets it in. The picture of the map itself can still be fetched by anyone who has the address
   of a table without personal links. “Watch without a character” on that page still shows what any watcher without a name
-  sees. Such a watcher is no longer told the spot of “Look here” where the fog or a wall hides the scene from them.
+  sees; when all eight places for watchers are taken the page says so and waits on. Such a watcher is no longer told the spot
+  of “Look here” where the fog or a wall hides the scene from them.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now.
   In a home network the open pages get theirs by themselves; on a table open to the internet the game master sends every link.
 - The game master's link holds the key after `#`, so it stays in no log of a tunnel or a proxy. The old link works too.
@@ -406,6 +466,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   player's AI. A test runs their examples through the real check.
 - The archive of a character is called `<id>.character.zip`, no longer `.jjk.zip`; older ones open as they did. Words about
   cursed energy stand only where the addition is on.
+- The archive, the image for Docker and the pages of the character workshop carry the text of every licence they need, that of
+  the model decoder among them ([CREDITS.md](CREDITS.md)). A package without one stops the making of an archive.
 - `node tools/smoke.mjs` plays a short game on the example scenes in a real browser; the check on GitHub runs it too, and the
   other checks on macOS as well. The large files of the 3D page are taken apart into small modules, listed in
   `docs/architecture/`.

@@ -5,12 +5,17 @@
   "status": "approved",
   "remarks": [],
   "icon": { "glyph": "H", "color": "#8fd8ff", "frame": "support", "svg": "<path d='M12 22Q12 12 22 12H42Q52 12 52 22V30Q52 40 42 40H30L20 50V40Q12 40 12 30z' fill='currentColor' fill-opacity='.35' stroke='#ffffff' stroke-width='3' stroke-linejoin='round'/><path d='M32 17v18M24 22l8-5 8 5M25 31h14' stroke='#ffffff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/>" },
-  "description": "Одно произнесённое слово силы летит к союзнику, которого видит заклинатель, и мягко вспыхивает на нём, возвращая немного сил. Нежить и конструкты это не лечит.",
+  "description": "Одно произнесённое слово силы летит к союзнику, которого видит заклинатель, и мягко вспыхивает на нём, возвращая немного сил. Нежить и конструкты это не лечит. Возвращает 1d4 + модификатор характеристики заклинаний. Ячейка выше 1-го круга: +1d4 за каждый круг.",
   "source": "SRD 5.1: Healing Word",
   "gmNotes": "",
   "cost": "1-й круг, бонусное действие",
   "range": 60,
   "target": { "kind": "token" },
+  "roll": {
+    "damage": "1d4",
+    "plus": "ce",
+    "heals": true
+  },
   "fx": {
     "palette": { "soft": "#e6f8ff" },
     "blocks": [

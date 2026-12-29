@@ -20,7 +20,7 @@ import { castFor, castReach } from './casts.ts';
 import type { LiveCast } from './casts.ts';
 import type { ChronicleBody, VitalsChange } from './chronicle.ts';
 import { keptGift } from './gifts.ts';
-import type { Gift, KeptGift } from './gifts.ts';
+import type { Gift, GiftMark, KeptGift } from './gifts.ts';
 import type { RollOrigin } from './rolls.ts';
 import type { Shown, ShownLine } from './shown.ts';
 import type { TableSocket } from './session.ts';
@@ -58,8 +58,8 @@ export type JournalRecord =
    */
   | { kind: 'cast'; n: number; gm: Line<'cast'>; players: Line<'cast'> | null; own?: Record<string, Line<'cast'>> }
   | { kind: 'round'; n: number; entry: Line<'round'> }
-  /** `gift`: what a player gave, for the GM to send back; `back`: when he did. Neither is ever sent (`journalView` tells him of them). */
-  | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor; gift?: KeptGift; back?: number }
+  /** `gift`: what a player gave, for the GM to send back; `back`: when he did; `sends`: it is on its way, and the sheets were like this before. None is ever sent (`journalView` tells him of them). */
+  | { kind: 'say'; n: number; entry: Line<'say'>; sender: Actor; gift?: KeptGift; back?: number; sends?: GiftMark }
   /** `entry` as the GM gets it, `to` among it. */
   | { kind: 'picture'; n: number; entry: Line<'picture'> & { to: string[] | null } }
   | { kind: 'service'; n: number; entry: Line<'service'> };
@@ -178,12 +178,14 @@ export function castEntries(c: LiveCast, name: (token: Id) => string): { gm: Jou
   gm.targets.push(...rest.filter((t) => shown.has(t.token)).map((t) => figure(t.token)));
   gm.gm = { audience: ev.gm?.audience ?? 'all', unseen: rest.filter((t) => !shown.has(t.token)).map((t) => figure(t.token)), over: ev.gm?.over ?? null };
   if (ev.gm?.range !== undefined) gm.gm.range = ev.gm.range;
+  if (ev.gm?.ability) gm.gm.ability = ev.gm.ability;
   if (missed) gm.gm.missed = true;
   if (c.alone) gm.gm.alone = true;
   if (c.deals) gm.gm.deals = c.deals;
   if (c.save) gm.gm.save = { ...c.save };
   if (c.also) gm.gm.also = c.also.map(figure);
   if (c.self) gm.gm.self = true;
+  if (c.onSelf) gm.gm.onSelf = true;
   if (c.own === undefined) return { gm, players: c.players ? lineOf(c.players) : null };
   const own: Record<string, JournalCast> = {};
   for (const [key, ev] of Object.entries(c.own)) own[key] = lineOf(ev);
@@ -304,6 +306,8 @@ export interface Journal {
   saves(line: string, put: readonly JournalSave[], off?: readonly Id[]): void;
   /** One press more (1) or less (-1) that dealt the damage of a cast's line or of an attack's; nothing when there is no such line. */
   dealt(line: string, by: 1 | -1): void;
+  /** How many of them stand; 0 when there is no such line. */
+  dealtAt(line: string): number;
   /** A message from `s`; returns the id of its line. */
   say(s: TableSocket, req: SayRequest): string;
   /**
@@ -315,12 +319,18 @@ export interface Journal {
   /** What a player gave by that line, and whether it was sent back; 'gm': it tells of what the GM handed over; null: there is no such line. */
   given(line: string): { gift: KeptGift; back: boolean } | 'gm' | null;
   /**
-   * The GM is about to send it back: resolves when the file of the journal says so, or after a second when it takes no write.
-   * Only then the sheets change: a server that stops in between must not come back with a button for a thing that went already.
+   * The GM is about to send it back, and the sheets are as `mark` says: resolves when the file of the journal says so, false when it
+   * takes no write. Only then the sheets change: a server that stops in between finishes it at its start (`unsent`).
    */
-  sendsBack(line: string): Promise<void>;
+  sendsBack(line: string, mark: GiftMark): Promise<boolean>;
+  /** The lines as they are now go to their file at once, for the files they tell of are written; false: it takes no write. */
+  written(): Promise<boolean>;
   /** It went back, and the GM's screens get the line anew; or it did not, and may be sent back still. */
   sentBack(line: string, went: boolean): void;
+  /** The sheets are on the disk with it. */
+  cameBack(line: string): void;
+  /** What a server that stopped may not have brought to the end; `back`: the journal says already that it went. */
+  unsent(): Array<{ line: string; gift: KeptGift; mark: GiftMark; back: boolean }>;
   /** Whether the player of this key has written to `a`, a player: then `a` may answer him. */
   wroteTo(key: string, a: Actor): boolean;
   /** A player took another name and his things with him: the private lines to him and from him follow, and every page that holds one of them hears of it. */
@@ -353,6 +363,8 @@ export interface Journal {
 }
 
 export function createJournal(o: {
+  /** The scene on the table: a cast is of it. */
+  scene?: string;
   clock(): number;
   sockets(): Iterable<TableSocket>;
   log?(line: string): void;
@@ -369,7 +381,7 @@ export function createJournal(o: {
   /** Told `somethingUp()` after each show, taking off or forgotten line. */
   upNow?(on: boolean): void;
   /** Where the other lines are kept between the runs (journal-store.ts): what the last run left, and every change after. */
-  kept?: { first(): JournalKept; keep(k: JournalKept): void; written?(): Promise<void> };
+  kept?: { first(): JournalKept; keep(k: JournalKept): void; written?(): Promise<boolean> };
 }): Journal {
   const cap = o.cap ?? LIMITS.journalHistory;
   /**
@@ -542,7 +554,10 @@ export function createJournal(o: {
         ring.splice(0, ring.length, ...left);
       }
       // sent back in the time that was undone: the receiver has it again
-      for (const r of gifts) if (r.kind === 'say' && r.back !== undefined && within(r.back)) delete r.back;
+      for (const r of gifts) if (r.kind === 'say' && r.back !== undefined && within(r.back)) {
+        delete r.back;
+        delete r.sends;
+      }
       for (const p of [...pictures, ...picturesTo]) if (within(p.entry.at)) p.entry = { ...p.entry, shelf: true };
       keep();
     },
@@ -554,6 +569,7 @@ export function createJournal(o: {
     cast(c, name) {
       guard(() => {
         const { gm, players, own } = castEntries(c, name);
+        if (o.scene !== undefined && gm.gm) gm.gm.scene = o.scene;
         const h = { id: castLineId(c.gm.id), at: o.clock() };
         add({ kind: 'cast', n: next(), gm: { ...h, kind: 'cast', cast: gm }, players: players ? { ...h, kind: 'cast', cast: players } : null, ...(own !== undefined ? { own: lines(own) } : {}) });
         function lines(all: Record<string, JournalCast>): Record<string, Line<'cast'>> {
@@ -575,6 +591,11 @@ export function createJournal(o: {
       for (const s of put) now.set(s.token, s);
       const { saves: _was, ...rest } = gm;
       setGm(r, { ...rest, ...(now.size > 0 ? { saves: [...now.values()] } : {}) });
+    },
+
+    dealtAt(line) {
+      const r = main.find((x) => (x.kind === 'roll' && x.entry.id === line) || (x.kind === 'cast' && x.gm.id === line));
+      return (r?.kind === 'roll' ? r.dealt : r?.kind === 'cast' ? r.gm.cast.gm?.dealt : 0) ?? 0;
     },
 
     dealt(line, by) {
@@ -635,24 +656,39 @@ export function createJournal(o: {
       return direct.some((x) => x.kind === 'say' && x.entry.id === line && x.entry.give !== undefined && x.entry.role === 'gm') ? 'gm' : null;
     },
 
-    async sendsBack(line) {
+    async sendsBack(line, mark) {
       const r = giftAt(line);
-      if (r === undefined) return;
-      r.back = o.clock();
+      if (r === undefined) return false;
+      r.sends = mark;
+      return this.written();
+    },
+
+    async written() {
       keep();
+      if (!o.kept?.written) return true;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([o.kept?.written?.(), new Promise((done) => { timer = setTimeout(done, WRITTEN_MS); })]);
+      const kept = await Promise.race([o.kept.written(), new Promise<false>((done) => { timer = setTimeout(done, WRITTEN_MS, false); })]);
       clearTimeout(timer);
+      return kept;
     },
 
     sentBack(line, went) {
       const r = giftAt(line);
       if (r === undefined) return;
       if (went) r.back ??= o.clock();
-      else delete r.back;
+      else delete r.sends;
       keep();
       for (const s of o.sockets()) if (s.data.actor.role === 'gm') send(() => s.emit('journal:line', journalView(r, viewer(s))!));
     },
+
+    cameBack(line) {
+      const r = giftAt(line);
+      if (r?.sends === undefined) return;
+      delete r.sends;
+      keep();
+    },
+
+    unsent: () => gifts.flatMap((r) => (r.kind === 'say' && r.gift && r.sends ? [{ line: r.entry.id, gift: r.gift, mark: r.sends, back: r.back !== undefined }] : [])),
 
     wroteTo(key, a) {
       return a.role === 'player' && pairs.some((r) => r.kind === 'say' && r.sender.role === 'player' && r.sender.key === key

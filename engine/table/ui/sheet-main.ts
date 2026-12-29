@@ -215,16 +215,17 @@ export interface CounterAdder { render(atLimit: boolean, count: number): Tpl }
 
 // ── «Техники», at a table without cursed energy «Способности» ──
 
-/** A phone has no cells: the abilities are looked for in the sheet, and there they lie under all the numbers. */
-function toAbilities(ctx: SectionCtx): Tpl {
+/** A phone has no cells: the attacks and the abilities are looked for in the sheet, and there they lie under all the numbers. */
+function jumps(ctx: SectionCtx): Tpl {
   const { table, ui } = ctx;
-  if (!isPhone() || !v2(ctx.char).abilities.some((id) => table.store.ability(id) !== undefined)) return nothing;
-  const go = (e: Event): void => {
+  if (!isPhone()) return nothing;
+  const c = v2(ctx.char);
+  const go = (at: string, fold?: string) => (e: Event): void => {
     const tab = (e.currentTarget as HTMLElement).closest('[data-tab]');
-    if (ui.folded('tech')) ui.fold('tech');
+    if (fold && ui.folded(fold)) ui.fold(fold);
     // after the draw a section unfolded now takes
     requestAnimationFrame(() => {
-      const to = tab?.querySelector<HTMLElement>('[data-fold="tech"]');
+      const to = tab?.querySelector<HTMLElement>(at);
       const top = tab?.closest('.sheet')?.querySelector<HTMLElement>('.sheet-head');
       if (!to) return;
       // the head of the sheet stays over what scrolls, but on a phone held sideways
@@ -232,9 +233,13 @@ function toAbilities(ctx: SectionCtx): Tpl {
       to.scrollIntoView({ block: 'start' });
     });
   };
-  return html`<button class="sh-btn sheet-jump" type="button" @click=${go}>${magicWords(table.store).list} ↓</button>`;
+  const rows = [
+    ...(c.attacks.length > 0 ? [html`<button class="sh-btn sheet-jump" type="button" @click=${go('table.attacks', 'combat')}>${t('Атаки')} ↓</button>`] : []),
+    ...(c.abilities.some((id) => table.store.ability(id) !== undefined)
+      ? [html`<button class="sh-btn sheet-jump" type="button" @click=${go('[data-fold="tech"]', 'tech')}>${magicWords(table.store).list} ↓</button>`] : []),
+  ];
+  return rows.length > 0 ? html`<div class="sheet-jumps">${rows}</div>` : nothing;
 }
-
 
 function techniques(ctx: SectionCtx): Tpl {
   const { table, ui } = ctx;
@@ -264,6 +269,10 @@ function techniques(ctx: SectionCtx): Tpl {
   const phone = list.length > 0 && table.phoneCasts !== true && isPhone();
   return html`${head}
     <div class="sheet-techs">${phone ? html`<p class="hint">${noCastsText(gm)}</p>` : nothing}${list.length ? repeat(list, (x) => x.id, (x) => row(x.id, x.a)) : html`<p class="empty">${t('Пока ни одной.')}</p>`}
+    ${gm && !ctx.edit && list.length === 0 && table.slots.sheetExtra
+      ? html`<button class="sh-chip sheet-add sheet-fill" type="button" title=${t('Открыть «Правку» на списке способностей кампании')}
+          @click=${() => ui.editAt('.gm-abilities')}>${t('Добавить')}</button>`
+      : nothing}
     ${gm ? nothing : html`<p class="hint">${magic.given}</p>`}
     ${ctx.edit ? table.slots.sheetExtra?.('main', ctx.t, ctx.char) ?? nothing : nothing}</div>`;
 }
@@ -515,7 +524,7 @@ function foot(ctx: SectionCtx, hooks: MainHooks): Tpl {
 
 /** «Персонаж»: every section in the mockup's order. */
 export function mainTab(ctx: SectionCtx, hooks: MainHooks, adder: CounterAdder): Tpl {
-  return html`${ctx.edit ? basics(ctx, hooks) : toAbilities(ctx)}
+  return html`${ctx.edit ? basics(ctx, hooks) : jumps(ctx)}
     ${statsBlock(ctx)}
     ${combatBlock(ctx)}
     ${resources(ctx, adder)}

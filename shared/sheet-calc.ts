@@ -155,6 +155,10 @@ export function sheetCalc(c: CalcInput, reads: (s: CalcSource) => boolean): Shee
 
   const hits: Record<string, CalcNum> = {};
   for (const a of c.attacks) hits[a.id] = num(hitParts(a, stats, p, bonuses('hit', a.id)), overrides[`hit.${a.id}`]);
+  // the attack of an item by the same sum, for whoever reads the item
+  for (const item of c.records.inventory.items) {
+    if (item.attack && reads({ kind: 'item', item })) hits[`item.${item.id}`] = num(hitParts(item.attack, stats, p, bonuses('hit', `item.${item.id}`)), undefined);
+  }
 
   return { mods, prof, saves, skills, custom, initiative, passive, ceDc, ceAttack, defense, hits };
 }

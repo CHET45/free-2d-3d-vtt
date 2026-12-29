@@ -11,11 +11,14 @@ import type { Id } from '../../shared/model.ts';
 import type { TableHost } from './host.ts';
 import { setCondition } from './state/edits.ts';
 import { shortRows, type ShortPlace, type ShortRow } from './short-rows.ts';
-import { chipDetails, lastingChips } from './state/turn.ts';
+import { chipDetails, chipTail, lastingChips } from './state/turn.ts';
 import type { LastingChip } from './state/turn.ts';
 import type { Table } from './table.ts';
 import { errorText } from './ui/errors.ts';
 import { t } from '../../shared/i18n.ts';
+
+/** Between the name of a chip and its term: «Истощение 2 · 3 раунда», lest a level and a term read as one number, 23. */
+export const apart = (name: string, term: string): string => (/\d$/.test(name) && /^\d/.test(term) ? ' · ' : ' ');
 
 export interface LastingRows {
   /** The page is a television's: `taken` of `place` is every plate, and the rows give way to them. */
@@ -266,7 +269,7 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
             e.stopPropagation();
             // a click without a count is of the keyboard
             if (!passed || e.detail === 0) toggle(token, c.key);
-          }}>${c.short} <b>${c.span}</b></button>
+          }}>${c.short}${apart(c.short, chipTail(c))}<b>${chipTail(c)}</b></button>
         ${isOpen
           ? html`<span class=${up ? 'lc-pop sh-glass lc-up' : 'lc-pop sh-glass'} @pointerdown=${(e: Event) => e.stopPropagation()}>
               ${details.map((line) => html`<span class="lc-line">${line}</span>`)}

@@ -26,7 +26,7 @@ import type { JournalKept, JournalRecord } from './journal.ts';
 import { MADE } from './answers.ts';
 import type { Made } from './answers.ts';
 import type { Answer, KeptAsk } from './roll-asks.ts';
-import type { KeptGift, PanelCell } from './gifts.ts';
+import type { GiftMark, KeptGift, PanelCell } from './gifts.ts';
 import type { StoreEnv } from './store/collection.ts';
 import { openOwned } from './store/owned.ts';
 
@@ -116,10 +116,11 @@ const GIFT: Shape<KeptGift> = {
   at: { read: place }, got: { read: entityId }, gmRead: { read: flag },
   cells: { read: listOf((v, p, out) => readObject<PanelCell>(v, p, out, { at: { read: int([0, MAX_CELLS]) }, kind: { read: oneOf('item', 'attack') } }, 'file'), { max: MAX_CELLS }), optional: true },
 };
+const mark: Read<GiftMark | null> = (v, p) => readObject<GiftMark>(v, p, [], { held: { read: int([0, LIMITS.qty[1]]) }, had: { read: int([0, LIMITS.qty[1]]) } }, 'file') ?? null;
 const gift: Read<KeptGift | null> = (v, p) => readObject(v, p, [], GIFT, 'file') ?? null;
 const SAY: Shape<Extract<JournalRecord, { kind: 'say' }>> = {
   kind: { read: exactly('say') }, n: { read: place }, sender: { read: actor },
-  gift: { read: gift, optional: true }, back: { read: moment, optional: true },
+  gift: { read: gift, optional: true }, back: { read: moment, optional: true }, sends: { read: mark, optional: true },
   entry: {
     read: (v, p, out) => readObject(v, p, out, {
       ...head, kind: { read: exactly('say') }, by: { read: text(LIMITS.playerName) }, role: { read: oneOf('gm', 'player') },
@@ -143,6 +144,7 @@ const lines = tagged<JournalRecord>('kind', { roll: ROLL, cast: CAST, round: ROU
 const record: Read<JournalRecord> = (v, p, out, got) => {
   const r = lines(v, p, out, got);
   if (r?.kind === 'say' && !r.gift) delete r.gift;
+  if (r?.kind === 'say' && !r.sends) delete r.sends;
   return r;
 };
 
@@ -232,6 +234,8 @@ export interface JournalStore {
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   flush(): Promise<void>;
+  /** Writes what is waiting; false: the file takes no write now. */
+  written(): Promise<boolean>;
   flushSync(): void;
 }
 
@@ -260,6 +264,12 @@ export async function openJournalStore(env: StoreEnv, onNotice: (n: Notice) => v
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),
     flush: () => file.flush(),
+    async written() {
+      // a file that failed a moment ago would only hold the table up
+      if (file.stuck() !== null) return false;
+      await file.flush();
+      return file.stuck() === null;
+    },
     flushSync: () => file.flushSync(),
   };
 }

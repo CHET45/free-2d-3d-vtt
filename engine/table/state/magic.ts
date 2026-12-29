@@ -8,6 +8,7 @@ import { namedDc } from '../../../shared/sheet-calc.ts';
 import type { CharView } from '../../../shared/view.ts';
 import type { TableStore } from './store.ts';
 import { t } from '../../../shared/i18n.ts';
+import { shownStatLabels } from '../../../shared/stat-labels.ts';
 
 export interface MagicWords {
   /** They are the words of cursed energy. */
@@ -60,4 +61,4 @@ export function saveDc(c: CharView | undefined): number | null {
 }
 
 /** The short names of the six abilities: the campaign's own as the GM typed them, the ones every campaign starts with in this page's language. */
-export const statLabelsOf = (store: Pick<TableStore, 'campaign'>): string[] => store.campaign().statLabels.map((l) => t(l));
+export const statLabelsOf = (store: Pick<TableStore, 'campaign'>): string[] => shownStatLabels(store.campaign().statLabels, store.campaign().statLabelsOwn === true);

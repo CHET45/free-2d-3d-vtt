@@ -26,7 +26,7 @@ import type { GmTab } from '../console.ts';
 import { clearFallen, fallenLabel, fallenOf, fallenTitle } from './fallen.ts';
 import { kitBlock } from './kit.ts';
 import { mountLibraryTab } from './library-tab.ts';
-import type { FigureFind } from './library-tab.ts';
+import type { CharRow, FigureFind } from './library-tab.ts';
 import { groupTitle, hiddenBox, onPlaceHidden, placeHidden, placeTokens } from './place.ts';
 import type { PlaceRequest } from './place.ts';
 import { touchPage } from '../touch-page.ts';
@@ -399,8 +399,11 @@ function part(tab: GmTab, cls: string, badge: boolean): GmTab {
   };
 }
 
-/** The whole section «Фигурки»: the figurines (with the section's badge), then the characters to place from. */
-export function mountFigurines(tab: GmTab, table: Table): View {
+/**
+ * The whole section «Фигурки»: the figurines (with the section's badge), then the characters to place from. `row`: one
+ * more in the «⋯» of a character.
+ */
+export function mountFigurines(tab: GmTab, table: Table, row?: CharRow): View {
   const { store } = table;
   let text = '';
   const find: FigureFind = {
@@ -425,8 +428,9 @@ export function mountFigurines(tab: GmTab, table: Table): View {
   seek.onHide(() => {
     shown = false;
   });
+  const heroes = part(tab, 'gm-heroes-top', false).body;
   const figurines = mountTokensTab(part(tab, 'gm-figs', true), table, find);
-  const chars = mountLibraryTab(part(tab, 'gm-from-chars', false), table, find);
+  const chars = mountLibraryTab(part(tab, 'gm-from-chars', false), table, find, heroes, row);
   return {
     host: tab.body,
     refresh() {

@@ -3,6 +3,8 @@
 import { dom, FakeEvent, byText, click, text } from '../../table/ui/fake-html.mjs';
 import { card, gm, snapshot, tableBench } from '../../table/ui/bench.mjs';
 import { nothing } from 'lit-html';
+import { defaultCharacter } from '../../../shared/model.ts';
+import { sheetCalc } from '../../../shared/sheet-calc.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
@@ -155,4 +157,53 @@ test('an ability with a drawn emblem shows its picture in the list, the others t
   assert.ok(row(b, 'Кулак').querySelector('img.ab-icon'));
   assert.equal(row(b, 'Кулак').querySelector('.gm-ability-glyph'), null);
   assert.equal(text(row(b, 'Синий').querySelector('.gm-ability-glyph')), '◎');
+});
+
+// ── an empty list in «Игра» leads to where it is filled ───────────────────────
+
+function emptyBench() {
+  const b = tableBench({ role: 'gm', name: '' });
+  // a character of the present form: an edit of its lists shows at once
+  const file = defaultCharacter('goblin', 'npc', 'Гоблин', null, gm('x', 'x').look);
+  const whole = gm('goblin', 'Гоблин', { ...file, view: 'gm', rev: 1, calc: sheetCalc(file, () => true), abilities: [] });
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [whole], abilities: [ability('fist', 'Кулак')] }));
+  b.table.slots.sheetExtra = gmSheetExtra(b.table);
+  b.table.openSheet({ char: 'goblin', token: null }, { tab: 'main' });
+  dom.flush();
+  return b;
+}
+const mainTab = (b) => b.hud.querySelector('.sheet [data-tab="main"]');
+
+test('no abilities in «Игра»: «Добавить» opens «Правка» on the list of the campaign with the first box in hand', () => {
+  const b = emptyBench();
+  assert.equal(block(b), null, 'the list of the campaign is only in «Правка»');
+  const add = mainTab(b).querySelector('.sheet-techs .sheet-fill');
+  assert.equal(text(add), 'Добавить');
+  click(add);
+  dom.flush();
+  assert.equal(rows(b).length, 1);
+  assert.equal(document.activeElement, box(b, 'Кулак'));
+  assert.equal(mainTab(b).querySelector('.sheet-techs .sheet-fill'), null, 'not in «Правка»: the list is there already');
+});
+
+test('no attacks in «Игра»: the sheet says so, and «Добавить» makes one and opens «Правка» on its name', () => {
+  const b = emptyBench();
+  const line = mainTab(b).querySelector('.sheet-no-attacks');
+  assert.match(text(line), /^Атак нет\./);
+  click(line.querySelector('.sheet-fill'));
+  dom.flush();
+  const names = mainTab(b).querySelectorAll('.attacks .sheet-atk-edit .sheet-atk-name input');
+  assert.deepEqual(names.map((el) => el.value), ['Новая атака']);
+  assert.equal(document.activeElement, names[0], 'the name is typed at once');
+  assert.equal(mainTab(b).querySelector('.sheet-no-attacks'), null);
+});
+
+test('a character with abilities and attacks has no «Добавить» in «Игра»', () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  const attacks = [{ id: 'a1', name: 'Удар', stat: 0, prof: true, hit: 0, damage: '1d4', range: '5 фт', note: '', bonuses: [] }];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { abilities: ['fist'], attacks })], abilities: [ability('fist', 'Кулак')] }));
+  b.table.slots.sheetExtra = gmSheetExtra(b.table);
+  b.table.openSheet({ char: 'goblin', token: null }, { tab: 'main' });
+  dom.flush();
+  assert.equal(mainTab(b).querySelector('.sheet-fill'), null);
 });

@@ -48,11 +48,11 @@ const broken = (e: Event) => {
   bringBack(face);
 };
 
-/** The portrait; without one, or when it does not load: the first letter of the name on the look's colour. */
-export function avatar(c: Pick<CharView, 'name' | 'portrait' | 'look'>, size: number, url = assetUrl): Tpl {
+/** The portrait; without one, or when it does not load: the first letter of the name, or `letters`, on the look's colour. */
+export function avatar(c: Pick<CharView, 'name' | 'portrait' | 'look'>, size: number, url = assetUrl, letters = firstLetter(c.name)): Tpl {
   const picture = c.portrait ? url(c.portrait) : null;
   return html`<span class="avatar" style=${`--av-size:${size}px;--av-color:${safeColor(c.look.color)}`} aria-hidden="true"
-    ><b>${firstLetter(c.name)}</b>${picture
+    ><b>${letters}</b>${picture
       ? html`<img src=${picture} alt="" loading="lazy" draggable="false" @load=${shown} @error=${broken}>`
       : nothing}</span>`;
 }

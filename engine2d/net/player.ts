@@ -8,6 +8,7 @@ import { createServerClock } from '../../engine/net/clock.ts';
 import { lookAtOwn } from '../../engine/net/own-figurine.ts';
 import { onTv, pageKey } from '../../engine/net/player-key.ts';
 import { mountPlayerLink, pageName } from '../../engine/net/player-link.ts';
+import { followTableLang } from '../../engine/net/table-lang.ts';
 import { connect } from '../../engine/net/protocol.ts';
 import { dressTv } from '../../engine/net/tv/card.ts';
 import { mountTv } from '../../engine/net/tv/screen.ts';
@@ -55,6 +56,8 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   const table = createTable(ctx, socket, { role: 'player', toast, clock, stage: stage2d(ctx), ...(tv ? { lobby: false } : {}) });
   // the status line first in the top row after the scene button, before what the layers put there
   const link = tv ? null : mountPlayerLink(ctx, socket, table, { key, toast, onSettings: (s) => ctx.setLocked(s.camLock) });
+  // nobody presses a button there: the screen follows the language of the table by itself
+  if (tv) followTableLang(table, { tv: true });
   let chime = (): void => {};
   attachRound(table, { sound: () => chime() });
   attachFloors2d(table);

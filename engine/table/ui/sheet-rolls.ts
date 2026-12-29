@@ -10,7 +10,7 @@
 
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { isTouch } from '../../shell/phone.ts';
+import { isPhone, isTouch } from '../../shell/phone.ts';
 import { newId } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { Attack, BarCell, Prof } from '../../../shared/model.ts';
@@ -26,6 +26,7 @@ import { field } from './field.ts';
 import { infoTip } from './info-tip.ts';
 import { twoStep } from './parts.ts';
 import { toPanel } from './to-panel.ts';
+import { turnEndOf } from './turn-end.ts';
 import {
   calcTitle, foldHead, listHandle, ofLimit, openOverridePop, pinMark, sg, statOptions, v2, type SectionCtx, type SheetChar,
 } from './sheet-sections.ts';
@@ -155,8 +156,11 @@ const NEXT: ReadonlyArray<readonly [Adv, string]> = [[null, t('обычно')], 
 /** The next d20 with advantage or disadvantage, for a hand without Shift and Ctrl: shown on a touch screen (rolls.css). */
 export function nextRoll(ctx: SectionCtx): Tpl {
   if (ctx.edit) return nothing;
-  const { rolls } = ctx.table;
-  return html`<div class="next-roll"><span>${t('Следующий d20')}</span><span class="sh-seg" role="group" aria-label=${t('Следующий бросок d20')}>${NEXT.map(([adv, word]) =>
+  const { rolls, store } = ctx.table;
+  const end = turnEndOf(ctx.table);
+  // on a phone the sheet covers the strip of turns with this button
+  const mine = isPhone() && (end.at() !== null || end.resting());
+  return html`<div class="next-roll"><span>${t('Следующий d20')}</span>${mine ? html`<button type="button" class="sh-btn pri sheet-turn-done" title=${t('Передать ход следующему')} ?disabled=${store.phase() !== 'ready' || end.resting()} @click=${end.end}>${t('Закончил ход')}</button>` : nothing}<span class="sh-seg" role="group" aria-label=${t('Следующий бросок d20')}>${NEXT.map(([adv, word]) =>
     html`<button type="button" aria-pressed=${String(rolls.next() === adv)} @click=${() => rolls.setNext(adv)}>${word}</button>`)}</span></div>`;
 }
 
@@ -327,6 +331,7 @@ export function combatBlock(ctx: SectionCtx): Tpl {
     </tr>`;
   };
   const full = c.attacks.length >= LIMITS.attacks;
+  const addAttack = () => addElement('attacks', { id: newId(), name: t('Новая атака'), stat: 0, prof: true, hit: 0, damage: '', range: '', note: '', bonuses: [] });
   const cols = edit ? 5 : put ? 5 : 4;
   return html`${head}
     <div class="kv">${tiles.map(tile)}</div>
@@ -335,10 +340,14 @@ export function combatBlock(ctx: SectionCtx): Tpl {
         ${repeat(c.attacks, (a) => a.id, attackRow)}
         ${edit
           ? html`<tr class="ed"><td colspan=${cols}><button class="sh-chip sheet-add" type="button" ?disabled=${full} title=${ofLimit(c.attacks.length, LIMITS.attacks)}
-              @click=${() => patch(addElement('attacks', { id: newId(), name: t('Новая атака'), stat: 0, prof: true, hit: 0, damage: '', range: '', note: '', bonuses: [] }))}>${t('+ атака')}</button>
+              @click=${() => patch(addAttack())}>${t('+ атака')}</button>
               <span class="mut sm">${ofLimit(c.attacks.length, LIMITS.attacks)}</span></td></tr>`
           : nothing}</table>`
-      : nothing}`;
+      // an empty list in «Игра» said nothing at all, and where an attack is added had to be guessed
+      : ctx.access === 'full'
+        ? html`<p class="empty sheet-no-attacks">${t('Атак нет.')} <button class="sh-chip sheet-add sheet-fill" type="button" ?disabled=${full}
+            title=${t('Открыть «Правку» с новой атакой')} @click=${() => { patch(addAttack()); ui.editAt('.attacks input.inp'); }}>${t('Добавить')}</button></p>`
+        : nothing}`;
 }
 
 /** «Правка»: what an attack's hit is made of — its stat, proficiency, the flat addition — over the number set by hand. */

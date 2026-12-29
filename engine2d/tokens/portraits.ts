@@ -1,5 +1,6 @@
 // The portraits of the discs: loaded once, asked for again while the map draws them when one did not come.
 
+import { trackPicture } from '../../engine/loading/track.ts';
 import { waitFor } from '../../engine/table/picture-back.ts';
 
 /** The picture of an address once it is there, else null; `came`: one arrived, or the map is to be drawn anew to tell which it needs. */
@@ -33,6 +34,7 @@ export function createPortraits(came: () => void): (src: string | null) => HTMLI
         },
       });
     };
+    trackPicture(img);
     img.src = src;
     pictures.set(src, img);
     return null;

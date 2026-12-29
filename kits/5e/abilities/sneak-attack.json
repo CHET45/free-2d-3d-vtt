@@ -5,12 +5,16 @@
   "status": "approved",
   "remarks": [],
   "icon": { "glyph": "◐", "color": "#9a6cff", "frame": "attack", "svg": "<path d='M9 47Q38 48 53 11Q32 36 9 47z' fill='currentColor' fill-opacity='.85'/><polygon points='24,40 44,16 50,13 47,20 30,45' fill='#e9eef5' stroke='#0b0b10' stroke-width='2' stroke-linejoin='round'/><path d='M23 39l9 7' stroke='#0b0b10' stroke-width='5' stroke-linecap='round'/><path d='M23 39l9 7' stroke='#c9b8ff' stroke-width='2.5' stroke-linecap='round'/><path d='M27 43l-6 7' stroke='#0b0b10' stroke-width='5' stroke-linecap='round'/><path d='M27 43l-6 7' stroke='#4a3470' stroke-width='2.5' stroke-linecap='round'/><path d='M16 18l6 2M14 26l6 0' stroke='#ffffff' stroke-opacity='.7' stroke-width='3' stroke-linecap='round'/>" },
-  "description": "Раз в ход плут бьёт туда, где противник не ждёт: попавшая атака фехтовальным или дальнобойным оружием наносит дополнительный урон, если у плута преимущество или рядом с целью стоит его союзник. Дальность — как у оружия.",
+  "description": "Раз в ход плут бьёт туда, где противник не ждёт: попавшая атака фехтовальным или дальнобойным оружием наносит дополнительный урон, если у плута преимущество или рядом с целью стоит его союзник. Дальность — как у оружия. Урон 1d6 и ещё 1d6 на каждом нечётном уровне начиная с 3-го.",
   "source": "SRD 5.1: Sneak Attack",
   "gmNotes": "",
   "cost": "Особенность плута, раз в ход, при попадании",
   "range": null,
   "target": { "kind": "token" },
+  "roll": {
+    "damage": "1d6",
+    "grows": [3, 5, 7, 9, 11, 13, 15, 17, 19]
+  },
   "fx": {
     "palette": { "shade": "#120a1e" },
     "blocks": [

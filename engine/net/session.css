@@ -37,6 +37,11 @@
 
 /* the link is down, in words on a phone; a press does what a press on the status does */
 .sh-notices > .net-notices > .net-lost { pointer-events: auto; font: inherit; font-size: 13px; padding: 8px 12px; white-space: normal; border-color: #ff5a5a; cursor: pointer; }
+/* the table speaks another language now: the chip takes presses, the notices around it pass them to the scene */
+.sh-notices > .net-notices > .net-lang { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; white-space: normal; }
+.net-lang > .btn { font: inherit; padding: 3px 9px; }
+/* under a finger both are 40 px, the cross too */
+@media (pointer: coarse) { .net-lang > .btn { min-width: 40px; min-height: 40px; } }
 /* the pause is the one a player looks for: why nothing moves (the GM's own, switches.ts, goes on with the game) */
 .net-pause { padding: 8px 14px; font-size: 14px; }
 

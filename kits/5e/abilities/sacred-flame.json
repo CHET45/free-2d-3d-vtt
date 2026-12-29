@@ -12,6 +12,8 @@
   "range": 60,
   "target": { "kind": "token" },
   "roll": {
+    "damage": "1d8",
+    "grows": [5, 11, 17],
     "save": {
       "stat": 1
     }

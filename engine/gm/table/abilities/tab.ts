@@ -377,8 +377,8 @@ export function mountAbilitiesTab(shell: GmShell, table: Pick<Table, 'store' | '
   const counters = (): string[] => [...new Set(store.chars().flatMap((c) => (c.view === 'card' ? [] : c.vitals.counters.map((k) => k.name))))].sort((a, b) => a.localeCompare(b, 'ru'));
   /** Who has the ability and no counter it could spend. */
   const lacking = (a: AbilityGm | null): string[] => (a?.choice ? store.chars().flatMap((c) => (c.view !== 'card' && hasAbility(c, a.id) && !spentCounter(a.choice!.counter, c.vitals.counters) ? [c.name] : [])) : []);
-  /** Who has the ability and no DC for the saving throw it asks for. */
-  const noDc = (a: AbilityGm | null): string[] => (a?.roll?.save ? store.chars().flatMap((c) => (c.view !== 'card' && hasAbility(c, a.id) && saveDc(c) === null ? [c.name] : [])) : []);
+  /** Who has the ability and no DC for the saving throw it asks for, nor the modifier it adds. */
+  const noDc = (a: AbilityGm | null): string[] => (a?.roll?.save || a?.roll?.plus === 'ce' ? store.chars().flatMap((c) => (c.view !== 'card' && hasAbility(c, a.id) && saveDc(c) === null ? [c.name] : [])) : []);
 
   const catalog = createCatalog({
     lab: layer.lab,

@@ -12,16 +12,20 @@ function page(n: number) {
   const log: string[] = [];
   let timer: (() => void) | null = null;
   let seen = true;
+  let words = false;
   const quiet = new Set<EventTarget>();
   let looked = (): void => {};
   const watch = watchCanvasLoss(canvases, {
-    lost: () => log.push('lost'), back: () => log.push(`back ${canvasTurn()}`), stuck: () => log.push('stuck'),
+    lost: () => log.push('lost'), back: () => log.push(`back ${canvasTurn()}`), stuck: () => {
+      log.push('stuck');
+      return words ? () => void log.push('taken back') : undefined;
+    },
     shown: () => log.push('shown'), gone: (c) => quiet.has(c),
     after: (fn) => { timer = fn; return () => { timer = null; }; }, visible: () => seen,
     looked: (fn) => { looked = fn; return () => {}; },
   });
   return {
-    log, stop: watch.stop, drawn: watch.drawn, silent: (i: number, on = true) => { if (on) quiet.add(canvases[i]); else quiet.delete(canvases[i]); }, look: (on: boolean) => { seen = on; if (on) looked(); }, timer: () => timer, late: () => { const fn = timer; timer = null; fn?.(); },
+    log, says: () => { words = true; }, stop: watch.stop, drawn: watch.drawn, silent: (i: number, on = true) => { if (on) quiet.add(canvases[i]); else quiet.delete(canvases[i]); }, look: (on: boolean) => { seen = on; if (on) looked(); }, timer: () => timer, late: () => { const fn = timer; timer = null; fn?.(); },
     tell: (i: number, type: 'contextlost' | 'contextrestored') => canvases[i].dispatchEvent(new Event(type)),
   };
 }
@@ -91,6 +95,26 @@ test('canvases that do not come back load the page again, once somebody looks at
   p.look(true);
   p.late();
   assert.deepEqual(p.log, ['lost', 'stuck']);
+});
+
+test('a page that only says the canvases do not come back takes the words off when they do, and never says it twice', () => {
+  const p = page(2);
+  p.says();
+  for (const i of [0, 1]) p.tell(i, 'contextlost');
+  p.late();
+  assert.deepEqual(p.log, ['lost', 'stuck']);
+  p.look(true);
+  p.late();
+  assert.deepEqual(p.log, ['lost', 'stuck'], 'the words stand there already');
+  for (const i of [0, 1]) p.tell(i, 'contextrestored');
+  assert.equal(p.log.includes('taken back'), false, 'nothing is drawn yet');
+  p.drawn();
+  p.drawn();
+  assert.deepEqual(p.log.slice(3), ['shown', 'taken back']);
+  p.tell(0, 'contextlost');
+  p.late();
+  assert.equal(p.log.at(-1), 'stuck', 'the next time it says it again');
+  p.stop();
 });
 
 test('what is kept aside is painted anew after a loss: the discs of the figurines and what the walls hide', (t) => {

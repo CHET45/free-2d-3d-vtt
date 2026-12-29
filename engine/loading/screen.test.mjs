@@ -4,7 +4,7 @@ import '../table/ui/fake-html.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { mountLoadingScreen } = await import('./screen.ts');
+const { mountLoadingScreen, SHORT_FADE_MS } = await import('./screen.ts');
 const { BOOT_ID } = await import('./markup.ts');
 
 // what the small browser of the tests has no need of elsewhere
@@ -32,4 +32,12 @@ test('a curtain raised while the last one fades is a new one, and comes up in it
   // the first one takes itself away after its fade, not the one that is up now
   await new Promise((done) => setTimeout(done, 1500));
   assert.ok(up(), 'still up');
+});
+
+test('the screen of a flat map fades sooner than the others', async (t) => {
+  t.after(() => up()?.remove());
+  mountLoadingScreen(core, () => {}, undefined, SHORT_FADE_MS).close();
+  assert.equal(up().style.transitionDuration, `${SHORT_FADE_MS}ms`);
+  await new Promise((done) => setTimeout(done, SHORT_FADE_MS + 300));
+  assert.equal(up(), null);
 });

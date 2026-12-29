@@ -187,18 +187,18 @@ export function itemGive(w: World, a: Actor, req: Requests['item:give']['req'], 
   return { ok: true, data: { gift, kept: r.kept }, touched: r.touched };
 }
 
-/** Whether it is that thing still, whatever was written on it: its id alone may have come to another one. */
-const sameThing = (a: Item, b: Item): boolean => (['name', 'bonuses', 'attack', 'ability'] as const).every((k) => deepEqual(a[k], b[k])) && (a.thing ?? null) === (b.thing ?? null);
-const sameWords = (a: Item, b: Item): boolean => a.note === b.note && a.counter === b.counter;
+/** Whether it is that thing still, however it is called and whatever was written on it: its id alone may have come to another one. */
+const sameThing = (a: Item, b: Item): boolean => (['bonuses', 'attack', 'ability'] as const).every((k) => deepEqual(a[k], b[k])) && (a.thing ?? null) === (b.thing ?? null);
+const sameWords = (a: Item, b: Item): boolean => a.name === b.name && a.note === b.note && a.counter === b.counter;
 
-export interface GiftTurned { gift: Gift | null; left: UndoLeft | null; touched: Touched; kept?: Promise<void> }
+export interface GiftTurned { gift: Gift | null; left: UndoLeft[]; touched: Touched; kept?: Promise<void> }
 
 /**
  * The gift taken back, or done again: at most what the holder still has of it moves, so nothing is ever twice. The giver gets the
  * thing as he gave it: what the receiver wrote on it since is the receiver's, and comes again only with `again`.
  */
 export function turnGift(w: World, g: Gift, again: boolean, env: OpEnv): GiftTurned {
-  const stays = (why: UndoLeft['why'], who: string): GiftTurned => ({ gift: null, left: { why, who }, touched: emptyTouched() });
+  const stays = (why: UndoLeft['why'], who: string): GiftTurned => ({ gift: null, left: [{ why, who }], touched: emptyTouched() });
   const from = w.char(g.from);
   const to = w.char(g.to);
   if (from === undefined) return stays('gone', g.names.from);
@@ -213,10 +213,20 @@ export function turnGift(w: World, g: Gift, again: boolean, env: OpEnv): GiftTur
   const back: Item = { ...was, qty, counter: taker.vitals.counters.some((c) => c.id === was.counter) ? was.counter : null };
   const given = more(taker, back, g.gmRead, env, again ? undefined : g.at);
   const { c: rest, cells } = less(holder, id, qty);
-  const r = given === null ? null : store(w, env, [holder, taker], [rest, again ? given : withCells(given, g.item.id, g.cells ?? [])], [null, null],
+  const next = given === null || again ? given : withCells(given, g.item.id, g.cells ?? []);
+  const r = next === null ? null : store(w, env, [holder, taker], [rest, next], [null, null],
     { item: { ...held, qty }, at: itemsOf(holder).indexOf(held), cells });
   if (r === null || !r.ok) return stays('bag', taker.name);
   const gift: Gift = { ...g, qty, ...(again ? {} : { got: { ...held, qty } }) };
   const why = again ? null : qty < g.qty ? 'less' : held.qty === qty && !sameWords(held, g.got) ? 'edited' : null;
-  return { gift, left: why === null ? null : { why, who: holder.name }, touched: r.touched, kept: r.kept };
+  const left: UndoLeft[] = why === null ? [] : [{ why, who: holder.name }];
+  if (!again && g.cells?.some(({ kind }) => !next!.bar.cells.some((x) => x?.kind === kind && x.id === g.item.id))) left.push({ why: 'cell', who: taker.name });
+  return { gift, left, touched: r.touched, kept: r.kept };
+}
+
+/** How many of the thing the two sheets have before it goes back: `held` the one who got it, `had` the one who gave it. */
+export interface GiftMark { held: number; had: number }
+export function giftMark(w: World, k: KeptGift): GiftMark {
+  const of = (char: Id, id: Id): number => w.char(char)?.records.inventory.items.find((x) => x.id === id)?.qty ?? 0;
+  return { held: of(k.to, k.got), had: of(k.from, k.item.id) };
 }

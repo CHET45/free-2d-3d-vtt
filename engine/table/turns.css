@@ -53,6 +53,8 @@
 .turn-late > span { display: block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-roll { flex: none; font: inherit; font-size: 13px; }
 .turn-word { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9em; font-size: 12px; line-height: 1.25; text-align: center; }
+.turn-words { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.turn-who { display: -webkit-box; max-width: 11em; font-size: 12px; line-height: 1.25; text-align: center; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .turn-word:is(.other, .out) { max-width: 13em; }
 .turn-word.now > b { color: var(--acc); }
 .turn-done { font: inherit; font-size: 13px; padding: 3px 10px; white-space: nowrap; }
