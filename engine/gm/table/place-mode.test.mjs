@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createInputCore } from '../../input-core.ts';
-import { PLACE_TOKEN_MODE, arrangedOnFloor, groupTitle, placeHidden, pointsAround, setPlaceHidden, startPlacing } from './place-mode.ts';
+import { PLACE_TOKEN_MODE, arrangedOnFloor, groupTitle, placeHidden, pointsAround, ringSpot, setPlaceHidden, startPlacing } from './place-mode.ts';
 
 const ptr = (x, y, over = {}) => ({ id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0, ...over });
 const escape = { code: 'Escape', key: 'Escape', shift: false, repeat: false };
@@ -398,4 +398,27 @@ test('without storage «Скрытно» starts off, and what is ticked holds fo
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test('a spot chosen before the figurine: they stand there at once, in the cell where there are cells, and no mode begins', async () => {
+  const s = stage();
+  const { req, calls } = request();
+  startPlacing(s.table, req, [4, 0, 5]);
+  assert.equal(s.input.mode(), null);
+  assert.deepEqual(calls[0][0], [4, 0, 5]);
+  assert.equal(calls[0].length, 3);
+  assert.equal(s.ctx.scene.children.length, 0, 'no preview is left on the scene');
+  s.table.slots.snapSpot = (_look, x, z) => [Math.floor(x) + 0.5, Math.floor(z) + 0.5];
+  const one = request({ count: 1 });
+  startPlacing(s.table, one.req, [4.1, 0, 5.2]);
+  assert.deepEqual(one.calls, [[[4.5, 0, 5.5]]]);
+});
+
+test('the ring of a chosen spot lies on it and goes away whole', () => {
+  const s = stage();
+  const off = ringSpot(s.table, [4, 1, 5]);
+  const [ring] = s.ctx.scene.children;
+  assert.ok(ring.position.y > 1 && ring.position.y < 1.1);
+  off();
+  assert.equal(s.ctx.scene.children.length, 0);
 });

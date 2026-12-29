@@ -118,6 +118,21 @@ test('entering the scene puts the figurine at a free spot by the entry point, on
   assert.deepEqual(b.toasts, ['Юлий выходит на сцену']);
 });
 
+test('a figurine asked for at a spot goes there as it is; put by the marked entrance instead, the line says so', async () => {
+  localStorage.setItem('dnd3d-char:аня', 'yuli');
+  for (const [p, line] of [[[12, 0, 7], 'Юлий выходит на сцену'], [[1, 0, 2], 'Юлий выходит на сцену у входа, который отметил ведущий']]) {
+    const b = tableBench();
+    b.connect(snapshot({ chars: [own()] }));
+    b.socket.answer('token:add', () => {
+      b.socket.fire('delta', { tokens: [token('t1', 'yuli', { p })] });
+      return { ok: true, ids: ['t1'] };
+    });
+    await b.table.enterScene('yuli', [12, 0, 7]);
+    assert.deepEqual(b.socket.requests('token:add')[0].at, [[12, 0, 7]]);
+    assert.deepEqual(b.toasts, [line]);
+  }
+});
+
 test('without ground under the free spot the figurine enters at the entry point itself', async () => {
   const b = tableBench();
   b.app.ground = null;

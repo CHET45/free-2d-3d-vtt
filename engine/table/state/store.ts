@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/protocol.ts';
 import { hpOpened } from '../../../shared/view.ts';
 import type { AbilityView, CharView, EnvHead, Hp, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
+import { moveDrafts, writer } from './draft.ts';
 import { typedOf } from './typed.ts';
 import * as can from './can.ts';
 import { emptyMirror, placed, reduce } from './mirror.ts';
@@ -202,6 +203,8 @@ export interface TableStore {
   rename(to: string, carry: boolean): Promise<({ ok: true; name: string; carried: number }) | Fail>;
   /** The name a rename asked for while its answer is on the way, null otherwise: the settings it moved arrive first. */
   renaming(): string | null;
+  /** Once no rename is on its way: until its answer nobody knows under which name what is sent now arrives. */
+  named(): Promise<void>;
   /** GM. Not optimistic: the server broadcasts `settings` to the sender too. */
   setSettings(patch: Partial<Settings>): void;
   /** GM. */
@@ -323,6 +326,8 @@ export function createStore(deps: StoreDeps): TableStore {
   let selection: Id | null = null;
   /** See `renaming()`. */
   let renamingTo: string | null = null;
+  /** Those who wait for the answer to a rename (`named()`). */
+  let unnamed: Array<() => void> = [];
 
   function emit(changes: Change[]): void {
     for (const c of changes) {
@@ -478,7 +483,8 @@ export function createStore(deps: StoreDeps): TableStore {
     const before = mainKey();
     const main = before ? deps.prefs.get(before) : null;
     const could = movable();
-    const another = !sameViewer(mirror.me, { role: 'player', name });
+    const was = mirror.me;
+    const another = carried === 0 && !sameViewer(was, { role: 'player', name });
     // a spectator who picks a usable name becomes a player
     mirror.me = { role: 'player', name };
     deps.prefs.set(PLAYER_NAME_KEY, name);
@@ -486,37 +492,33 @@ export function createStore(deps: StoreDeps): TableStore {
     if (carried > 0 && main !== null && after !== null && after !== before) deps.prefs.set(after, main);
     const drops = [...pendingDrops.keys()];
     if (another) {
-      // the characters that came along bring what is still on its way to them
-      leaveEdits(carried === 0);
-      if (carried === 0) {
-        pendingDrops.clear();
-        dropFlights.clear();
-      }
+      leaveEdits();
+      pendingDrops.clear();
+      dropFlights.clear();
       selection = null;
-    }
+    } else if (writer(was) !== writer(mirror.me)) moveDrafts(deps.tab, writer(was), writer(mirror.me));
     // a permission to act out of turn is kept by name: the switches and the figurines are read again for the new one
     emit([
       ...(another ? [{ topic: 'me' } as const] : []),
-      ...(another && carried === 0 && drops.length > 0 ? [{ topic: 'pending', ids: drops } as const] : []),
+      ...(another && drops.length > 0 ? [{ topic: 'pending', ids: drops } as const] : []),
       ...flipped(could, [{ topic: 'selection' }, { topic: 'settings' }]),
     ]);
   }
 
-  /** The page is another viewer's: `all` that the one before has not sent stays his, and so does what was shown to him. */
-  function leaveEdits(all: boolean): void {
+  /** The page is another viewer's: what the one before has not sent stays his, and so does what was shown to him. */
+  function leaveEdits(): void {
+    seat++;
     const texts: string[] = [];
     let short = false;
-    if (all) {
-      for (const c of conflicts.values()) texts.push(...typedOf({ text: c.mine }));
-      charBox.sift((edit) => {
-        const typed = typedOf(edit);
-        texts.push(...typed);
-        if (typed.length === 0) short = true;
-        return null;
-      });
-      tokenBox.sift(() => (short = true, null));
-      conflicts.clear();
-    }
+    for (const c of conflicts.values()) texts.push(...typedOf({ text: c.mine }));
+    conflicts.clear();
+    charBox.sift((edit) => {
+      const typed = typedOf(edit);
+      texts.push(...typed);
+      if (typed.length === 0) short = true;
+      return null;
+    });
+    tokenBox.sift(() => (short = true, null));
     deps.onOther?.(texts, short);
   }
 
@@ -678,7 +680,7 @@ export function createStore(deps: StoreDeps): TableStore {
     const door = atDoor !== null || s.waiting !== undefined;
     atDoor = s.waiting ?? null;
     if (another) {
-      leaveEdits(true);
+      leaveEdits();
       forget();
     }
     known = true;
@@ -900,19 +902,21 @@ export function createStore(deps: StoreDeps): TableStore {
   /** The characters whose last edit the server did not take. */
   const refused = new Set<Id>();
 
-  /** Who edited a character last: the answer may come after the page has become another viewer's. */
-  const editors = new Map<Id, Me>();
+  /** One more with every other viewer of this page. */
+  let seat = 0;
+  /** In whose `seat` a character was edited last: the answer may come after the page has become another viewer's. */
+  const editors = new Map<Id, number>();
 
   function lost(id: Id, edit: unknown, res: Fail | 'gone'): void {
     const texts = typedOf(edit);
     if (texts.length === 0) return;
-    if (sameViewer(editors.get(id) ?? mirror.me, mirror.me)) deps.onLost?.(texts, res);
+    if ((editors.get(id) ?? seat) === seat) deps.onLost?.(texts, res);
     else deps.onOther?.(texts, false);
   }
 
   function pushChar(id: Id, patch: CharSet): void {
     refused.delete(id);
-    editors.set(id, mirror.me);
+    editors.set(id, seat);
     for (const [lane, part] of Object.entries(splitCharPatch(patch)) as Array<[Lane, CharSet]>) charBox.push(charKey(id), lane, part, step);
   }
 
@@ -1160,16 +1164,23 @@ export function createStore(deps: StoreDeps): TableStore {
       renamingTo = to;
       let res: Awaited<ReturnType<TableStore['rename']>>;
       try {
-        res = await ask<{ name: string; carried: number }>('rename', { to, carry });
+        try {
+          res = await ask<{ name: string; carried: number }>('rename', { to, carry });
+        } finally {
+          renamingTo = null;
+        }
+        if (res.ok) renamed(res.name, res.carried);
+        // what was read for the name asked for is read again for the name kept
+        else emit([{ topic: 'settings' }]);
       } finally {
-        renamingTo = null;
+        const waited = unnamed;
+        unnamed = [];
+        for (const go of waited) go();
       }
-      if (res.ok) renamed(res.name, res.carried);
-      // what was read for the name asked for is read again for the name kept
-      else emit([{ topic: 'settings' }]);
       return res;
     },
     renaming: () => renamingTo,
+    named: () => (renamingTo === null ? Promise.resolve() : new Promise((go) => unnamed.push(go))),
     setSettings(patch) {
       // the legacy event has no ack; a toggle that does not go out leaves the switch as the server has it
       if (live()) wire.volatile('settings', patch);

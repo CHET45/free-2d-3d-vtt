@@ -486,6 +486,23 @@ test('while a figurine or a place is chosen for the thing, the card is its head 
   assert.equal(buttons(card()).length, whole, 'another tool leaves the card as it is');
 });
 
+test('another player on the same page has neither the thing chosen before him nor the aim taken for it', async () => {
+  const b = setup();
+  let mode = 'player-object-hand';
+  Object.assign(b.app.ctx.input, { mode: () => mode, leave: (id) => id === mode && (mode = null) });
+  b.show([shape('a')]);
+  b.pick('a');
+  const name = async (to, carried) => {
+    b.socket.answer('rename', () => ({ ok: true, name: to, carried }));
+    await b.store.rename(to, true);
+    dom.flush();
+  };
+  await name('Рин', 1);
+  assert.deepEqual([mode, b.layer.selected()], ['player-object-hand', 'a'], 'the same person under a name put right');
+  await name('Мио', 0);
+  assert.deepEqual([mode, b.layer.selected(), b.card()], [null, null, null]);
+});
+
 test('Escape closes the card', () => {
   const b = setup();
   b.show([shape('a')]);

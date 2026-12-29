@@ -156,6 +156,13 @@ const ofFiles = (s: SceneEntry): boolean => s.kind === '2d' || s.kind === 'level
 
 export function mountScenesTab(shell: GmShell, table: Pick<Table, 'upload' | 'slots' | 'store'>, o: { editor?: SceneEditor; /** Opens the console on this section: a fresh copy of the table greets its GM here. */ greet?: () => void; /** Which campaign it is and whether the first steps greet its GM: told once the list is there. */ known?: (campaign: string, greeted: boolean) => void; /** In «Сцена»: where the note to the scene on the table stands. */ note?: HTMLElement } = {}): ScenesTab {
   const tab = shell.addTab({ id: 'scenes', label: t('Сцены'), title: t('Сцены кампании, новая сцена и настройка карты') });
+  table.slots.dropHint = t('Файл, брошенный сюда, стол не берёт. Одну картинку (png, jpg, webp) или карту .dd2vtt бросьте на саму карту, остальное — на кнопку, которая просит файл');
+  table.slots.newMap = (file) => {
+    if (editing || form?.sending) return false;
+    openForm();
+    void take(form!, file);
+    return true;
+  };
   const list = document.createElement('div');
   const editorHost = document.createElement('div');
   tab.body.append(list, editorHost);

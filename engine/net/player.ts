@@ -7,8 +7,9 @@ import { darkUntil } from './first-dark.ts';
 import { attachSceneFog, type SceneFog } from '../scene-fog/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
-import { stage3d, type Table3D } from '../table/stage3d.ts';
+import { floorAt, landing3d, stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
+import { mountMapMenu } from '../table/ui/map-menu.ts';
 import { attachDaylight } from '../table/daylight.ts';
 import { attachPlaceSounds } from '../table/place-sounds.ts';
 import { attachTokens } from '../table/tokens/attach.ts';
@@ -143,14 +144,17 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
 
   // a television goes after the whole party; its map is dark where nobody saw, and it is told so
   let walled = false;
+  socket.on('snapshot', (s) => { walled = s.walls !== undefined; });
+  socket.on('walls', (v) => { walled = v !== null; });
+  const dark = fog?.on ?? ((): boolean => walled);
   const screen = tv ? mountTv(table, socket, key, {
     camera: tvCamera3d(ctx, fog === null || storeys),
-    dark: fog?.on ?? (() => walled),
+    dark,
     ...(fog ? { cover: fog.cover } : {}),
     onDark(fn) {
       if (fog) return void fog.onChange(fn);
-      socket.on('snapshot', (s) => { walled = s.walls !== undefined; fn(); });
-      socket.on('walls', (v) => { walled = v !== null; fn(); });
+      socket.on('snapshot', fn);
+      socket.on('walls', fn);
     },
   }) : null;
 
@@ -173,6 +177,8 @@ async function join(ctx: AppContext, namePromise: Promise<string>, key: string |
       table.hudButtons.refresh();
       return true;
     });
+    // in the dark the server puts everybody by the entrance, and a spot asked for would be a wrong promise
+    mountMapMenu(table, { mark: marker, floor: (x, y) => floorAt(ctx, x, y), land: (c, p) => (dark() ? null : landing3d(table, c, p)) });
   }
 
   // ── Revealed things and moving props ──────────────────────────────────────

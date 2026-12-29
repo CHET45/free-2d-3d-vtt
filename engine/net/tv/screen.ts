@@ -10,8 +10,8 @@ import type { FogCover, RevealPayload, Snapshot } from '../../../shared/protocol
 import { coverLine } from '../../fog/absent.ts';
 import { curtain, onCurtain } from '../scene-curtain.ts';
 import type { Table } from '../../table/table.ts';
-import { roundLabel } from '../../table/state/turn.ts';
-import { createAwake, type ScreenLock } from '../awake.ts';
+import { fallenHere, roundLabel, turnNames } from '../../table/state/turn.ts';
+import { keepAwake } from '../awake.ts';
 import { PROTOCOL, type Mark, type SessionSocket } from '../protocol.ts';
 import { looksThrough } from '../../table/state/can.ts';
 import { TV_KEY_LINES } from './card.ts';
@@ -57,6 +57,10 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
       const x = at === null ? undefined : store.token(at);
       return x === undefined ? null : { id: x.id, p: x.p as Vec3 };
     },
+    foes: () => (store.turn()?.queue?.list ?? []).flatMap((s) => {
+      const x = store.token(s.token);
+      return x === undefined || fallenHere(store, x.id) ? [] : [{ id: x.id, p: x.p as Vec3 }];
+    }),
     locked: () => store.settings().camLock,
     now: () => performance.now(),
     later(fn, ms) {
@@ -105,14 +109,13 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
   function paint(): void {
     const ready = store.phase() === 'ready';
     const turn = store.turn();
-    const at = turn?.queue?.at ?? null;
     const fight = ready && turn !== null && turn !== undefined && turn.over !== true && (turn.round > 1 || turn.queue !== undefined);
-    const who = at === null ? '' : store.nameOf(at);
+    const { now: who, next } = turnNames(store, turn?.queue);
     const says = line();
     const over = card();
     render(html`<div class="tv-top" aria-live="polite">
         ${ready && store.settings().paused === true ? html`<div class="tv-pause">${t('Пауза')}</div>` : nothing}
-        ${fight ? html`<div class="tv-round"><b>${roundLabel(turn.round)}</b>${who ? html`<span class="tv-turn">${t`Ходит: ${who}`}</span>` : nothing}</div>` : nothing}
+        ${fight ? html`<div class="tv-round"><b>${roundLabel(turn.round)}</b>${who ? html`<span class="tv-turn">${t`Ходит: ${who}`}</span>` : nothing}${next ? html`<span class="tv-next">${t`Дальше: ${next}`}</span>` : nothing}</div>` : nothing}
       </div>
       ${says ? html`<p class="tv-line" role="status">${says}</p>` : nothing}
       ${over ? html`<div class="tv-over"><div class="tv-card" role="alert"><h2>${over.title}</h2><p>${over.text}</p></div></div>` : nothing}`, layer);
@@ -122,13 +125,8 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
   table.sound.onChange(paint);
 
   // ── The link ──────────────────────────────────────────────────────────────
-  const awake = createAwake({
-    lock: (globalThis.navigator as { wakeLock?: ScreenLock } | undefined)?.wakeLock,
-    visible: () => document.visibilityState !== 'hidden',
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') awake.sync(link === 'on');
-  });
+  // lit while it is linked; one that slept asks whether its link still lives, else it would show an old scene for up to 45 s
+  const stayLit = keepAwake(socket, () => link === 'on', () => void table.clock.measure());
   const runner = runTvLink(socket, {
     later: (fn, ms) => void window.setTimeout(fn, ms),
     show(s) {
@@ -143,7 +141,7 @@ export function mountTv(table: Table, socket: SessionSocket, key: string | null,
         }, QUIET_MS);
       }
       link = s;
-      awake.sync(s === 'on');
+      stayLit();
       paint();
     },
     answers: () => fetch('/scene.json', { cache: 'no-store' }).then((r) => r.ok, () => false),

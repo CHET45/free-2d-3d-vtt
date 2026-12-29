@@ -102,6 +102,10 @@ The size of the interface: one factor (1, 1.15, 1.3; `localStorage` `dnd3d-ui-si
 
 `contrast.css` holds the rules for `forced-colors` and `prefers-contrast: more` of all panels: what a panel shows by a background or a shadow alone (chosen, on, aimed, whose turn) must be named there. Every looping or moving animation has its still form under `prefers-reduced-motion` in its own sheet (the same test).
 
+## `engine/shell/drops.ts`
+
+A file let go over the page is always taken by the page: the browser would open it in place of the table. On the label of a file field it becomes the choice of that field (its `accept` is checked first), on the canvas `table.slots.dropped` may take it (the GM's page: `engine/gm/drop-menu.ts` asks at the spot what one picture is for, and each answer goes the way of its button: `newMap` of «Сцены», `showPicture`, the upload of a portrait), anywhere else `table.slots.dropHint` or a common line says where files go. A new button for files needs nothing but the `label` around its `input`.
+
 ## `engine/shell/focus.ts`
 
 An opened popover (`shell/pop.ts`) takes the focus on its first control (on a touch screen not a text field: no keyboard rises unasked) and, closed while the focus was inside, gives it back to its anchor; a window over everything (`[aria-modal="true"]`: the lobby, a shown picture, the help card, the reload layer) keeps Tab inside (`keepTabInModals`) and gives the focus back when it closes (`focusReturn`).

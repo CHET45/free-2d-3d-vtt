@@ -163,6 +163,8 @@ export interface FogStore {
   flushSync(make: () => FogOut): void;
   /** Whether some memory is not on disk yet. */
   unsaved(): boolean;
+  /** The last try to write failed, and the memory it was of still waits. */
+  stuck(): boolean;
   /** Writes what is left, for a second or two while the file is in use, then puts it into backups; nothing is tried later. */
   close(): Promise<void>;
   /** Bytes of the last write (0 before one). */
@@ -603,6 +605,7 @@ export function openFogStore(o: {
       await run();
     },
     unsaved: () => pending !== null || writes > 0,
+    stuck: () => (pending !== null || writes > 0) && (failingSince !== null || tooBig),
     async close() {
       closed = true;
       const until = performance.now() + CLOSE_TRY_MS;

@@ -31,7 +31,7 @@ function pixelsPerMetre(c, x, y, z) {
 }
 
 const token = (id, x, z, over = {}) => ({
-  id, feet: new THREE.Vector3(x, 0, z), height: 1.75, radius: 0.3, plate: null, own: false, selected: false, ...over,
+  id, feet: new THREE.Vector3(x, 0, z), height: 1.75, radius: 0.3, thick: 0.3, plate: null, own: false, selected: false, ...over,
 });
 
 const pick = (items, c, [x, y], slack = 8) => pickToken(items, c, RECT, x, y, slack);
@@ -308,4 +308,18 @@ test('what is drawn first under the pointer is meant: a door before a figurine t
   assert.equal(at(8, [item], () => 40).past, false, 'no door there');
   const plate = { x: x + 6, y: y - 5, w: 40, h: 10 };
   assert.equal(at(8, [{ ...item, plate }]).past, false);
+});
+
+test('a picture on a card is wide, not thick: a door half a metre before it covers it, its edge beside the door is picked', () => {
+  const c = camera();
+  const [x, y] = screen(c, 0, 0.9, 0);
+  const far = Math.hypot(c.position.x, c.position.y - 0.9, c.position.z);
+  const door = (metres, edge = Infinity) => (px) => (px < x + edge ? far - metres : 100);
+  const at = (over, dx, depth) => pickToken([token('a', 0, 0, { radius: 0.6, ...over })], c, RECT, x + dx, y, 8, depth);
+  assert.equal(at({ thick: 0 }, 0, door(0.5)), null);
+  assert.equal(at({ thick: 0 }, 0, door(0.02))?.id, 'a', 'the card itself is not before the card');
+  assert.equal(at({ thick: 0.3 }, 0, door(0.5)), null);
+  assert.equal(at({ thick: 0.3 }, 0, door(0.25))?.id, 'a', 'a body that reaches through the surface');
+  const edge = 0.4 * pixelsPerMetre(c, 0, 0.9, 0);
+  assert.deepEqual([at({ thick: 0 }, edge + 3, door(0.5, edge))?.id, at({ thick: 0 }, edge - 3, door(0.5, edge))], ['a', null]);
 });

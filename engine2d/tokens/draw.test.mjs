@@ -240,3 +240,17 @@ test('one of several alike has its number on the disc while the map does not say
   p.state.plateHidden = (id) => id === 'd';
   assert.deepEqual(numbers(20), ['2'], 'under the fog');
 });
+
+test('the label of a place hears of the open plate over the chosen figurine and over the one under the mouse', () => {
+  const p = page(['a', 0, 0], ['b', 1.5, 0]);
+  let told = [];
+  p.table.ctx.coverPlaces = (discs) => { told = discs.map((d) => d.plate !== null); };
+  p.draw();
+  assert.deepEqual(told, [false, false]);
+  p.state.hovered = 'b';
+  p.draw();
+  assert.deepEqual(told, [false, true]);
+  p.select('a');
+  p.draw();
+  assert.deepEqual(told, [true, true]);
+});

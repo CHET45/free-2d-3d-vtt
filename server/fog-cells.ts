@@ -13,8 +13,10 @@
 // - a table built while an old one is held: every explored id → its centre and normal in the old table → `cellOf` in
 //   the new one; exact. A centre no cell of the new table holds (now inside a door's box) is dropped.
 // - keys after a restart (the old table is gone): a key of the same table (same `cellsId`) is taken as it is; otherwise
-//   a key whose voxel and facing has exactly one cell in the new table takes that cell, and keys whose voxel and facing
-//   has several cells (or none) are dropped.
+//   with the geometry of the table they come from (`Load.from`, after an update of the table or a level changed while it
+//   was closed) that one is built once more and they go over by the centres, as above; without it a key whose voxel and
+//   facing has exactly one cell in the new table takes that cell, and keys whose voxel and facing has several cells (or
+//   none) are dropped.
 
 import { within } from '../shared/dark.ts';
 import type { Lamp } from '../shared/dark.ts';
@@ -31,6 +33,13 @@ export interface PartBox { min: readonly number[]; max: readonly number[] }
 /** Where a character looks from; the fourth number: how far it sees in the dark, metres. Without one it is not dark. */
 export type Gaze = [x: number, y: number, z: number, range?: number];
 
+/** Explored space by keys, of the table `cellsId`. */
+export interface Load {
+  cellsId: string; chars: Array<{ id: string; keys: Float64Array }>;
+  /** What that table was built of and by which rules (cells.ts), when it is not the one asked for and its geometry is still at hand. */
+  from?: { triangles: Float32Array; splitters: SightBox[]; rules: number };
+}
+
 export type ToCells =
   /**
    * A new table. `triangles` may be left out when the engine already holds the geometry of `hash`. `load`: explored
@@ -38,7 +47,7 @@ export type ToCells =
    */
   | {
     t: 'build'; cellsId: string; hash: string; triangles?: Float32Array; occluders: SightBox[]; splitters: SightBox[]; parts: PartBox[];
-    load?: { cellsId: string; chars: Array<{ id: string; keys: Float64Array }> };
+    load?: Load;
   }
   /** The occluders now (doors closed, props where they stand): the table stays. */
   | { t: 'occluders'; boxes: SightBox[] }
@@ -53,6 +62,12 @@ export type ToCells =
    * new tables as every other does. `tell`: answered with the copy.
    */
   | { t: 'copy'; from: string; as: string; tell: boolean }
+  /**
+   * The explored space of the whole scene is these keys from now on, taken from the table `cellsId`: what is not here is
+   * forgotten. Answered with a copy for every character named; with nothing while there is no table, whose build brings
+   * them (`load` of «build»).
+   */
+  | { t: 'load'; cellsId: string; chars: Array<{ id: string; keys: Float64Array }> }
   /** The geometry is gone: no cells are seen until the next build, which remaps from the table held now. */
   | { t: 'drop' }
   /** Every character's explored keys, packed for the memory file (server/fog-keys.ts), so the main thread only writes. */
@@ -241,9 +256,12 @@ export function createCellEngine(clock: () => number = () => performance.now()):
     } else {
       explored.clear();
     }
-    for (const c of m.load?.chars ?? []) {
-      if (explored.has(c.id)) continue;
-      const r = remapKeys(next.cells, c.keys, m.load!.cellsId === m.cellsId);
+    const waiting = (m.load?.chars ?? []).filter((c) => !explored.has(c.id));
+    const from = m.load?.from;
+    const before = from !== undefined && waiting.some((c) => c.keys.length > 0) ? createSight(from.triangles, { splitters: from.splitters, rules: from.rules }) : null;
+    for (const c of waiting) {
+      const r = before === null ? remapKeys(next.cells, c.keys, m.load!.cellsId === m.cellsId)
+        : remapByCentres(before, next, remapKeys(before.cells, c.keys, true).bits);
       explored.set(c.id, r.bits);
       kept += r.kept;
       dropped += r.dropped;
@@ -306,6 +324,16 @@ export function createCellEngine(clock: () => number = () => performance.now()):
             const bits = exploredOf(m.from).slice();
             explored.set(m.as, bits);
             return m.tell ? [{ t: 'copied', as: m.as, cellsId, bits: bits.slice() }] : [];
+          }
+          case 'load': {
+            explored.clear();
+            if (sight === null) return [];
+            const { cells } = sight;
+            return m.chars.map(({ id, keys }) => {
+              const { bits } = remapKeys(cells, keys, m.cellsId === cellsId);
+              explored.set(id, bits);
+              return { t: 'copied', as: id, cellsId, bits: bits.slice() };
+            });
           }
           case 'drop':
             active = false;

@@ -13,6 +13,8 @@ export interface PlaySessionStatus {
   others?: string[];
   /** The table came here in the middle of the session: the start is the first time it came. */
   came?: true;
+  /** The fog of war is on and the start has nothing of what was explored then: a return leaves that as it is. */
+  fogStays?: true;
   /** While recording: lines do not reach the disk, `why` in Russian. `stopped`: no more is written until the session is started anew. */
   trouble?: { stopped: boolean; why: string };
 }

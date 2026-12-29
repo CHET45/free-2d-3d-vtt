@@ -222,6 +222,8 @@ export interface TokenManager extends TokenActors {
   remove(id: Id): void;
   /** Whether its name may stand by it here now: not while an effect took its plate or a floor hides it. What else stands by a figurine asks this. */
   named(id: Id): boolean;
+  /** The plates to be read on this frame, CSS pixels of the label layer. */
+  plates(): ReadonlyArray<{ id: Id; x: number; y: number; w: number; h: number }>;
   /** The selection lives in the store; this mirrors it. */
   setSelected(id: Id | null): void;
   /** Whose turn it is in the order of turns this viewer was sent. */

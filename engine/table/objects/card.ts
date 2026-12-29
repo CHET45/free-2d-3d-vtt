@@ -209,7 +209,14 @@ export function mountObjectCard<C extends TableHost>(
   // a new width can push the line past four lines, or bring it back
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null;
   // a player's buttons follow his rights: the GM's switch (env), a figurine of his own shown (tokens), his characters (roster)
-  const offs = [layer.onSelect(refresh), store.on(['objects', 'selection', 'phase', 'env', 'tokens', 'roster'], refresh), ctx.input.onMode(refresh)];
+  // another player on the same page: what the one before chose and aimed is not his
+  const anew = (): void => {
+    ctx.input.leave(PLAYER_HAND_MODE);
+    pinned = null;
+    layer.select(null);
+    refresh();
+  };
+  const offs = [layer.onSelect(refresh), store.on('me', anew), store.on(['objects', 'selection', 'phase', 'env', 'tokens', 'roster'], refresh), ctx.input.onMode(refresh)];
   const offPhone = onPhone(refresh);
   paint();
 

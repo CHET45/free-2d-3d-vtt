@@ -443,7 +443,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       if (e.view.handle.drawn?.()?.visible === false && !(e.view.display.own || e.view.display.canMove)) continue;
       let item = pickPool[pickItems.length];
       if (!item) {
-        item = { id: e.id, feet: new THREE.Vector3(), height: 0, radius: 0, plate: null, own: false, selected: false };
+        item = { id: e.id, feet: new THREE.Vector3(), height: 0, radius: 0, thick: 0, plate: null, own: false, selected: false };
         pickPool.push(item);
       }
       item.id = e.id;
@@ -451,6 +451,8 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
       item.height = e.view.handle.height;
       item.up = e.view.up;
       item.radius = e.view.slot?.metrics.radius ?? e.view.radius;
+      // a model is as wide as its arms: before its chest it is no thicker than the disc it stands on
+      item.thick = e.view.slot?.billboard ? 0 : Math.min(item.radius, e.view.radius);
       item.plate = plates.rect(e.id);
       item.own = e.view.display.own;
       item.selected = e.id === selectedId;
@@ -852,6 +854,7 @@ export function createTokenManager(host: TokenHost, o: TokenManagerOptions): Tok
     graspable,
     handle: (id) => entries.get(id)?.view.handle ?? null,
     handles: () => [...entries.values()].map((e) => e.view.handle),
+    plates: () => plates.shown(),
     named(id) {
       const e = entries.get(id);
       return e !== undefined && named(e, plateSpot(e, spotAsked));

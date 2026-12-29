@@ -8,6 +8,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { LIMITS } from '../../../shared/limits.ts';
+import { installCanvas } from '../figure/fake-dom.mjs';
 
 /** Every call of the stand-in mountLookEditor: the host and the options it was given. */
 globalThis.lookEditorCalls = [];
@@ -399,6 +400,29 @@ test('behind a surface drawn before it a figurine is out of reach for a mouse an
   }
 });
 
+test('a card behind a door that covers it is not picked, however wide its picture is', (t) => {
+  const page = globalThis.document;
+  installCanvas();
+  const { createElement } = globalThis.document;
+  globalThis.document = { ...page, createElement: (tag) => (tag === 'canvas' ? createElement(tag) : page.createElement(tag)) };
+  t.after(() => (globalThis.document = page));
+  const { app, store, table } = stage();
+  const { x, y, z } = app.ctx.rig.camera.position;
+  let before = 0.5;
+  app.ctx.depthAt = () => Math.hypot(x, y - 0.9, z) - before;
+  const layer = attachTokens(table);
+  store.charMap.set('rin', char('rin', { look: { ...LOOK, kind: 'standee' } }));
+  store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+  store.emit({ topic: 'tokens' });
+  app.settle();
+  assert.equal(layer.manager.isCard('t1'), true);
+  const body = at(app.screen(0, 0.9, 0));
+  assert.equal(layer.manager.pick(body.x, body.y), null);
+  assert.equal(app.layers[0].handler.click(body), false);
+  before = 0;
+  assert.equal(layer.manager.pick(body.x, body.y), 't1');
+});
+
 test('a right click on a figurine opens its menu on release, on every system; a right drag pans; nothing with a tool on', () => {
   const { app, store, table } = stage();
   attachTokens(table);
@@ -432,10 +456,46 @@ test('a right click on a figurine opens its menu on release, on every system; a 
   canvas.listeners.pointerup(ev());
   assert.equal(table.menus.length, 1);
   app.ctx.input.leave('ruler');
-  // the empty floor is no figurine
-  canvas.listeners.pointerdown(ev({ clientX: 5, clientY: 5 }));
-  canvas.listeners.pointerup(ev({ clientX: 5, clientY: 5 }));
+  // the empty floor is no figurine: the menu of the spot, by the same rules
+  const spots = [];
+  table.slots.mapMenu = (px, py) => spots.push([px, py]);
+  const empty = (from = 5) => {
+    canvas.listeners.pointerdown(ev({ clientX: from, clientY: 5 }));
+    canvas.listeners.pointerup(ev({ clientX: 5, clientY: 5 }));
+  };
+  empty();
+  empty(45);
+  app.ctx.input.enter({ id: 'ruler' });
+  empty();
+  app.ctx.input.leave('ruler');
   assert.equal(table.menus.length, 1);
+  assert.deepEqual(spots, [[5, 5]]);
+});
+
+test('two quick clicks choose a figurine and take it in hand: the double click of the browser opens no sheet between them', () => {
+  const { app, store, table } = stage({ gm: true });
+  const opened = [];
+  table.records.figurineSheet = (id) => opened.push(id);
+  attachTokens(table);
+  store.charMap.set('rin', char('rin'));
+  store.tokenMap.set('t1', token('t1', 'rin', 0, 0));
+  store.emit({ topic: 'tokens' });
+  app.settle();
+  const { manager } = tokenLayer(app.ctx);
+  const [x, y] = app.screen(0, 0.9, 0);
+  const p = { id: 1, x, y, button: 0, buttons: 1, mouse: true, alt: false, shift: false, ctrl: false, t: 0 };
+  const tap = () => {
+    const gesture = manager.layer.down(p);
+    if (gesture) gesture.end(p, 'tap');
+    else manager.layer.click(p);
+  };
+  tap();
+  assert.equal(store.selection(), 't1');
+  tap();
+  app.ctx.renderer.domElement.listeners.dblclick?.({ button: 0, clientX: x, clientY: y });
+  assert.equal(manager.inHand(), 't1');
+  assert.equal(app.ctx.input.mode(), 'move-token');
+  assert.deepEqual(opened, []);
 });
 
 const EDITOR_OPTIONS = {

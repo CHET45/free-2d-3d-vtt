@@ -238,7 +238,7 @@ export function drawFigures(table: Table<App2d>, state: LayerState, plates: Plat
     const chosen = store.selection();
     ctx.coverPlaces([...entries.values()].filter((e) => !bare(e)).map((e) => {
       const [x, z] = placeOf(state, e);
-      return { x, z, r: e.r, plate: e.d.id === chosen ? plates.size(chosen) : null };
+      return { x, z, r: e.r, plate: e.d.id === chosen || e.d.id === state.hovered ? plates.size(e.d.id) : null };
     }));
     for (const fn of drawn) fn(f);
     toldOf = state.drag?.hand ?? null;

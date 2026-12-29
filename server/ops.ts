@@ -31,7 +31,7 @@ import type {
   SaveOp, SheetOp, TokenAddReq, TokenMoveReq, TokenPatchReq, TurnOp, VitalsSet,
 } from '../shared/protocol.ts';
 import { backRound, endFight, joinQueue, leaveQueue, nextRound, passTurn, queueOn, roundOf, setInitiative, stepSeen, turnAt } from '../shared/turn.ts';
-import type { Open, StepOver } from '../shared/turn.ts';
+import type { Open } from '../shared/turn.ts';
 import { PLAYER_PATH_KINDS, copySegs, endFacing, pathDur, pathEnd, pathRuns, placeOnPath } from '../shared/path.ts';
 import { FLOOR_Y, onFloor, storedUp } from '../shared/surface.ts';
 import { dropPrivate, fitAuthors, GM_AUTHOR, rekeyAuthors } from '../shared/sheet.ts';
@@ -45,7 +45,7 @@ import { printCharacter } from '../shared/stable-json.ts';
 import { maskActive } from '../shared/mask.ts';
 import { createReaders, parseAbilityFile } from '../shared/validate.ts';
 import type { Readers } from '../shared/validate.ts';
-import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, toldHp, tokenFlagged, tokenHidden, turnFrom, turnStops, viewChar, viewTurn } from '../shared/view.ts';
+import { ANY_PLAYER, TV, barBelowGm, barWithGmOnly, charLevel, charSeen, gmOnlyIn, withGmOnly, objectHidden, owns, partyText, stepsOver, tokenFlagged, tokenHidden, turnFrom, turnStops, viewChar, viewTurn } from '../shared/view.ts';
 import type { Actor, CharGm, CharSheet, TokenWorld } from '../shared/view.ts';
 import type { FrameSource } from '../shared/sight/occluders.ts';
 import { dealsOf } from './cast-deals.ts';
@@ -1307,29 +1307,6 @@ export function joinTurns(w: World, tokens: readonly Id[], env: OpEnv): Touched 
   const touched = emptyTouched();
   storeTurn(w, joinRolling(w, tokens, env), touched);
   return touched;
-}
-
-/**
- * The fallen a turn is not given to: an opponent at zero hit points, never a player's character, which rolls its death
- * saves, nor a companion of one. Not where the step would tell a player what he is not told: that one he sees has fallen,
- * which the table may keep back (`toldHp`: `Policy.showWounds`, off by default), or that one he met and sees no more has,
- * who stands in his order as he saw it last (`viewTurn`). And the turn that ends at his own press waits at one he does not
- * see, as it would at one alive.
- */
-function stepsOver(w: World, a: Actor): StepOver {
-  // whoever is at the table without a character, and every player there may be
-  const players = new Map<string, Actor>([['', ANY_PLAYER]]);
-  for (const { owner } of w.chars()) if (owner !== null) players.set(nameKey(owner), { role: 'player', name: owner, key: nameKey(owner) });
-  return (id) => {
-    const t = w.token(id);
-    const c = t === undefined ? undefined : w.char(t.char);
-    if (t === undefined || c === undefined || c.kind === 'pc' || c.owner !== null) return false;
-    const { hp, hpMax } = t.vitals ?? c.vitals;
-    if (hpMax <= 0 || hp > 0 || tokenHidden(w, a, t)) return false;
-    const told = toldHp(w, t, 'public');
-    const known = told.down === true || (told.hp !== undefined && told.hp.hp <= 0);
-    return ![...players.values()].some((p) => (tokenHidden(w, p, t) ? !tokenFlagged(w, p, t) && w.known(p, id) !== null : !known));
-  };
 }
 
 /** The order of turns as the request of `a` leaves it: the round, or who goes when. */

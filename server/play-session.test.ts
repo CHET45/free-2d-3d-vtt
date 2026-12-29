@@ -4,7 +4,11 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { HOOKS } from '../shared/schema.ts';
 import { parseCharacterFile } from '../shared/validate.ts';
-import { GO_ON_MS, openPlaySessions } from './play-session.ts';
+import type { Notice } from '../shared/protocol.ts';
+import { decodeFog, encodeFog } from './fog-store.ts';
+import type { FogFile } from './fog-store.ts';
+import { stretch } from './map-fit.ts';
+import { filesOfSession, GO_ON_MS, openPlaySessions, startOfSession } from './play-session.ts';
 import { memoryWorld } from './world.ts';
 import { fakeClock, makeChar, makeToken, removeScratch, scratch } from './testkit.ts';
 import { record } from './objects-testkit.ts';
@@ -23,7 +27,7 @@ function setup() {
   let relay = { reveals: [], props: [], settings: w.settings };
   const logs: string[] = [];
   let resets = 0;
-  const options = { dir: root, scene: 'example', world: w, hooks: HOOKS, clock: clock.now, log: (l: string) => {logs.push(l);}, frames: () => null, relay: { checkpoint: () => structuredClone(relay), restore: (r: typeof relay) => { relay = r; } }, clearRuntime: () => {resets++;}, resync: () => {} };
+  const options = { dir: root, scene: 'example', tmpDir: path.join(root, 'tmp'), world: w, hooks: HOOKS, clock: clock.now, log: (l: string) => {logs.push(l);}, frames: () => null, relay: { checkpoint: () => structuredClone(relay), restore: (r: typeof relay) => { relay = r; } }, clearRuntime: () => {resets++;}, resync: () => {} };
   const play = openPlaySessions(options);
   const act = (action: 'start'|'stop'|'reset', rev = play.status().rev) => play.control({role:'gm'}, {action,rev});
   return {root,w,char,clock,play,act,options,logs,resets:()=>resets};
@@ -259,7 +263,7 @@ test('a scene switch while recording hands the session over and the next scene r
   const next=openPlaySessions({...s.options,title:'Погоня'});
   assert.equal(await next.resume(carry!),true);
   assert.equal(next.status().active,true);
-  assert.deepEqual(next.status().others,['example']);
+  assert.deepEqual([next.status().others,next.status().came],[undefined,undefined],'the same scene is no other one');
   const file=next.file()!;
   next.close();
   const lines=fs.readFileSync(file,'utf8').trim().split(/\r?\n/).map((l)=>JSON.parse(l));
@@ -319,7 +323,7 @@ async function overHarbour(s: ReturnType<typeof setup>, play: ReturnType<typeof 
 test('a session that comes back to the scene it began on returns to its start, not to the moment it came back', async () => {
   const s=setup();
   const back: Array<[number,number]>=[];
-  const options={...s.options,title:'Зал',journal:{began:()=>{},takeBack:(from: number,to: number)=>void back.push([from,to])}};
+  const options={...s.options,journal:{began:()=>{},takeBack:(from: number,to: number)=>void back.push([from,to])}};
   const first=openPlaySessions(options);
   await first.control({role:'gm'},{action:'start',rev:first.status().rev});
   const was=first.status();
@@ -327,12 +331,12 @@ test('a session that comes back to the scene it began on returns to its start, n
   s.clock.advance(60_000);
   const carry=await overHarbour(s,first,(there)=>{
     assert.equal(there.status().startedAt,s.clock.now(),'a scene the session did not begin on: its start is the coming there');
-    assert.deepEqual([there.status().others,there.status().came],[['Зал'],true]);
+    assert.deepEqual([there.status().others,there.status().came],[['example'],true]);
     s.clock.advance(60_000);});
   const again=openPlaySessions(options);
   assert.equal(await again.resume(carry),true);
   assert.equal(again.status().startedAt,was.startedAt);
-  assert.deepEqual([again.status().others,again.status().came],[['Погоня'],undefined]);
+  assert.deepEqual([again.status().others,again.status().came],[['harbour'],undefined]);
   const [,snap]=linesOf(again.file()!);
   assert.deepEqual([snap.kind,snap.tokens[0].p],['snapshot',[8,0,8]],'the replay of this part begins with the table as it is');
   // the file keeps it over a restart too
@@ -341,6 +345,234 @@ test('a session that comes back to the scene it began on returns to its start, n
   assert.equal((await later.control({role:'gm'},{action:'reset',rev:later.status().rev})).ok,true);
   assert.deepEqual(s.w.token('t-rin')!.p,[1,0,2]);
   assert.deepEqual(back,[[was.startedAt,s.clock.now()]],'the journal goes back as far as the table does');
+});
+
+/** The sessions of the scene `id`, whose world is its own. */
+const sessionsOf=(s: ReturnType<typeof setup>,id: string,more: object={})=>openPlaySessions({
+  ...s.options,scene:id,world:Object.defineProperty(memoryWorld({chars:[s.char],env:emptyObjects(id)}),'scene',{value:id}),titleOf:(x: string)=>({hall:'Зал',attic:'Чердак',cellar:'Погреб',vault:'Зал'} as Record<string,string>)[x]??null,...more,
+});
+
+test('every scene of the session is told of the others, as they are called now, also of those the table went to after it', async () => {
+  const s=setup();
+  let at=sessionsOf(s,'hall');
+  await at.control({role:'gm'},{action:'start',rev:at.status().rev});
+  for(const [id,others] of [['attic',['Зал']],['cellar',['Зал','Чердак']],['vault',['Зал','Чердак','Погреб']]] as const) {
+    s.clock.advance(60_000);
+    at.leave(id,id);at.close();
+    const carry=at.carried()!;
+    at=sessionsOf(s,id);
+    assert.equal(await at.resume(carry),true);
+    assert.deepEqual(at.status().others,others,'a namesake of the scene is another one');
+  }
+  await at.control({role:'gm'},{action:'stop',rev:at.status().rev});
+  at.close();
+  assert.deepEqual(sessionsOf(s,'hall').status().others,['Чердак','Погреб','Зал'],'the evening is over, and the GM looks in on the first scene');
+  const titleOf=(x: string)=>(x==='attic'?null:x==='cellar'?'Тайник':'Зал');
+  assert.deepEqual(sessionsOf(s,'hall',{titleOf}).status().others,['Тайник','Зал'],'one was removed since, another has a new name');
+  const anew=sessionsOf(s,'hall');
+  await anew.control({role:'gm'},{action:'start',rev:anew.status().rev});
+  assert.equal(anew.status().others,undefined,'a session of its own');
+  anew.close();
+  assert.deepEqual(sessionsOf(s,'attic').status().others,['Зал','Погреб','Зал'],'the scenes of the other evening');
+});
+
+test('a start whose file names scenes as an earlier version did, or holds nonsense there, reads as any other', async () => {
+  const s=setup();await s.act('start');await s.act('stop');s.play.close();
+  const file=startOfSession(s.root,'example');
+  const stored=JSON.parse(fs.readFileSync(file,'utf8'));
+  for(const [others,came,awaited] of [[['Зал'],true,undefined],[7,'yes','rin'],[{},0,[1,null]]] as const) {
+    fs.writeFileSync(file,JSON.stringify({...stored,status:{...stored.status,others,came},...(awaited===undefined?{}:{awaited})}));
+    const {hasStart,others:told,came:arrived}=openPlaySessions(s.options).status();
+    assert.deepEqual([hasStart,told,arrived],[true,undefined,came===true?true:undefined]);
+  }
+  fs.writeFileSync(path.join(path.dirname(file),'_scenes.json'),'{"sessions":[{"session":4},null]}');
+  assert.equal(openPlaySessions(s.options).status().others,undefined);
+});
+
+/** The fog of a 3D scene as the session asks it: `keys` are what the scout has explored. */
+function fogged(s: ReturnType<typeof setup>) {
+  const state={on:true,keys:[1,2,3],broken:false};
+  const back: Array<{at:number;keys:number[]|null}>=[];
+  const bytes=()=>encodeFog({cellsId:'c',chars:[{id:'rin',explored:Float64Array.from(state.keys),met:[],ghosts:[]}]});
+  const dir=path.dirname(startOfSession(s.root,'example'));
+  const notices: string[]=[];
+  const options={
+    ...s.options,fog:{on:()=>state.on,memory:async()=>(state.broken?null:bytes())},notice:(n: Notice)=>void notices.push(n.text),
+    resync:(b: {at:number;explored:FogFile|null}|null)=>{if(b) back.push({at:b.at,keys:b.explored===null?null:[...b.explored.chars[0].explored]});},
+  };
+  const files=()=>fs.readdirSync(dir).filter(x=>x.endsWith('.bin')).sort();
+  const keysIn=(name: string)=>[...decodeFog(new Uint8Array(fs.readFileSync(path.join(dir,name)))).chars[0].explored];
+  const act=(p: ReturnType<typeof openPlaySessions>,action: 'start'|'stop'|'reset')=>p.control({role:'gm'},{action,rev:p.status().rev});
+  return {state,back,dir,notices,options,files,keysIn,act};
+}
+
+test('what was explored goes with the start: a return brings it, the copy before it has what there was then', async () => {
+  const s=setup(),f=fogged(s);
+  let play=openPlaySessions(f.options);
+  await f.act(play,'start');
+  assert.equal(play.status().fogStays,undefined);
+  const [first]=f.files();
+  assert.match(first,/^example\.fog-[0-9a-f]{16}\.bin$/);
+  f.state.keys=[1,2,3,4,5];
+  // over a restart of the server as well
+  play.close();play=openPlaySessions(f.options);
+  const rev=play.status().rev;
+  assert.equal((await f.act(play,'reset')).ok,true);
+  assert.deepEqual(f.back.map(x=>x.keys),[[1,2,3]]);
+  assert.deepEqual(f.files(),[`before-reset-example-${rev}.fog.bin`,first]);
+  assert.deepEqual(f.keysIn(f.files()[0]),[1,2,3,4,5]);
+  // a new start has its own, and the one before goes; the copies go with theirs
+  f.state.keys=[7];
+  await f.act(play,'start');
+  assert.deepEqual(f.keysIn(f.files()[1]),[7]);
+  assert.equal(f.files().length,2);
+  assert.deepEqual(filesOfSession(s.root,'example').map(x=>path.basename(x)).sort(),[...f.files(),`before-reset-example-${rev}.json`,'example.json'].sort());
+  for(let i=0;i<7;i++) {s.clock.advance(1000);assert.equal((await f.act(play,'reset')).ok,true);}
+  const twins=f.files().filter(x=>x.startsWith('before-reset-')).map(x=>x.replace('.fog.bin','.json')).sort();
+  assert.deepEqual(twins,fs.readdirSync(f.dir).filter(x=>/^before-reset-.*\.json$/.test(x)).sort());
+  assert.equal(twins.length,5);
+});
+
+test('a start without what was explored leaves the fog as it is, and the GM is told before and after', async () => {
+  const s=setup(),f=fogged(s);
+  // of an earlier version
+  const old=openPlaySessions(s.options);
+  await f.act(old,'start');await f.act(old,'stop');old.close();
+  let play=openPlaySessions(f.options);
+  assert.equal(play.status().fogStays,true);
+  f.state.on=false;
+  assert.equal(play.status().fogStays,undefined,'there is no fog to speak of');
+  f.state.on=true;
+  assert.equal((await f.act(play,'reset')).ok,true);
+  assert.deepEqual(f.back.map(x=>x.keys),[null]);
+  assert.deepEqual(f.files(),[]);
+  // it could not be taken
+  f.state.broken=true;
+  assert.equal((await f.act(play,'start')).ok,true);
+  assert.equal(play.status().fogStays,true);
+  assert.match(f.notices.at(-1)!,/не сохранено с началом сессии: «Вернуть к началу» оставит его как есть/);
+  f.state.broken=false;
+  // it was there and was changed by another program
+  await f.act(play,'stop');await f.act(play,'start');
+  assert.equal(play.status().fogStays,undefined);
+  fs.writeFileSync(path.join(f.dir,f.files()[0]),'other');
+  assert.equal((await f.act(play,'reset')).ok,true);
+  assert.equal(f.back.at(-1)!.keys,null);
+  assert.match(f.notices.at(-1)!,/Разведанное в тумане войны осталось как есть/);
+  // another start of the server sees it before the question
+  play.close();
+  play=openPlaySessions(f.options);
+  assert.equal(play.status().fogStays,true);
+  // it is gone
+  await f.act(play,'start');
+  play.close();
+  fs.rmSync(path.join(f.dir,f.files()[0]));
+  play=openPlaySessions(f.options);
+  assert.deepEqual([play.status().hasStart,play.status().fogStays],[true,true]);
+});
+
+test('a server that falls between the table and the fog of a return finishes it at the next start', async () => {
+  const s=setup(),f=fogged(s);
+  const file=startOfSession(s.root,'example');
+  const marked=()=>JSON.parse(fs.readFileSync(file,'utf8')).returning===true;
+  let fell='';
+  let stuck=false;
+  const options={...f.options,known:{stuck:()=>stuck,flush:async()=>{await new Promise(r=>setImmediate(r));fell=fs.readFileSync(file,'utf8');}}};
+  let play=openPlaySessions(options);
+  await f.act(play,'start');
+  assert.equal(await play.finishReturn(),null);
+  assert.equal((await f.act(play,'reset')).ok,true);
+  assert.equal(JSON.parse(fell).returning,true,'the file says so until the fog is on the disk');
+  assert.equal(marked(),false);
+  play.close();
+  // what the disk had as the server fell
+  fs.writeFileSync(file,fell);
+  f.back.length=0;
+  play=openPlaySessions(options);
+  assert.equal(marked(),true,'the start of a server alone does not take it off');
+  const word=(await play.finishReturn())!.text;
+  assert.match(word,/Разведанное уже как в начале сессии, а фигурки, хиты и журнал могли остаться как в конце\. Нажмите «Вернуть к началу» ещё раз/);
+  assert.deepEqual(f.back.map(x=>x.keys),[[1,2,3]]);
+  assert.equal(marked(),false);
+  // nobody was there to hear it: every start says it, and brings back nothing more
+  play.close();
+  play=openPlaySessions(options);
+  assert.equal((await play.finishReturn())!.text,word);
+  assert.equal(f.back.length,1);
+  play.heard();
+  assert.equal(await play.finishReturn(),null);
+  play.close();
+  play=openPlaySessions(options);
+  assert.equal(await play.finishReturn(),null);
+  // the next thing done with the session says that it is known; without what was explored at the start the word is another
+  fs.writeFileSync(file,JSON.stringify({...JSON.parse(fell),explored:undefined}));
+  play=openPlaySessions(options);
+  assert.match((await play.finishReturn())!.text,/Туман войны остался как в конце: разведанное не сохранено с её началом\. Нажмите/);
+  assert.equal(f.back.at(-1)!.keys,null);
+  assert.equal((await f.act(play,'start')).ok,true);
+  assert.equal(await play.finishReturn(),null);
+  // the disk does not take what they know: the mark stays, also over a server that closes
+  stuck=true;
+  const no=await f.act(play,'reset');
+  assert.match(no.ok?'':no.msg??'',/Стол вернулся к началу, но записано на диск не всё/);
+  assert.equal(marked(),true);
+  play.close();
+  assert.equal(marked(),true);
+  stuck=false;
+  // the return was done, so what came after it is not to be returned away: also at a start after that, and with a new session begun
+  const lost=/Сам возврат был закончен, но что они разведали после него, потеряно\. Проверьте фигурки, хиты и журнал\.$/;
+  play=openPlaySessions(options);
+  assert.match((await play.finishReturn())!.text,lost);
+  assert.equal(marked(),false);
+  play.close();
+  play=openPlaySessions(options);
+  assert.match((await play.finishReturn())!.text,lost);
+  play.heard();
+  stuck=true;
+  assert.equal((await f.act(play,'reset')).ok,false);
+  f.state.keys=[8,9];
+  assert.equal((await f.act(play,'start')).ok,true);
+  assert.equal(marked(),true);
+  play.close(true);
+  stuck=false;
+  play=openPlaySessions(options);
+  assert.match((await play.finishReturn())!.text,lost);
+  assert.deepEqual(f.back.at(-1)!.keys,[8,9],'as at the start of the session that goes on');
+  // one more return that falls in its middle is a cut one again
+  assert.equal((await f.act(play,'reset')).ok,true);
+  assert.deepEqual([JSON.parse(fell).returning,JSON.parse(fell).late],[true,undefined]);
+  // one that breaks off halfway while the server goes on leaves no mark
+  const broken=openPlaySessions({...options,resync:()=>{throw new Error('worker');}});
+  assert.equal((await f.act(broken,'reset')).ok,false);
+  assert.equal(marked(),false);
+});
+
+test('what was explored is of the start that stays: over a return to the scene; and goes with the size of the map', async () => {
+  const s=setup(),f=fogged(s);
+  const first=openPlaySessions(f.options);
+  await f.act(first,'start');
+  const kept=f.files();
+  f.state.keys=[9];
+  const carry=await overHarbour(s,first);
+  const again=openPlaySessions(f.options);
+  await again.resume(carry);
+  assert.deepEqual(f.files().filter(x=>x.startsWith('example.')),kept);
+  again.fit({...stretch(1,1),anew:true});
+  assert.equal(again.status().fogStays,true);
+  assert.equal((await f.act(again,'reset')).ok,true);
+  assert.equal(f.back.at(-1)!.keys,null);
+});
+
+test('without a copy of what was explored nothing is returned, as without the copy of the table', async () => {
+  const s=setup(),f=fogged(s);
+  const play=openPlaySessions(f.options);
+  await f.act(play,'start');
+  s.w.putToken({...s.w.token('t-rin')!,p:[8,0,8]});
+  // a folder stands where the copy would go
+  fs.mkdirSync(path.join(f.dir,`before-reset-example-${play.status().rev}.fog.bin`,'x'),{recursive:true});
+  assert.equal((await f.act(play,'reset')).ok,false);
+  assert.deepEqual(s.w.token('t-rin')!.p,[8,0,8]);
+  assert.deepEqual([play.status().active,f.back.length],[true,0]);
 });
 
 test('another session that comes to the scene brings a start of its own', async () => {

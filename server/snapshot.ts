@@ -77,6 +77,7 @@ export function createSnapshots(o: {
       ...(came.length > 0 ? { party: came } : {}),
       ...(gm && o.encounters.list().length > 0 ? { encounters: o.encounters.list() } : {}),
       ...(gm && o.shown.deck().length > 0 ? { deck: o.shown.deck() } : {}),
+      ...(gm && journal.somethingUp() ? { pictureUp: true as const } : {}),
       ...(door.waiting(socket) !== null ? { waiting: door.waiting(socket)! } : {}),
       table: fan.attach(socket, a),
       casts: casts.list(a, clock()),

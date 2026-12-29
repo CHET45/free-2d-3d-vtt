@@ -44,7 +44,8 @@ export function openLayouts(o: {
   /** Stops casts and flights. */
   clearRuntime(): void;
   /** Every page gets the table anew. */
-  resync(): void;
+  /** The table stands as it did `at`. */
+  resync(at: number): void;
   /** For the record of the session: the table is another one from here on; `was`: the things that stood there. */
   restored(now: SessionCheckpoint, was: ObjectsFile): void;
 }): Layouts {
@@ -146,7 +147,7 @@ export function openLayouts(o: {
       putLayout(w, fresh);
       o.restored(captureCheckpoint(w, o.relay(), now, o.frames()), things);
       await w.durable();
-      o.resync();
+      o.resync(v.at);
       return true;
     },
   };

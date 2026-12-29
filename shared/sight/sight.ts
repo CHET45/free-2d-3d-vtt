@@ -51,6 +51,8 @@ export interface SightOptions {
   splitters?: readonly SightBox[];
   /** World boxes of the map parts (the sight file's `parts`): each cell names the first holding its centre. */
   parts?: ReadonlyArray<{ readonly min: readonly number[]; readonly max: readonly number[] }>;
+  /** The cells as an older version made them (cells.ts `CELL_RULES`). */
+  rules?: number;
 }
 
 /** Sight without cells: segments, targets and stances against the static triangles and the occluder boxes. */
@@ -168,7 +170,7 @@ export function createSight(triangles: Float32Array | Float64Array, opts: SightO
   const index = indexTriangles(triangles);
   const core = createSightCore(index, opts.occluders ?? []);
   const splitters = buildOccluders(opts.splitters ?? opts.occluders ?? []);
-  const cells = buildCells(index, { size: opts.cellSize, nudge: opts.nudge, splitters, parts: opts.parts });
+  const cells = buildCells(index, { size: opts.cellSize, nudge: opts.nudge, splitters, parts: opts.parts, rules: opts.rules });
   // The last triangle that blocked an extra sample: the next one usually hits it too
   let hint = -1;
   // Per direction from the eye (a cube map), the triangle that last blocked a segment that way. Cells are visited

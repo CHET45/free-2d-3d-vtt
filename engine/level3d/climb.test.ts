@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drain } from '../core/steps.ts';
 import type { Block } from '../../shared/level-testkit.ts';
-import { climbSteps, keeps } from './climb.ts';
+import { climbSteps, keeps, under } from './climb.ts';
 import type { Triangles } from './raster.ts';
 
 /** The tops and bottoms of the boxes; `tops`: of their tops alone, as a model of single sheets has it. */
@@ -95,6 +95,19 @@ test('a wall under the edge of a terrace the stairs lead to is a wall: who stand
   const is = kept([...flight(() => 0), ...room]);
   assert.ok(is(7, 2.3, 4) && is(7, 2.3, 5.9), 'the terrace');
   assert.ok(!is(7, 1.2, 5.9) && !is(8.9, 1.2, 4), 'its walls');
+});
+
+test('who stands at the side of a flight is beside it, not under it; who stands under a low landing is under it to its edge', () => {
+  const climb = drain(climbSteps(boxes([FLOOR, ...flight(() => 0), [[5, 0.9, 1], [9, 1, 3]]]), { x: 0, z: 0, w: 12, d: 8 }, CUT));
+  assert.ok(climb);
+  for (const x of [3.62, 4.12]) {
+    for (const z of [3.95, 5.05]) {
+      assert.ok(keeps(climb, { x, y: 0.9, z }), 'the side is kept');
+      assert.ok(!under(climb, { x, y: 0.9, z }), `beside the step at ${x}, ${z}`);
+    }
+    assert.ok(under(climb, { x, y: 0.9, z: 4.5 }));
+  }
+  for (const [x, z] of [[7, 2], [7, 1.05], [7, 2.95], [5.05, 2]]) assert.ok(under(climb, { x, y: 0.8, z }), `under the landing at ${x}, ${z}`);
 });
 
 test('what slants more than a ramp is a roof, a tent or a rock', () => {

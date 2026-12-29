@@ -11,6 +11,7 @@
 .rec-f { box-sizing: border-box; width: 100%; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: inherit; font: inherit; }
 textarea.rec-f { display: block; resize: vertical; min-height: 64px; }
 textarea.rec-f.rec-page { min-height: 220px; }
+.rec-f[aria-invalid='true'] { outline: 2px solid #ff5a5a; outline-offset: 1px; }
 .rec-f:disabled { opacity: .7; }
 /* .sub: the section buttons, 10 px under the quick note field */
 .rec-sub { display: flex; gap: 4px; margin: 10px 0; flex-wrap: wrap; }
@@ -44,6 +45,8 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-date .rec-f { width: 120px; }
 .rec-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; }
 .rec-who .sh-seg button { padding: 2px 8px; }
+.rec-where { flex-wrap: wrap; }
+.sh-seg.rec-where button { flex: 1 0 auto; padding: 4px 8px; white-space: nowrap; }
 .rec .sh-seg button:disabled { opacity: .45; cursor: default; }
 .rec-vis-me { color: var(--mut); }
 .rec-vis-gm { color: var(--warn); }
@@ -83,3 +86,5 @@ button.rec-t:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
 .rec-gives > summary { cursor: pointer; }
 .rec-gives > p { margin: 4px 0; }
 .rec-gives select.rec-f { flex: 1 1 140px; width: auto; min-width: 0; }
+.rec-gives .ln { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
+.rec-gives .ln > select { width: auto; max-width: 100%; }

@@ -119,11 +119,45 @@ function makeMarkers(table: Table, req: PlaceRequest, count: number): { markers:
   };
 }
 
-/** Enters the 'place-token' mode. One click places the whole group; Shift+click places and keeps the mode; Escape cancels. */
-export function startPlacing(table: Table, req: PlaceRequest): void {
+/** The spot chosen before the figurine (place-here.ts), ringed until it is taken. */
+export function ringSpot({ ctx }: Pick<Table, 'ctx'>, p: Vec3): () => void {
+  const geometry = new THREE.RingGeometry(0.34, 0.42, 40).rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(geometry, material);
+  ring.name = 'place-here';
+  ring.renderOrder = 2;
+  ring.position.set(p[0], p[1] + RING_LIFT, p[2]);
+  ctx.scene.add(ring);
+  ctx.markDirty();
+  return () => {
+    ring.removeFromParent();
+    geometry.dispose();
+    material.dispose();
+    ctx.markDirty();
+  };
+}
+
+/**
+ * Enters the 'place-token' mode. One click places the whole group; Shift+click places and keeps the mode; Escape cancels.
+ * `at`: they stand there now, without the mode.
+ */
+export function startPlacing(table: Table, req: PlaceRequest, at?: Vec3): void {
   const { ctx } = table;
   const { figures } = req;
   const count = figures?.length ?? Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
+  const below = (p: THREE.Vector3) => ctx.groundBelow(p, undefined, { feet: true, shown: true });
+  /** One figurine lands in its cell on a map with a grid; a group stands close round the pointer. */
+  const inCell = (at: THREE.Vector3 | null): THREE.Vector3 | null => {
+    const cell = at && count === 1 ? table.slots.snapSpot?.(req.look ?? null, at.x, at.z) : undefined;
+    return at && cell ? at.setX(cell[0]).setZ(cell[1]) : at;
+  };
+  const spots = (centre: THREE.Vector3): Vec3[] => (figures
+    ? arrangedOnFloor(centre, figures.map((g) => g.at), below, (i, x, z) => table.slots.snapSpot?.(figures[i].look ?? null, x, z) ?? [x, z])
+    : pointsAround(centre, count, below));
+  if (at) {
+    void req.commit(spots(inCell(new THREE.Vector3(...at))!));
+    return;
+  }
   const instruction = (): string => touchPage() ? t`Коснитесь места, куда поставить: ${placeTitle(req)}` : t`Щёлкните по сцене, куда поставить: ${placeTitle(req)}. Shift — поставить ещё. Esc — отмена`;
   const { markers, dispose } = makeMarkers(table, req, count);
   const group = new THREE.Group();
@@ -131,16 +165,7 @@ export function startPlacing(table: Table, req: PlaceRequest): void {
   group.visible = false;
   for (const m of markers) group.add(m.object);
 
-  const below = (p: THREE.Vector3) => ctx.groundBelow(p, undefined, { feet: true, shown: true });
-  /** One figurine lands in its cell on a map with a grid; a group stands close round the pointer. */
-  const aimed = (x: number, y: number): THREE.Vector3 | null => {
-    const at = ctx.pickGround(x, y, { feet: true });
-    const cell = at && count === 1 ? table.slots.snapSpot?.(req.look ?? null, at.x, at.z) : undefined;
-    return at && cell ? at.setX(cell[0]).setZ(cell[1]) : at;
-  };
-  const spots = (centre: THREE.Vector3): Vec3[] => (figures
-    ? arrangedOnFloor(centre, figures.map((g) => g.at), below, (i, x, z) => table.slots.snapSpot?.(figures[i].look ?? null, x, z) ?? [x, z])
-    : pointsAround(centre, count, below));
+  const aimed = (x: number, y: number): THREE.Vector3 | null => inCell(ctx.pickGround(x, y, { feet: true }));
   /** A large group in a heavy scene costs many rays: the preview takes no more than a part of the time. */
   let rest = 0;
   /** Where the mouse is, until the next frame moves the preview there. */

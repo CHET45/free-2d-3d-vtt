@@ -25,3 +25,20 @@ test('a repeat that comes before the answer waits for it', async () => {
   settle(42);
   assert.equal(await repeat, 42);
 });
+
+test('the answers go along with a player to his new name; those of the name he takes stay', async () => {
+  const a = createAnswers();
+  a.open('p:аня', 'roll|1')('бросок');
+  a.done('p:аня', 'char:patch|2');
+  a.open('p:мио', 'roll|3')('другой');
+  a.moved('p:аня', 'p:мио');
+  assert.equal(await a.get('p:мио', 'roll|1'), 'бросок');
+  assert.equal(await a.get('p:мио', 'roll|3'), 'другой');
+  assert.equal(a.wasDone('p:мио', 'char:patch|2'), true);
+  a.moved('p:аня б', 'p:боря');
+  a.moved('p:ан', 'p:боря');
+  assert.equal(a.wasDone('p:боря', 'char:patch|2'), false);
+  a.done('p:аня б', 'say|4');
+  a.moved('p:аня', 'p:боря');
+  assert.equal(a.wasDone('p:боря', 'say|4'), false, 'a name that begins the same is another');
+});

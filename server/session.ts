@@ -26,6 +26,7 @@ import { createFanout } from './fanout.ts';
 import type { Fanout } from './fanout.ts';
 import { createFlights } from './flights.ts';
 import { createCrossings } from './fog-crossed.ts';
+import type { FogFile } from './fog-store.ts';
 import { openFog } from './fog.ts';
 import { createFollow } from './follow.ts';
 import { capFrames, frameSelfCheck } from './frames.ts';
@@ -310,7 +311,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     return t === undefined || tokenHidden(w, a, t) ? null : { char: t.char, name: tokenName(t, (c) => w.char(c)) };
   };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k), written: () => kept.flush() },
+    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: (k) => kept.keepJournal(k), written: () => kept.flush() },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -573,10 +574,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const now = journal.onScreens(s.data.actor);
     if (now !== 'as it was') s.emit('picture', now);
   };
-  /** `back`: the table is as it stood at another time, not only told anew. */
-  const resync = (back: boolean) => {
+  /** `back`: the table is as it stood `at`, not only told anew; `explored`: what its fog kept then, if that is to be so too. */
+  const resync = (back: { at: number; explored?: FogFile | null } | null) => {
     sight.refresh();
-    if (back) fog.putBack();
+    if (back) fog.putBack(back.at, back.explored);
     fog.update({ ...emptyTouched(), chars: new Set([...w.chars()].map(c=>c.id)), tokens: new Set([...w.tokens()].map(t=>t.id)), objects: new Set([...w.objects()].map(x=>x.id)), settings:true,turn:true,env:true }, clock());
     walls.follow(new Set());
     walls.meet();
@@ -588,8 +589,10 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     pushEyes();
     door.settle();
   };
+  /** What was explored of the scene is kept by the fog of war, not by the walls of a flat map. */
+  const foggy = o.map === undefined && o.sceneKind !== '2d';
   play = openPlaySessions({
-    dir: o.campaignDir, scene: o.scene, title: o.sceneTitle, world: w, hooks: o.hooks, clock, log: o.log, frames, relay,
+    dir: o.campaignDir, scene: o.scene, title: o.sceneTitle, titleOf: o.titleOf, party: readParty(o.party).map((x) => x.char), tmpDir: env.tmpDir, world: w, hooks: o.hooks, clock, log: o.log, frames, relay,
     chronicle: o.chronicle, notice, changed: () => void io.to('gm').emit('session:state', play!.status()),
     clearRuntime(goesOn) {
       clearRuntime();
@@ -597,10 +600,21 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       if (!goesOn) rollAsks.clear();
     },
     journal,
-    walls: () => (walls.keeps() ? walls : null), resync,
+    walls: () => (walls.keeps() ? walls : null), ...(foggy ? { fog } : {}),
+    resync,
+    known: { flush: () => Promise.all([fog.flush(), walls.flush()]), stuck: () => fog.stuck() || walls.stuck() },
   });
+  if (foggy) {
+    // what a return leaves as it is depends on the fog too: the GM's question names it
+    let was = fog.on();
+    fog.onStatus((s) => {
+      if (s.on === was) return;
+      was = s.on;
+      io.to('gm').emit('session:state', play!.status());
+    });
+  }
   const layouts = openLayouts({
-    scene: o.scene, world: w, hooks: o.hooks, backups: env.backups, clock, frames, relay: relay.checkpoint, clearRuntime, resync: () => resync(true),
+    scene: o.scene, world: w, hooks: o.hooks, backups: env.backups, clock, frames, relay: relay.checkpoint, clearRuntime, resync: (at) => resync({ at }),
     restored(now, was) {
       play?.append(snapshotLine(now, w), null);
       for (const line of thingsLines(was, w)) play?.append(line, null);
@@ -641,7 +655,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   // before anybody comes, and before a recording that goes on notes who stands where
   /** What became of the recording a fallen server left; `until`: set by the first GM's page that hears it, which may come much later. */
-  let recordNews: { notice: Notice; rev: number; until: number | null } | null = null;
+  let recordNews: { notices: Notice[]; rev: number; until: number | null } | null = null;
   let partyNews: Notice | null = null;
   const partyUntil = clock() + PARTY_NEWS_MS;
   if (o.map !== undefined && party.waiting({ role: 'gm' }).length > 0) {
@@ -704,7 +718,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
       // once the GM starts or stops the recording it is no news
       if (recordNews !== null && recordNews.rev === play!.status().rev && (recordNews.until === null || clock() < recordNews.until)) {
         recordNews.until ??= clock() + PARTY_NEWS_MS;
-        socket.emit('notice', recordNews.notice);
+        for (const n of recordNews.notices) socket.emit('notice', n);
+        play!.heard();
       }
     }
     announceRoster();
@@ -713,9 +728,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
 
   void assets.scanInbox().catch((e: unknown) => o.log(`Папка inbox не просмотрена: ${textOf(e)}`));
 
+  const returned = await play.finishReturn();
   const told = !o.carry ? await play.goOn()
     : await play.resume(o.carry) && o.carry.news !== undefined ? { level: 'info', code: 'internal', text: o.carry.news } as const : null;
-  if (told !== null) recordNews = { notice: told, rev: play.status().rev, until: null };
+  const news = [returned, told].filter((n) => n !== null);
+  if (news.length > 0) recordNews = { notices: news, rev: play.status().rev, until: null };
 
   /** The last word of a process that is exiting. */
   const closeSync = () => {
@@ -803,7 +820,8 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
         // the sockets close once the requests already taken are answered (their writes are flushed below)
         const stopped = Promise.race([Promise.all([...requests.replying]), deadline]).then(() => io.close()).catch(() => {});
         const flushed = (async () => {
-          await Promise.all([opened.close(), walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), kept.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
+          // the mark of a return goes with what the fog and the walls have written
+          await Promise.all([opened.close(), fogged, walls.flush(), sketch.flush(), relay.flush(), keys.close(), binds.flush(), sound.close(), shown.flush(), kept.flush(), encounters.close(), assets.flush(), o.probe?.closing?.()]);
           play?.close();
           assets.close();
           // after close the poller makes no pass of its own; this one waits for a pass and a file still being taken in

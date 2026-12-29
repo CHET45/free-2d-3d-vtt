@@ -168,6 +168,8 @@ export interface TableOptions {
   fogSaveMs?: number;
   /** The scene's name (scenes/<id>/meta.json) for the session line of the chronicle. */
   sceneTitle?: string;
+  /** The name of another scene as it is now; null when it is gone. Absent: a scene is called by its id. */
+  titleOf?(scene: string): string | null;
   /**
    * What pages draw the scene (server.mjs: '2d' with a map.json, else '3d'). The 3D pages draw no fog drawn by hand, so on
    * a '3d' scene one that closes something is a warning among the GM's file problems. Absent: unknown, no warning.

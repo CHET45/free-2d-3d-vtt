@@ -459,8 +459,10 @@ describe('screens and names', () => {
       const gm = await r.gm();
       const mio = await r.player('Мио');
       const second = await r.player('Мио');
+      const said = await ask(mio, 'say', { text: 'иду', to: 'all', rid: 'r-1' });
       const res = await ask(mio, 'rename', { to: 'Мия', carry: true });
       assert.deepEqual(res, { ok: true, name: 'Мия', carried: 1 });
+      assert.deepEqual(await ask(mio, 'say', { text: 'иду', to: 'all', rid: 'r-1' }), said, 'sent again under the new name, it is the one before');
       await gm.sync();
       await second.sync();
       const rin = deltas(second).flatMap((d) => d.chars ?? []).find((c) => c.id === 'rin');

@@ -268,7 +268,7 @@ an ability can ask for what the table can do itself. All these fields are option
   rises out of the floor in the colour of its look (1.4 s), so build the fx around that moment.
 - `{ "kind": "dismiss", "char": "wolf" }` takes all figures of the companion the players can see out of the scene. Each
   one that came by a summoning is drawn into the chest of whoever summoned it (1 s, right from the start of the use).
-- `{ "kind": "take" }` opens, before the aim, the list of the items on the caster's sheet whose place is “in the stash”
+- `{ "kind": "take" }` opens, before the aim, the list of the items on the caster's sheet whose place is “stashed”
   (`where: "stash"`), and puts the chosen one into the hand of the figure, as one step of the journal. On the table it is
   the model of the field `thing` of the item (an item without a model cannot be chosen). The sheet does not change; the
   player puts the thing back with **Put away** on its card.

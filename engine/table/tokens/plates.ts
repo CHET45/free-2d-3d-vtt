@@ -82,6 +82,8 @@ export interface Plates {
   size(id: Id): { w: number; h: number } | null;
   /** The plates that hang under their points now, in CSS pixels of the label layer: what stands under a figurine keeps clear of them. */
   under(): Array<{ id: Id; x: number; y: number; w: number; h: number }>;
+  /** All that are to be read now, wherever they stand, in the same pixels. */
+  shown(): Array<{ id: Id; x: number; y: number; w: number; h: number }>;
   /** Learns `nameSize` and `wordSize` of these: all are put on the page, then all are read, a layout for each of the two. */
   measureNames(ids: Iterable<Id>): void;
   /** The size it has with its name, whatever it shows now; null before `measureNames` and for a figurine without a plate. */
@@ -152,6 +154,13 @@ export function createPlates(layer: HTMLElement): Plates {
 
   /** The page of the last placing: the television sizes its letters by the height. */
   const page = { w: 0, h: 0 };
+
+  const resized = (width: number, height: number): void => {
+    if (width === page.w && height === page.h) return;
+    page.w = width;
+    page.h = height;
+    for (const plate of plates.values()) plate.size = plate.named = plate.worded = null;
+  };
 
   /** A world point in the unit square of the screen; false when it is behind the camera or off the screen. */
   const spot = { x: 0, y: 0 };
@@ -252,6 +261,17 @@ export function createPlates(layer: HTMLElement): Plates {
     }, HIT_MS);
   };
 
+  /** Where these stand, CSS pixels of the label layer. */
+  function stand(which: (plate: Plate) => boolean): Array<{ id: Id; x: number; y: number; w: number; h: number }> {
+    const out = [];
+    for (const [id, plate] of plates) {
+      if (plate.level === 'off' || !which(plate)) continue;
+      const { w, h } = (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
+      out.push({ id, x: plate.x - w / 2, y: plate.y - (plate.under ? 0 : h), w, h });
+    }
+    return out;
+  }
+
   return {
     set(id, data) {
       let plate = plates.get(id);
@@ -315,6 +335,7 @@ export function createPlates(layer: HTMLElement): Plates {
 
     place(items, camera, width, height) {
       origin = null;
+      resized(width, height);
       for (const item of items) {
         const plate = plates.get(item.id);
         if (!plate) continue;
@@ -325,11 +346,7 @@ export function createPlates(layer: HTMLElement): Plates {
 
     placeScreen(items, width, height, pad = 0) {
       origin = null;
-      if (width !== page.w || height !== page.h) {
-        page.w = width;
-        page.h = height;
-        for (const plate of plates.values()) plate.named = plate.worded = null;
-      }
+      resized(width, height);
       const mx = width * 0.05 + pad;
       const my = height * 0.05 + pad;
       for (const item of items) {
@@ -346,15 +363,8 @@ export function createPlates(layer: HTMLElement): Plates {
       return (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
     },
 
-    under() {
-      const out = [];
-      for (const [id, plate] of plates) {
-        if (plate.level === 'off' || !plate.under) continue;
-        const { w, h } = (plate.size ??= { w: plate.node.offsetWidth, h: plate.node.offsetHeight });
-        out.push({ id, x: plate.x - w / 2, y: plate.y, w, h });
-      }
-      return out;
-    },
+    under: () => stand((plate) => plate.under),
+    shown: () => stand((plate) => plate.level !== 'mark'),
 
     measureNames(ids) {
       const fresh: Plate[] = [];

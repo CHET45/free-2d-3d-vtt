@@ -33,7 +33,7 @@ function store(scene, w) {
   const src = { origin: scene.geometry.origin, frames: scene.frames };
   const boxes = occludersOf(w.objects(), src), splitters = splittersOf(w.objects(), src);
   occ = { rev: 1, boxes, splitters };
-  return { current: () => scene, occluders: () => occ, onChange: () => () => {} };
+  return { current: () => scene, held: () => scene, occluders: () => occ, onChange: () => () => {} };
 }
 
 function table(scene, tokens, dir) {

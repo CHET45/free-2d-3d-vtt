@@ -16,6 +16,7 @@ import { createToasts } from '../../engine/net/ui.ts';
 import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
 import { createTable, type Table } from '../../engine/table/table.ts';
+import { mountMapMenu } from '../../engine/table/ui/map-menu.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
 import { attachFloors2d } from '../floors.ts';
@@ -29,6 +30,7 @@ import { attachSketch2d } from '../sketch.ts';
 import { attachTokenHud2d } from '../tokens/hud.ts';
 import { lookToView } from '../view.ts';
 import { mountHeight } from '../../engine/table/height.ts';
+import { landing2d } from '../tokens/landing.ts';
 import { attachTokens2d } from '../tokens/layer.ts';
 import { attachThings2d } from '../things.ts';
 import { tvCamera2d } from '../tv.ts';
@@ -91,10 +93,14 @@ async function join(ctx: App2d, namePromise: Promise<string>, key: string | null
   // ── Marks and the GM's «Смотрите сюда» ─────────────────────────────────────
   const marks = createMarks2d(ctx);
   // A mark is not sent to chosen viewers yet: one not shown to everybody stays on this page
-  if (!tv) mountMarkTool2d(table, (p) => {
-    if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p });
-    else marks.show({ p, name: store.me().name, gm: false, look: false, at: clock.now() });
-  }, () => socket.connected || table.whoSees.get('mark') !== 'all');
+  if (!tv) {
+    const mark = mountMarkTool2d(table, (p) => {
+      if (table.whoSees.get('mark') === 'all') socket.emit('mark', { p });
+      else marks.show({ p, name: store.me().name, gm: false, look: false, at: clock.now() });
+    }, () => socket.connected || table.whoSees.get('mark') !== 'all');
+    // in the dark the server puts everybody by the entrance, and a spot asked for would be a wrong promise
+    mountMapMenu(table, { mark, floor: mark.pick, land: (c, p) => (sight.walled() || fog.closed(p[0], p[2]) ? null : landing2d(table, c, p)) });
+  }
   socket.on('mark', (m) => {
     marks.show(m);
     if (m.look) {

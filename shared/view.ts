@@ -206,9 +206,10 @@ export interface TurnQueueView {
   unseen?: true;
   /**
    * `init`: for the GM and the owner of the figurine, once there is one. `known`: the viewer does not see the figurine
-   * now, but has: it is in none of his `tokens`, and this is all he is told of it.
+   * now, but has: it is in none of his `tokens`, and this is all he is told of it. `over`: for a television alone, which
+   * says who goes next: the turn will not stop at this fallen one (`stepsOver`), so every player knows that it fell.
    */
-  list: Array<{ token: Id; init?: number; known?: KnownFigure }>;
+  list: Array<{ token: Id; init?: number; known?: KnownFigure; over?: true }>;
 }
 /** A figurine as a character last saw it: its name and look of that moment, whatever became of it since; `n`: its number among others alike, which is in the name. */
 export interface KnownFigure { name: string; look: Look; portrait: AssetId | null; n?: number }
@@ -1035,6 +1036,29 @@ function lastTold(w: WorldRead, who: readonly Actor[], got: ReadonlySet<Id>): Id
 }
 
 /**
+ * The fallen a turn is not given to: an opponent at zero hit points, never a player's character, which rolls its death
+ * saves, nor a companion of one. Not where the step would tell a player what he is not told: that one he sees has fallen,
+ * which the table may keep back (`toldHp`: `Policy.showWounds`, off by default), or that one he met and sees no more has,
+ * who stands in his order as he saw it last (`viewTurn`). And the turn that ends at his own press waits at one he does not
+ * see, as it would at one alive.
+ */
+export function stepsOver(w: WorldRead, a: Actor): (token: Id) => boolean {
+  // whoever is at the table without a character, and every player there may be
+  const players = new Map<string, Actor>([['', ANY_PLAYER]]);
+  for (const { owner } of w.chars()) if (owner !== null) players.set(nameKey(owner), { role: 'player', name: owner, key: nameKey(owner) });
+  return (id) => {
+    const t = w.token(id);
+    const c = t === undefined ? undefined : w.char(t.char);
+    if (t === undefined || c === undefined || c.kind === 'pc' || c.owner !== null) return false;
+    const { hp, hpMax } = t.vitals ?? c.vitals;
+    if (hpMax <= 0 || hp > 0 || tokenHidden(w, a, t)) return false;
+    const told = toldHp(w, t, 'public');
+    const known = told.down === true || (told.hp !== undefined && told.hp.hp <= 0);
+    return ![...players.values()].some((p) => (tokenHidden(w, p, t) ? !tokenFlagged(w, p, t) && (w.known?.(p, id) ?? null) !== null : !known));
+  };
+}
+
+/**
  * The round counter, and the order of turns without the figurines the viewer does not get. One he met and sees no more
  * stands there as he remembers it; one the GM hid is not told of, met or not. While one he does not get goes, the turn stays with
  * the last before it that he gets: of those it walked over, then of those who had it before it leapt (`TurnJump`).
@@ -1055,6 +1079,12 @@ export function viewTurn(w: WorldRead, a: Actor): TurnView {
     }
   }
   out.at = lastTold(w, [a], new Set(out.list.map((s) => s.token)));
+  if (isTv(a)) {
+    // the turn is ended by the GM or by the player whose figurine has it, and one who did not see the foe fall stops at him
+    const owner = out.at === null ? null : (w.char(w.token(out.at)?.char ?? '')?.owner ?? null);
+    const enders = [{ role: 'gm' } as const, ...(owner === null ? [] : [{ role: 'player', name: owner, key: nameKey(owner) } as const])].map((who) => stepsOver(w, who));
+    for (const s of out.list) if (enders.every((over) => over(s.token))) s.over = true;
+  }
   if (a.role === 'player' && a.helps?.includes('turns')) {
     const last = turnFrom(w, a, turnStops(w, a));
     if (last !== null && last !== out.at) out.unseen = true;

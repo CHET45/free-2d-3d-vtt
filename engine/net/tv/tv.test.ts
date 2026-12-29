@@ -1,6 +1,8 @@
 // The screen for a television without a page: when its view moves and where to, how it comes back.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import { frameFlat, keepsFlat, wholeMap } from '../../../engine2d/tv-frame.ts';
 import { toScreen } from '../../../engine2d/view.ts';
@@ -36,6 +38,14 @@ function clock() {
 
 const TV = { w: 1920, h: 1080 };
 const MAP = { w: 60, h: 40 };
+
+test('no words of the screen are smaller than those that read from three metres', () => {
+  const css = fs.readFileSync(path.join(import.meta.dirname, 'tv.css'), 'utf8');
+  const sizes = [...css.matchAll(/([^{}]+)\{[^}]*font-size: ([\d.]+)vh/g)].map(([, who, vh]) => ({ who: who.trim().split('\n').at(-1)!, vh: Number(vh) }));
+  assert.ok(sizes.length > 15);
+  // 2.3 % of the height: 16 mm of a screen of 55 inches, whose capitals take a fifth of a degree from three metres
+  assert.deepEqual(sizes.filter((x) => x.vh < 2.3), []);
+});
 
 describe('the view of a flat map', () => {
   test('holds everybody, never farther out than the map and never close on one', () => {
@@ -82,6 +92,7 @@ function follower() {
   const did: string[] = [];
   let party: Followed[] = [];
   let turn: Followed | null = null;
+  let foes: Followed[] = [];
   let locked = false;
   const f = createFollow({
     camera: {
@@ -90,12 +101,13 @@ function follower() {
       whole: (cut) => did.push(`whole${cut ? ' cut' : ''}`),
       stop: () => did.push('stop'),
     },
-    party: () => party, turn: () => turn, locked: () => locked, now: c.now, later: c.later,
+    party: () => party, turn: () => turn, foes: () => foes, locked: () => locked, now: c.now, later: c.later,
   });
   return {
     c, f,
     put(...at: Array<[number, number?]>) { party = at.map(([x, y = 0], i) => ({ id: `t${i}`, p: [x, y, 0] })); },
     say(x: number | null) { turn = x === null ? null : { id: 'foe', p: [x, 0, 0] }; },
+    meet(...at: number[]) { foes = at.map((x, i) => ({ id: `f${i}`, p: [x, 0, 0] })); },
     lock(on: boolean) { locked = on; },
     /** What it did since the last look. */
     did: () => did.splice(0),
@@ -131,6 +143,26 @@ describe('when the view moves', () => {
       r.c.run(200);
     }
     assert.equal(r.did().length, 1);
+  });
+  test('in a fight those who stand against the party near it are in the picture before their turn, one far away is not', () => {
+    const r = follower();
+    r.put([1], [2]);
+    r.f.changed();
+    r.meet(9, 40);
+    r.f.changed();
+    r.c.run(REST_MS);
+    r.meet(10, 40);
+    r.f.changed();
+    r.c.run(REST_MS);
+    r.meet();
+    r.f.changed();
+    r.c.run(REST_MS);
+    assert.deepEqual(r.did(), ['cut 0: 1,2', 'glide 0: 1,2,9', 'glide 0: 1,2,10', 'glide 0: 1,2']);
+    r.put();
+    r.meet(9);
+    r.f.changed();
+    r.c.run(REST_MS);
+    assert.deepEqual(r.did(), ['whole'], 'nobody of the party is here');
   });
   test('the floor most are on is shown; whose turn it is stands in the picture; nobody left: the whole scene', () => {
     const r = follower();

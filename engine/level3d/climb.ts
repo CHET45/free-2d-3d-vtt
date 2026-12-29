@@ -222,3 +222,9 @@ export function keeps({ x, z, cell, nx, nz, spans }: Climb, p: { x: number; y: n
   const at = (k * nx + i) * EACH;
   return (p.y > spans[at] && p.y < spans[at + 1]) || (p.y > spans[at + 2] && p.y < spans[at + 3]);
 }
+
+/** Whether a point is under what stays whole, not merely beside it: its sides are kept a place farther than they are. */
+export function under(climb: Climb, p: { x: number; y: number; z: number }): boolean {
+  const near = [-climb.cell, 0, climb.cell];
+  return keeps(climb, p) && near.every((i) => near.every((k) => (topAt(climb, p.x + i, p.z + k) ?? -Infinity) > p.y));
+}

@@ -453,9 +453,9 @@ describe('what a player gave, sent back by the GM from his journal', () => {
     const { gm, anya, mio, stored } = await room('gift-other');
     await ok(anya, 'item:give', give('rope', 3));
     const { id } = stored('grom')[1]!;
-    await edit(mio, 'grom', [{ op: 'remove', list: 'items', id }, { op: 'add', list: 'items', item: { id, name: 'Фамильный меч', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null } }]);
+    await edit(mio, 'grom', [{ op: 'remove', list: 'items', id }, { op: 'add', list: 'items', item: { id, name: 'Свой меч', qty: 1, where: 'bag', worn: false, note: '', bonuses: [], attack: null, ability: null, counter: null } }]);
     assert.deepEqual(await sendBack(gm), { ok: true, done: false, left: [{ why: 'other', who: 'Гром' }] });
-    assert.deepEqual([short(stored('grom')), stored('rin').some((x) => x.name === 'Верёвка')], [['Своё 1', 'Фамильный меч 1'], false]);
+    assert.deepEqual([short(stored('grom')), stored('rin').some((x) => x.name === 'Верёвка')], [['Своё 1', 'Свой меч 1'], false]);
     assert.equal((await gave(gm)).at(-1)!.give!.back, 'can');
     await edit(mio, 'grom', [{ op: 'patch', list: 'items', id, set: { name: 'Верёвка', qty: 3 } }]);
     assert.equal((await sendBack(gm)).done, true);

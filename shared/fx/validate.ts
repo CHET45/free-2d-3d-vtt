@@ -552,6 +552,9 @@ function checkLimits(r: Report, t: Timeline, path: string): void {
 }
 
 /** Things that are allowed but probably not meant. */
+/** Nothing hides a figurine for longer, seconds: the list of docs/abilities.md, section 5. */
+const LONGEST_HIDE = 1;
+
 function checkStyle(r: Report, blocks: Array<Record<string, unknown>>, t: Timeline, raw: Record<string, unknown>, path: string, seen: Seen): void {
   const pathOf = (i: number, key?: string) => (key === undefined ? at(at(path, 'blocks'), i) : at(at(at(path, 'blocks'), i), key));
   const compiled = new Map(t.blocks.map((b) => [b.index, b]));
@@ -591,6 +594,16 @@ function checkStyle(r: Report, blocks: Array<Record<string, unknown>>, t: Timeli
     if (Object.hasOwn(b, 'every') && kind.desc.multi && c.repeat === 1) r.warn(pathOf(i, 'every'), 'format', 'every spaces repeats, and this block plays once; set repeat too');
     if (b.type === 'dome' && c.p.closed === true && (c.p.opacity as number) > 0.9) {
       r.warn(pathOf(i, Object.hasOwn(b, 'opacity') ? 'opacity' : undefined), 'format', 'a closed dome this opaque hides everything inside from the cameras outside', 'opacity at most 0.9');
+    }
+    if (b.type === 'react' && c.p.hide === true) {
+      const dur = c.p.dur as number;
+      // repeats without a break between them are one long absence
+      const joined = c.repeat > 1 && c.every <= dur;
+      const total = joined ? (c.repeat - 1) * c.every + dur : dur;
+      if (total > LONGEST_HIDE) {
+        const key = dur > LONGEST_HIDE && Object.hasOwn(b, 'dur') ? 'dur' : 'repeat';
+        r.warn(pathOf(i, key), 'format', `hides the figures for ${Math.round(total * 100) / 100} s; nothing hides them for more than a second`, 'hide for 1 s at most');
+      }
     }
     if (typeof b.at === 'string') {
       const ref = parseRef(b.at);

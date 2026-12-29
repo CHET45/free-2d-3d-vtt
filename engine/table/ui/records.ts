@@ -28,9 +28,9 @@ import type { CharView } from '../../../shared/view.ts';
 import type { CatalogItem } from '../../../shared/objects/traits/jjk/construct.ts';
 import { STASH_PLACE } from '../../../shared/objects/traits/jjk/stash.ts';
 import { icon } from '../../shell/icons.ts';
-import { pageBox, uiScale } from '../../shell/ui-scale.ts';
+import { pointAnchor } from './at-point.ts';
 import type { DockTab } from '../../shell/dock.ts';
-import { keepLine, readLine, writer } from '../state/draft.ts';
+import { keepLine, leftBehind, readLine, writer } from '../state/draft.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
 import { addElement, patchElement, removeElement, setSheet } from '../state/edits.ts';
 import { magicWords, statLabelsOf } from '../state/magic.ts';
@@ -68,6 +68,8 @@ export interface RecordsTab {
   write(tokenId: Id): void;
   /** The menu of a figurine at a point of the screen (right click on it). */
   figurineMenu(tokenId: Id, clientX: number, clientY: number): void;
+  /** The sheet of a figurine this page may read, as its menu opens it (a double click on it); false: it may not. */
+  figurineSheet(tokenId: Id): boolean;
   /** Who reads what this page writes into the records: the GM's pick (default «только мне»); a player's own 'me'. */
   pick(): Vis;
   setPick(v: Vis): void;
@@ -129,11 +131,11 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
   let gmPick: Vis = 'me';
   const pickListeners: Array<() => void> = [];
   let painted = 0;
+  /** One more with every other player on the page. */
+  let seat = 0;
   /** The pieces of a text with «@» links, per list of cards (a new list comes with every change of the character). */
   const pieces = new WeakMap<readonly Person[], Map<string, MentionPiece[]>>();
-  const anchor = document.createElement('div');
-  anchor.className = 'rec-anchor';
-  ctx.ui.hud.appendChild(anchor);
+  const { el: anchor, put: putAnchor } = pointAnchor(ctx.ui.hud);
 
   const alive = (id: Id | null): Id | null => (id !== null && store.char(id) ? id : null);
 
@@ -216,6 +218,16 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
   };
 
   async function quick(text: string): Promise<boolean> {
+    // a name asked for: the line goes once it is known whose page this is, and only when its writer stayed
+    if (store.renaming() !== null) {
+      const here = seat;
+      const former = store.me().name;
+      await store.named();
+      if (here !== seat) {
+        table.toast(leftBehind(former, store.me().name));
+        return false;
+      }
+    }
     const id = subject();
     const rec = id === null ? null : recordsOf(id);
     if (id === null || !rec || !canWrite(id)) {
@@ -227,6 +239,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
     const r = quickOps(rec.diary, text, table.now(), newId, only, store.campaign().session);
     if (!r) return false;
     const from = writer(store.me());
+    const at = seat;
     keepLine(tab, from, id, text, rec.diary);
     // not optimistic: the line is said to be written once the server took it, and stays in the field when it did not
     const res = await store.wire.request('char:patch', { id, set: { ops: r.ops } });
@@ -235,7 +248,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
       return false;
     }
     // it is another player's page by now: the line of the one who wrote it alone goes
-    if (writer(store.me()) !== from) {
+    if (at !== seat) {
       keepLine(tab, from, id, '');
       return true;
     }
@@ -291,24 +304,29 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
     show({ person: pid });
   }
 
+  const reads = (charId: Id): boolean => gm || store.myChars().some((c) => c.id === charId);
+  function figurineSheet(tokenId: Id): boolean {
+    const charId = store.token(tokenId)?.char;
+    if (charId === undefined || shell.clean() || !reads(charId)) return false;
+    store.select(tokenId);
+    table.openSheet({ char: charId, token: tokenId });
+    return true;
+  }
+
   function figurineMenu(tokenId: Id, x: number, y: number): void {
     // the clean scene shows nothing over the scene
     if (!store.token(tokenId) || shell.clean()) return;
-    const box = pageBox(ctx.ui.hud);
-    anchor.style.left = `${(x - box.left) / uiScale()}px`;
-    anchor.style.top = `${(y - box.top) / uiScale()}px`;
+    putAnchor(x, y);
     const menu = { at: anchor, close: () => shell.pop.close(), redraw: () => shell.pop.refresh() };
     const charId = store.token(tokenId)!.char;
-    const reads = gm || store.myChars().some((c) => c.id === charId);
     shell.pop.open(anchor, () => {
       const many = table.slots.figurineMany?.(tokenId) ?? null;
       const rows = table.slots.figurineRows?.(tokenId, menu) ?? nothing;
       return html`${many === null ? nothing : html`<h6>${many.toLocaleUpperCase('ru')}</h6>${rows}`}
       <h6>${store.nameOf(tokenId).toLocaleUpperCase('ru')}</h6>
-      ${reads ? html`<button type="button" class="sh-row" role="menuitem" @click=${() => {
+      ${reads(charId) ? html`<button type="button" class="sh-row" role="menuitem" @click=${() => {
         shell.pop.close();
-        store.select(tokenId);
-        table.openSheet({ char: charId, token: tokenId });
+        figurineSheet(tokenId);
       }}>${icon('sheet')}${t('Открыть лист')}</button>` : nothing}
       ${table.slots.figurineOwn?.(tokenId, menu) ?? nothing}
       ${many === null ? rows : nothing}
@@ -487,7 +505,9 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
     const labels = statLabelsOf(store);
     const magic = magicWords(store);
     const counter = it.counter === null ? undefined : store.countersOf({ char: id, token: null }).find((c) => c.id === it.counter);
-    const placeChip = it.worn ? html`<span class="sh-chip rec-on">${t('надет')}</span>`
+    // «надето» stays with an item put away (sheet-calc.ts): it is worn again once it comes back, and gives nothing till then
+    const on = it.worn && itemActive(it);
+    const placeChip = on ? html`<span class="sh-chip rec-on">${t('надет')}</span>`
       : it.where === 'hands' ? html`<span class="sh-chip rec-on">${t('в руках')}</span>`
       : html`<span class="sh-chip mut">${PLACE_WORD[it.where]}</span>`;
     return html`<div class=${classMap({ 'rec-item': true, x: true, open })} data-id=${it.id}>
@@ -504,7 +524,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
                     ${field<number>({ value: it.qty, parse: (t) => { const n = Number(t.trim()); return Number.isInteger(n) && n >= LIMITS.qty[0] && n <= LIMITS.qty[1] ? n : undefined; }, commit: (qty) => patch({ qty }) })}></label></div>
                   <div class="rec-ln"><span class="sh-seg rec-where" role="group" aria-label=${t('Где')}>${PLACES.map(([w, word]) => html`<button type="button" aria-pressed=${String(it.where === w)}
                     @click=${() => it.where !== w && patch({ where: w })}>${word}</button>`)}</span>
-                    <button type="button" class="sh-chip" @click=${() => patch({ worn: !it.worn })}>${it.worn ? t('снять') : t('надеть')}</button></div>`
+                    <button type="button" class="sh-chip" @click=${() => patch(on ? { worn: false } : itemActive({ worn: true, where: it.where }) ? { worn: true } : { worn: true, where: 'body' })}>${on ? t('снять') : t('надеть')}</button></div>`
               : nothing}
             ${it.where === STASH_PLACE || it.thing ? modelRow(it, live, patch) : nothing}
             ${it.bonuses.length ? html`<div class="rec-ln"><span class="mut">${t('Даёт, пока надет или в руках:')}</span>${it.bonuses.map((bn) => html`<span class="sh-chip">${bonusText(bn, labels, magic)}</span>`)}</div>` : nothing}
@@ -652,6 +672,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
   dockTab.onShow(() => view.refresh());
   // another player on the same page: his own line, and his own search
   store.on('me', () => {
+    seat++;
     seek('');
     const input = host.querySelector<HTMLInputElement>('.rec-qin');
     if (input) input.value = line();
@@ -666,6 +687,7 @@ export function mountRecords(host: HTMLElement, table: Table, dockTab: DockTab, 
     setLine,
     write,
     figurineMenu,
+    figurineSheet,
     pick: () => writeVis(null),
     setPick,
     onPick: (fn) => void pickListeners.push(fn),

@@ -19,7 +19,7 @@ export function roundOf(t: TurnState | null | undefined): number {
 /** How many cut rounds an order of turns remembers; «Назад» past them comes to the last turn of the round. */
 const CUTS = 50;
 
-/** Whom «Следующий ход» and «Назад» step over: the server says who has fallen (server/ops.ts `stepsOver`). */
+/** Whom «Следующий ход» and «Назад» step over: the server says who has fallen (shared/view.ts `stepsOver`). */
 export type StepOver = (token: Id) => boolean;
 
 /** Those of the list who get a turn; the whole of it when nobody else is left. */

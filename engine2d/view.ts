@@ -123,6 +123,10 @@ export function viewOnScreenChange(v: View, whole: boolean, gliding: boolean, ma
   return whole && !gliding ? fitView(map, s, inset) : clampView(v, s, map, inset);
 }
 
+/** Whether a label with its middle at (x, y) lies on a box of the screen. */
+export const overBox = (b: { x: number; y: number; w: number; h: number }, x: number, y: number, halfW: number, halfH: number): boolean =>
+  x + halfW > b.x && x - halfW < b.x + b.w && y + halfH > b.y && y - halfH < b.y + b.h;
+
 /** Moved by a drag of (dx, dy) screen pixels: the map follows the pointer. */
 export function panBy(v: View, dx: number, dy: number): View {
   return { x: v.x - dx / v.scale, z: v.z - dy / v.scale, scale: v.scale };

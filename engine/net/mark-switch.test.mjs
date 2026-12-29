@@ -49,6 +49,17 @@ test('toolsFirst: an Alt drag of a figurine is the drag, never a mark', () => {
   assert.deepEqual(sent, []);
 });
 
+test('a mark put at once needs no tool, and none goes without a link', () => {
+  const { input, sent, marker } = stage();
+  marker.put(marker.pick(3, 4));
+  assert.deepEqual(sent, [[3, 0, 4]]);
+  assert.equal(input.mode(), null);
+  const lost = markSwitch(createInputCore(), () => null, (p) => sent.push(p), () => false);
+  lost.put([1, 0, 1]);
+  assert.equal(lost.allowed(), false);
+  assert.equal(sent.length, 1);
+});
+
 test('toolsFirst: the armed mark tool still marks every click', () => {
   const { input, sent, marker, click } = stage({ toolsFirst: true });
   marker.setArmed(true);

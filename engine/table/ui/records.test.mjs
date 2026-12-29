@@ -334,7 +334,7 @@ test('after another name on the same page the quick line starts with that player
   const name = async (to) => {
     b.socket.answer('rename', () => {
       b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2(to), records: RECORDS })] });
-      return { ok: true, name: to, carried: 1 };
+      return { ok: true, name: to, carried: 0 };
     });
     await b.store.rename(to, true);
     await settle();
@@ -358,7 +358,7 @@ test('after another name on the same page the quick line starts with that player
 test('a quick line on its way as the name changes is gone for its writer, and the next player\'s stays', async () => {
   const b = owner();
   b.socket.answer('char:patch', undefined);
-  b.socket.answer('rename', (req) => ({ ok: true, name: req.to, carried: 1 }));
+  b.socket.answer('rename', (req) => ({ ok: true, name: req.to, carried: 0 }));
   openRec(b);
   type(line(b), 'письмо');
   press(line(b), 'Enter');
@@ -374,6 +374,62 @@ test('a quick line on its way as the name changes is gone for its writer, and th
   await b.store.rename('Аня', true);
   await settle();
   assert.equal(line(b).value, '');
+});
+
+test('a quick line sent while a new name is on its way waits for the answer, and is not written for the next player', async () => {
+  const b = owner();
+  b.socket.answer('char:patch', undefined);
+  const wrote = () => b.socket.requests('char:patch').length;
+  openRec(b);
+  type(line(b), 'письмо');
+  const ask = async (name, carried) => {
+    b.socket.answer('rename', undefined);
+    const renaming = b.store.rename(name, true);
+    await settle();
+    press(line(b), 'Enter');
+    await settle();
+    assert.equal(wrote(), 0, 'nothing goes before the answer');
+    b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2(name), records: RECORDS })] });
+    b.socket.waiting.findLast((w) => w.event === 'rename').done(null, { ok: true, name, carried });
+    await renaming;
+    await settle();
+  };
+  await ask('Гром', 0);
+  assert.equal(wrote(), 0);
+  assert.equal(line(b).value, '');
+  assert.equal(b.toasts.at(-1), 'Не отправлено: здесь теперь Гром. Написанное ждёт в этой вкладке под именем «Аня»');
+  b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2('Аня'), records: RECORDS })] });
+  b.socket.answer('rename', () => ({ ok: true, name: 'Аня', carried: 0 }));
+  await b.store.rename('Аня', true);
+  await settle();
+  assert.equal(line(b).value, 'письмо');
+  await ask('Мио', 1);
+  assert.equal(wrote(), 1, 'the character came along: the same person');
+});
+
+test('a name put right takes the character and the quick line along, one on its way too', async () => {
+  const b = owner();
+  b.socket.answer('char:patch', undefined);
+  const name = async (to) => {
+    b.socket.answer('rename', () => {
+      b.delta({ chars: [sheet('yuli', 'Рин', { ...defaultSheetV2(to), records: RECORDS })] });
+      return { ok: true, name: to, carried: 1 };
+    });
+    await b.store.rename(to, true);
+    await settle();
+  };
+  openRec(b);
+  type(line(b), 'письмо');
+  await name('Гром');
+  assert.equal(line(b).value, 'письмо');
+  press(line(b), 'Enter');
+  await settle();
+  await name('Аня');
+  b.socket.waiting.find((w) => w.event === 'char:patch').done(null, { ok: true });
+  await settle();
+  assert.equal(line(b).value, '');
+  assert.ok(b.toasts.at(-1).startsWith('Записано'), b.toasts.at(-1));
+  assert.equal(line(anew(b)).value, '');
 });
 
 test('a refused quick line keeps its text in the line and says why', async () => {
@@ -426,6 +482,24 @@ test('N in the clean scene does nothing and takes the key, so no letter of it re
   b.table.records.figurineMenu('t-meg', 300, 200);
   dom.flush();
   assert.equal(b.hud.querySelector('.sh-pop').hidden, true);
+});
+
+test('a double click on a figurine opens the sheet to who may read it: the GM any, a player his own', () => {
+  const b = owner();
+  const opened = [];
+  b.table.openSheet = (o) => void opened.push(o);
+  assert.equal(b.table.records.figurineSheet('t-meg'), false, 'somebody else’s');
+  assert.equal(b.table.records.figurineSheet('nobody'), false);
+  assert.equal(b.table.records.figurineSheet('t-yuli'), true);
+  assert.deepEqual(opened, [{ char: 'yuli', token: 't-yuli' }]);
+  assert.equal(b.table.store.selection(), 't-yuli');
+  b.app.ctx.ui.shell.setClean(true);
+  assert.equal(b.table.records.figurineSheet('t-yuli'), false);
+  const g = tableBench({ role: 'gm', name: '' });
+  g.table.openSheet = (o) => void opened.push(o);
+  g.connect(snapshot({ campaign: legacyCampaign(), you: { role: 'gm', name: '' }, chars: [gm('mirra', 'Мирра')], tokens: [token('t-meg', 'mirra')] }));
+  assert.equal(g.table.records.figurineSheet('t-meg'), true);
+  assert.deepEqual(opened.at(-1), { char: 'mirra', token: 't-meg' });
 });
 
 test('a figurine moving does not draw the open tab again (the owner’s performance rule)', () => {
@@ -685,6 +759,39 @@ test('an item with an attack or an ability has «на панель» on that lin
   t.mock.timers.tick(150);
   await settle();
   assert.deepEqual(ops(b).filter((op) => op.op === 'cell').map((op) => op.cell), [{ kind: 'attack', id: 'i3' }, { kind: 'item', id: 'i4' }]);
+});
+
+test('a worn item put in the bag is not called worn, and «надеть» there puts it on the body; the player gives it bonuses, but not in a locked sheet', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const [vest] = RECORDS.inventory.items;
+  const page = (settings) => {
+    const b = owner({ ...RECORDS, inventory: { ...RECORDS.inventory, items: [{ ...vest, where: 'bag', bonuses: [{ to: 'defense', ref: null, n: 2, stat: null }] }] } }, settings ? { settings } : {});
+    openRec(b);
+    click(sectionButton(b, 'Инвентарь'));
+    dom.flush();
+    click(items(b)[0].querySelector('.rec-t'));
+    dom.flush();
+    return b;
+  };
+  const b = page();
+  assert.match(text(items(b)[0].querySelector('.rec-t')), /в сумке/);
+  assert.doesNotMatch(text(items(b)[0].querySelector('.rec-t')), /надет/);
+  click(byText(items(b)[0], 'button', 'надеть'));
+  const value = items(b)[0].querySelector('input[aria-label="Значение бонуса"]');
+  value.value = '3';
+  value.dispatchEvent(new FakeEvent('change', { bubbles: true }));
+  click(byText(items(b)[0], 'button', '+ бонус'));
+  t.mock.timers.tick(150);
+  await settle();
+  const set = Object.assign({}, ...ops(b).filter((op) => op.list === 'items').map((op) => op.set));
+  assert.equal(set.worn, true);
+  assert.equal(set.where, 'body');
+  assert.deepEqual(set.bonuses, [{ to: 'defense', ref: null, n: 3, stat: null }, { to: 'defense', ref: null, n: 1, stat: null }]);
+  dom.reset();
+  const locked = page({ lockSheets: true });
+  assert.equal(items(locked)[0].querySelector('input[aria-label="Значение бонуса"]'), null);
+  assert.match(text(items(locked)[0]), /Даёт, пока надет или в руках:\s*Защита \+2/);
+  assert.ok(byText(items(locked)[0], 'button', 'надеть'), 'an item is still put on');
 });
 
 test('a long entry of the diary shows its beginning until «Показать целиком»; a short one, an open one and a found one are whole', () => {

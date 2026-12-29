@@ -42,7 +42,7 @@ export function bonusEditor(table: Table, c: SheetChar, list: readonly Bonus[], 
         if (Number.isInteger(n) && n >= LIMITS.bonus[0] && n <= LIMITS.bonus[1]) set(i, { n });
         else el.setAttribute('aria-invalid', 'true');
       }}>
-      <select class="inp" aria-label=${t('Модификатор')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { stat: v === '' ? null : Number(v) }); }}>
+      <select class="inp mod" aria-label=${t('Модификатор')} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set(i, { stat: v === '' ? null : Number(v) }); }}>
         ${statOptions(b.stat, t('без модификатора'))}</select>
       <button class="sh-btn small" type="button" aria-label=${t('Убрать бонус')} @click=${() => commit(latest().filter((_x, k) => k !== i))}>×</button>
     </div>`;

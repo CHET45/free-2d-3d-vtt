@@ -4,12 +4,13 @@
 // with «Снять» for whoever may take it off (the GM; the owner of the bearer, or of the caster for an effect). Every page
 // draws them as its view allows: the server never sends an effect a viewer may not know, and a condition only to
 // whoever sees the sheet. Plain DOM in the label layer; the client places each row (3D: lasting-chips.ts under the
-// feet; 2D: under the disc) with `place`.
+// feet; 2D: under the disc) with `place`. On a television a row that has no room shows less (short-rows.ts).
 
 import { html, nothing, render } from 'lit-html';
 import type { Id } from '../../shared/model.ts';
 import type { TableHost } from './host.ts';
 import { setCondition } from './state/edits.ts';
+import { shortRows, type ShortPlace, type ShortRow } from './short-rows.ts';
 import { chipDetails, lastingChips } from './state/turn.ts';
 import type { LastingChip } from './state/turn.ts';
 import type { Table } from './table.ts';
@@ -17,16 +18,19 @@ import { errorText } from './ui/errors.ts';
 import { t } from '../../shared/i18n.ts';
 
 export interface LastingRows {
+  /** The page is a television's: `taken` of `place` is every plate, and the rows give way to them. */
+  readonly short: boolean;
   /** The chips written again from the store. */
   paint(): void;
   /**
    * Every row put where `locate` says (client pixels of the label layer, the row's top centre, and the radius of the
    * figurine there), or hidden for null.
    * Called on the client's drawn frames. `taken`: what stands there already, in the same pixels;
-   * `discs`: every figurine to be seen, whose faces the rows leave alone; where a chip lies on one all the same, a press
-   * there is the figurine's.
+   * `discs`: every figurine to be seen, whose faces the rows leave alone as far as they can.
    */
   place(locate: (id: Id) => readonly [number, number, number?] | null, taken?: readonly PartBox[], discs?: readonly Disc[]): void;
+  /** Where the rows to be seen stand since `place`, in the same pixels. */
+  boxes(): PartBox[];
   dispose(): void;
 }
 
@@ -178,6 +182,10 @@ interface Row {
   sig: string;
   /** Measured when it is placed first after a change of its chips. */
   size: { w: number; h: number } | null;
+  /** On a television: how many chips each of its sizes shows, and those sizes. */
+  sizes: Array<{ count: number; w: number; h: number }> | null;
+  /** How many of its chips are to be seen; the rest are «+N». */
+  count: number;
   x: number;
   y: number;
   shown: boolean;
@@ -186,6 +194,7 @@ interface Row {
 /** `labelLayer`: where the rows go; `redraw`: asks the client for a frame (to place a row that appeared). */
 export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElement, redraw: () => void): LastingRows {
   const { ctx, store } = table;
+  const short = document.documentElement.classList.contains('tv');
   const layer = document.createElement('div');
   layer.className = 'lc-layer';
   labelLayer.appendChild(layer);
@@ -271,7 +280,28 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
             </span>`
           : nothing}
       </span>`;
-    })}`;
+    })}${short ? html`<span class="lc-chip lc-more" hidden></span>` : nothing}`;
+  }
+
+  /** The first `count` chips and the number of the rest; every row on a page that is no television's is whole. */
+  function show(row: Row, count: number): void {
+    if (!short) return;
+    row.count = count;
+    row.host.querySelectorAll<HTMLElement>('.lc-wrap').forEach((e, i) => { e.hidden = i >= count; });
+    const more = row.host.querySelector<HTMLElement>('.lc-more')!;
+    more.hidden = count >= row.chips.length;
+    more.textContent = more.hidden ? '' : `+${row.chips.length - count}`;
+  }
+  /** The bare number, one chip, two, three, then all. */
+  function sizesOf(row: Row): Array<{ count: number; w: number; h: number }> {
+    const all = row.chips.length;
+    const was = row.count;
+    const sizes = [...new Set([0, 1, 2, 3, all])].filter((count) => count <= all).map((count) => {
+      show(row, count);
+      return { count, w: row.host.offsetWidth, h: row.host.offsetHeight };
+    });
+    show(row, was);
+    return sizes;
   }
 
   /** The chips of every figurine the store holds, written where they changed. */
@@ -288,15 +318,16 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
         host.dataset.token = t.id;
         host.hidden = true;
         layer.appendChild(host);
-        row = { host, chips, sig: '', size: null, x: NaN, y: NaN, shown: false };
+        row = { host, chips, sig: '', size: null, sizes: null, count: chips.length, x: NaN, y: NaN, shown: false };
         rows.set(t.id, row);
       }
       row.chips = chips;
       const sig = JSON.stringify([chips, open, store.phase(), open?.startsWith(`${t.id} `) ? upOf(t.id) : false]);
       if (sig !== row.sig) {
         row.sig = sig;
-        row.size = null;
+        row.size = row.sizes = null;
         render(rowTemplate(t.id, chips), row.host);
+        show(row, chips.length);
       }
     }
     for (const [id, row] of rows) {
@@ -311,7 +342,37 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
 
   /** Where the rows stood on the last drawn frame. */
   const stood = new Map<Id, RowStood>();
+  /** On a television: what the rows showed on the last drawn frame. */
+  let was = new Map<Id, ShortPlace>();
+  const placeShort = (locate: (id: Id) => readonly [number, number, number?] | null, plates: readonly PartBox[], discs: readonly Disc[]): void => {
+    const list: ShortRow[] = [];
+    for (const [id, row] of rows) {
+      const at = locate(id);
+      if (at === null) continue;
+      // hidden, it has no size
+      if (row.sizes === null) row.host.hidden = false;
+      list.push({ id, x: at[0], y: at[1], r: at[2] ?? 0, sizes: (row.sizes ??= sizesOf(row)) });
+    }
+    was = shortRows(list, plates, discs, was);
+    for (const [id, row] of rows) {
+      const at = was.get(id);
+      row.shown = at !== undefined;
+      if (row.host.hidden !== !row.shown) row.host.hidden = !row.shown;
+      if (at === undefined) continue;
+      const { count } = row.sizes![at.size];
+      if (count !== row.count) show(row, count);
+      moveTo(row, at.x, at.y);
+    }
+  };
+  const moveTo = (row: Row, x: number, y: number): boolean => {
+    if (Math.abs(x - row.x) < 0.5 && Math.abs(y - row.y) < 0.5) return false;
+    row.x = x;
+    row.y = y;
+    row.host.style.setProperty('transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`);
+    return true;
+  };
   const place = (locate: (id: Id) => readonly [number, number, number?] | null, taken: readonly PartBox[] = [], discs: readonly Disc[] = []): void => {
+    if (short) return placeShort(locate, taken, discs);
     const whose = new Map(discs.map((d) => [d.id, d]));
     const list: PartRow[] = [];
     for (const [id, row] of rows) {
@@ -329,13 +390,10 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
     }
     for (const [id, [x, y]] of partRows(list, taken, stood, discs)) {
       const row = rows.get(id)!;
-      if (Math.abs(x - row.x) < 0.5 && Math.abs(y - row.y) < 0.5) continue;
       const wasUp = opensUp(row.y, layer.clientHeight);
-      row.x = x;
-      row.y = y;
+      if (!moveTo(row, x, y)) continue;
       // the open details of a figurine that crossed the middle turn to the side with room
       if (open?.startsWith(`${id} `) && opensUp(y, layer.clientHeight) !== wasUp) queueMicrotask(paint);
-      row.host.style.setProperty('transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`);
     }
   };
 
@@ -351,14 +409,16 @@ export function mountLastingRows(table: Table<TableHost>, labelLayer: HTMLElemen
   layer.addEventListener('contextmenu', (e) => e.preventDefault());
   /** The television's letters go by the height of the window. */
   const resized = (): void => {
-    for (const row of rows.values()) row.size = null;
+    for (const row of rows.values()) row.size = row.sizes = null;
   };
   window.addEventListener('resize', resized);
   paint();
 
   return {
+    short,
     paint,
     place,
+    boxes: () => [...rows].flatMap(([id, { shown, size, x, y }]) => (shown && size ? [{ id, x: x - size.w / 2, y, ...size }] : [])),
     dispose() {
       off();
       offMode?.();

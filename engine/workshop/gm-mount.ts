@@ -31,7 +31,7 @@ import { attachTurns } from '../table/turns.ts';
 export function mountSandboxGm(ctx: AppContext, table: Table, layer: AbilitiesLayer, objects: ObjectsLayer): void {
   const shell = createConsole(ctx.ui.shell.dock, ctx);
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
-  setPlacer(table, (req) => startPlacing(table, req));
+  setPlacer(table, (req, at) => startPlacing(table, req, at));
   mountPartyTab(shell.addTab({ id: 'party', label: t('Партия'), title: t('Персонажи на полигоне') }), table);
   mountFigurines(shell.addTab({ id: 'tokens', label: t('Фигурки') }), table);
   table.slots.vitalsChip = gmVitalsChip(table);

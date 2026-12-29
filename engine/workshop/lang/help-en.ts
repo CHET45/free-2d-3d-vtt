@@ -144,7 +144,7 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
   },
   'wk.does': {
     title: 'What it does on the table',
-    what: 'What the ability changes in the scene: swaps you and the target, charges an object, prolongs or ends the effect of another ability, puts a state on a figure, takes an item out of the store of the technique into the hand (the place “in the stash” in the inventory).',
+    what: 'What the ability changes in the scene: swaps you and the target, charges an object, prolongs or ends the effect of another ability, puts a state on a figure, takes an item out of the store of the technique into the hand (the place “stashed” in the inventory).',
     change: 'Choose what it does and fill in its fields. “Prolong an effect” and “End an effect” need the id of the ability whose effect they change.',
   },
   'wk.animation': {

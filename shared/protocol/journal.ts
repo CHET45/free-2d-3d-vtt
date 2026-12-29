@@ -149,6 +149,8 @@ export interface JournalEvents {
   picture(p: ShownPicture | null): void;
   /** GM sockets only: the pictures he has prepared, the whole deck after every change of it. */
   deck(deck: DeckPicture[]): void;
+  /** GM sockets only: `Snapshot.pictureUp` as it is after a show, a taking off or a forgotten line. */
+  'picture:up'(on: boolean): void;
   /**
    * The newest lines of this socket's journal, as `Snapshot.journal`, after a rename, a forgotten picture and `journal:service`. It
    * replaces what the page holds.

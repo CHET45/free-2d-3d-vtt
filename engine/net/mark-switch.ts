@@ -16,6 +16,12 @@ export function markHue(name: string): number {
 export interface MarkSwitch {
   setArmed(on: boolean): void;
   isArmed(): boolean;
+  /** Where a point of the screen falls; null: off the scene. */
+  pick(x: number, y: number): Vec3 | null;
+  /** Whether a mark can go now (the link is up). */
+  allowed(): boolean;
+  /** A mark at once, without the tool: the menu of a spot. */
+  put(p: Vec3): void;
   /** Fires when the armed state changes for any reason, including Escape and another tool taking over. */
   onChange(fn: (armed: boolean) => void): () => void;
 }
@@ -77,6 +83,11 @@ export function markSwitch(
       tell();
     },
     isArmed: () => armed,
+    pick,
+    allowed,
+    put(p) {
+      if (allowed()) send(p);
+    },
     onChange(fn) {
       listeners.add(fn);
       return () => void listeners.delete(fn);

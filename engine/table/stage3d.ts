@@ -3,11 +3,13 @@
 
 import * as THREE from 'three';
 import type { Vec3 } from '../../shared/model.ts';
+import type { CharView } from '../../shared/view.ts';
 import type { AppContext } from '../app.ts';
 import { lookAtPoint } from '../net/marks.ts';
 import { openQualitySettings } from '../settings/panel.ts';
 import { barBottom, bringShift, openStage } from '../stage-keys.ts';
 import type { TableStage } from './host.ts';
+import { freeSpot } from './state/geometry.ts';
 import type { Table } from './table.ts';
 import { screenOf, wayTo } from './tokens/screen.ts';
 
@@ -53,3 +55,16 @@ export function stage3d(ctx: AppContext): TableStage {
 
 /** The table of a 3D page: its host is the whole app. The 3D layers read it as `Table`. */
 export type Table3D = Table<AppContext>;
+
+/** The floor under a point of the screen, where a figurine may stand; null: none there. */
+export function floorAt(ctx: Pick<AppContext, 'pickGround'>, x: number, y: number): Vec3 | null {
+  const g = ctx.pickGround(x, y, { feet: true });
+  return g ? [g.x, g.y, g.z] : null;
+}
+
+/** Where a figurine asked for at `p` stands on a scene: in its cell where the map has them, clear of the others, on the floor. */
+export function landing3d({ stage, store, slots }: Pick<Table3D, 'stage' | 'store' | 'slots'>, char: CharView, p: Vec3): Vec3 {
+  const [x, z] = slots.snapSpot?.(char.look, p[0], p[2]) ?? [p[0], p[2]];
+  const spot = freeSpot([x, p[1], z], store.tokens().map((k) => k.p));
+  return stage.ground(spot) ?? p;
+}

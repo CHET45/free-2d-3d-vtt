@@ -1172,6 +1172,7 @@ export async function startServer({ scene, port = 3000, host = null, publicUrl =
     campaignDir,
     stateDir,
     sceneTitle: scenes.title(scene),
+    titleOf: (id) => (listScenes(folders).includes(id) ? scenes.title(id) : null),
     // the 3D pages draw no fog drawn by hand, the server warns the GM of one there
     sceneKind: kind === '2d' ? '2d' : '3d',
     sceneProblems: (level ?? map2d)?.problems,

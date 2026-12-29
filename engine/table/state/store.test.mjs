@@ -1187,28 +1187,29 @@ test('a rename sends what the former player typed under his name; what he has le
   assert.deepEqual(b.left.at(-1), [['Сундук под третьей доской'], false]);
 });
 
-test('a rename that carries the characters keeps their edits; the same name in another case changes nobody', async () => {
+test('a rename that carries the characters, or the same name in another case, is the same person: nothing of his is taken away', async () => {
   const b = bench();
   b.join(playerSnapshot());
   b.store.select('t-yuli');
-  const name = async (to, carried) => {
-    const pending = b.store.rename(to, true);
-    b.requests('rename').at(-1).answer({ ok: true, name: to, carried });
-    await pending;
-  };
   const seen = b.mark();
-  await name('АНЯ', 0);
-  assert.equal(b.has(seen(), 'me'), false);
-  assert.equal(b.store.selection(), 't-yuli');
-  assert.deepEqual(b.left, []);
-  const pending = b.store.rename('Боря', true);
+  let pending = b.store.rename('АНЯ', true);
+  b.requests('rename')[0].answer({ ok: true, name: 'АНЯ', carried: 0 });
+  await pending;
+  b.store.patchChar('yuli', { notes: 'Сундук под третьей доской' });
+  b.advance(FLUSH_MS);
+  pending = b.store.rename('Боря', true);
   b.store.patchChar('yuli', { name: 'Игнатий' });
   b.server.send('delta', { chars: [yuliSheet({ owner: 'Боря', rev: 2 })] });
   b.requests('rename').at(-1).answer({ ok: true, name: 'Боря', carried: 1 });
   await pending;
+  assert.equal(b.has(seen(), 'me'), false);
+  assert.equal(b.store.selection(), 't-yuli');
   b.advance(FLUSH_MS * 5);
-  assert.equal(b.requests('char:patch').length, 1);
-  assert.deepEqual(b.left, [[[], false]], 'a card already on the page is the former player\'s all the same');
+  assert.equal(b.requests('char:patch').length, 2, 'what he typed meanwhile goes');
+  b.requests('char:patch')[0].answer({ ok: false, code: 'forbidden' });
+  await settled();
+  assert.deepEqual(b.left, []);
+  assert.deepEqual(b.lost, [[['Сундук под третьей доской'], 'forbidden']], 'his own text, shown at once');
 });
 
 test('a text that waits for a choice beside the server\'s is shown once more when its character goes', async () => {

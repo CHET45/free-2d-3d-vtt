@@ -148,6 +148,7 @@ export function attachTokens2d(table: Table<App2d>): TokenLayer2d {
       return () => drawn.delete(fn);
     },
     platesUnder: () => plates.under(),
+    platesShown: () => plates.shown(),
     held: () => (state.drag?.moved ? state.drag.id : null),
     heldFrom: () => (state.drag?.moved ? [state.drag.from[0], state.drag.from[1]] : null),
     hidePlates(fn) {

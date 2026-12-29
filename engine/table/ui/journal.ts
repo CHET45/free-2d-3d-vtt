@@ -24,8 +24,9 @@ import { assetUrl, nameKey, newId, sameName } from '../../../shared/ids.ts';
 import { LIMITS } from '../../../shared/limits.ts';
 import type { RollEvent, SayTo } from '../../../shared/protocol.ts';
 import type { DockTab } from '../../shell/dock.ts';
-import { arrived, keepDraft, readDraft, writer, type Draft } from '../state/draft.ts';
+import { arrived, keepDraft, leftBehind, readDraft, writer, type Draft } from '../state/draft.ts';
 import { finds, SEARCH_FROM } from '../state/find.ts';
+import { sayCommand, type Hearer } from '../state/say-command.ts';
 import { createUnread, isPrivate } from '../state/unread.ts';
 import type { StoreDeps } from '../state/store.ts';
 import type { Table } from '../table.ts';
@@ -46,6 +47,7 @@ const FORGET = t('Убрать у всех: из журнала и с полки
 const NONE = t('Такого в журнале пока нет');
 /** A timeout leaves the outcome unknown; sent again as it was, the message goes under the same request id and comes once. */
 const MAYBE_SENT = t('Сервер не ответил, сообщение могло не дойти. Оно осталось в поле: Enter отправит его ещё раз, дважды оно не придёт');
+const COMMANDS = t('Такой команды нет, сообщение не отправлено. Есть: /r 1d20+5 — бросок, /gr — бросок для ведущего, /sr — только для себя, /em текст — действие персонажа, /w Имя текст — лично');
 const MAYBE_SENT_BEFORE = t('Сообщение могло не дойти. Оно осталось в поле журнала: Enter отправит его ещё раз, дважды оно не придёт');
 /** A message under way longer than this says so, ms. */
 const SLOW_MS = 1_500;
@@ -199,9 +201,23 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     host.querySelector<HTMLInputElement>('.say input')?.focus();
   }
 
+  /** Whom this page can write to: the GM those on the line and the owners of characters, a player the GM and, when allowed, the others. */
+  function hearers(): Hearer[] {
+    const by = new Map<string, { to: string; names: string[] }>();
+    const add = (name: string, also?: string): void => {
+      const h = by.get(nameKey(name)) ?? { to: name, names: [name] };
+      if (also !== undefined) h.names.push(also);
+      by.set(nameKey(name), h);
+    };
+    if (gm) for (const r of store.roster()) add(r.name);
+    if (gm || store.campaign().policy.playerMessages) for (const c of store.chars()) if (c.owner && (gm || !sameName(c.owner, store.me().name))) add(c.owner, c.name);
+    return [...by.values(), ...(gm ? [] : [{ to: null, names: ['gm', 'dm', 'ведущий', 'ведущему', 'мастер', 'мастеру'] }])]; // lang: as is
+  }
+
   const who = (): string => writer(store.me());
-  const keep = (text: string, rid?: string): void => {
-    if (news) keepDraft(news.tab, who(), { text, to, names, ...(rid === undefined ? {} : { sent: { rid, after: journal.entries().at(-1)?.id ?? '' } }) });
+  /** `words`: the message without its command, as the journal will show it. */
+  const keep = (text: string, rid?: string, words?: string): void => {
+    if (news) keepDraft(news.tab, who(), { text, to, names, ...(rid === undefined ? {} : { sent: { rid, after: journal.entries().at(-1)?.id ?? '', ...(words === undefined || words === text ? {} : { words }) } }) });
   };
   /** Another player on the same page: his own draft, and nothing of the one before, whose draft is kept already. */
   function anew(): void {
@@ -244,21 +260,56 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
   }
 
   async function send(field: HTMLInputElement): Promise<void> {
-    const text = field.value.trim();
-    if (!text || sending) return;
+    const typed = field.value.trim();
+    if (!typed || sending) return;
+    const cmd = sayCommand(typed, hearers(), gm ? null : store.char(store.mainChar() ?? '')?.name ?? null);
+    if (cmd.kind === 'bad') {
+      table.toast(cmd.why === 'command' ? COMMANDS : cmd.why === 'formula' ? t('После /r нужна формула, например /r 1d20+5')
+        : cmd.why === 'deed' ? t('После /em нужен текст, например /em открывает дверь')
+        : cmd.why === 'empty' ? t('После имени нужен текст, например /w Имя привет')
+        : cmd.why === 'many' ? t`Не отправлено: под этим именем за столом не один человек. Напишите, кому: ${cmd.ways.map((w) => `/w ${w}`).join(t(' или '))}`
+        : cmd.why === 'other' ? t`Не отправлено: ${cmd.name} и ${cmd.tag} за столом разные люди. Напишите, кому: ${cmd.ways.map((w) => `/w ${w}`).join(t(' или '))}`
+        // of the others nothing is told, also not whether one goes by that name
+        : !gm && !store.campaign().policy.playerMessages ? t('Не отправлено: ведущий не разрешил игрокам писать друг другу. Можно только ему: /w Ведущий текст')
+        : t`Не отправлено: такого имени за столом нет. Можно: ${hearers().map((h) => h.to ?? t('Ведущий')).join(', ')}`);
+      return;
+    }
+    if (cmd.kind === 'roll') {
+      sending = true;
+      const at = seat;
+      const rolled = await table.rolls.free(cmd.formula, cmd.label, cmd.vis);
+      if (at !== seat) return;
+      sending = false;
+      if (rolled.ok && field.value.trim() === typed) field.value = '';
+      keep(field.value);
+      return;
+    }
+    // a whisper goes to the one named, and the choice under the field stays as it is
+    const line: { text: string; to: SayTo; names: string[] } = cmd.kind === 'say' ? { text: cmd.text, to, names: [...names] }
+      : { text: cmd.text, to: cmd.to === null ? 'gm' : gm ? 'all' : 'player', names: cmd.to === null ? [] : [cmd.to] };
     sending = true;
-    const whom = [...names];
-    const what = JSON.stringify([text, to, whom]);
+    const whom = line.names;
+    const what = JSON.stringify([typed, to, names]);
     const rid = unsure?.what === what ? unsure.rid : newId();
     const at = seat;
-    const from = who();
     const late = setTimeout(() => {
       if (at !== seat) return;
       slow = true;
       refresh();
     }, SLOW_MS);
-    keep(text, rid);
-    const res = await journal.say(text, to, whom, rid);
+    // a name asked for: the line goes once it is known whose page this is, and only when its writer stayed
+    if (store.renaming() !== null) {
+      const former = store.me().name;
+      await store.named();
+      if (at !== seat) {
+        clearTimeout(late);
+        table.toast(leftBehind(former, store.me().name));
+        return;
+      }
+    }
+    const from = who();
+    keep(typed, rid, line.text);
+    const res = await journal.say(line.text, line.to, whom, rid);
     clearTimeout(late);
     if (at !== seat) {
       // the field is another's by now: only the draft of the one who wrote it learns how it ended
@@ -280,7 +331,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
       return;
     }
     // the field may hold a new draft by now; only the sent text goes
-    if (field.value.trim() === text) field.value = '';
+    if (field.value.trim() === typed) field.value = '';
     keep(field.value);
     // only the GM's page knows who is on the line
     const away = gm ? whom.filter((name) => !store.roster().some((r) => sameName(r.name, name))) : [];

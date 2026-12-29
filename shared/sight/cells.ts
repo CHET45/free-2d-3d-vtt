@@ -38,7 +38,10 @@ export const MAX_EXTRA = 2;
 export const GRID_SHIFT = 0.25;
 /** Metres: nobody looks into a gap narrower than this. */
 const COVER = 0.15;
-/** Goes up with every change of what cells the same geometry gives: explored space is then carried over by keys. */
+/**
+ * Goes up with every change of what cells the same geometry gives. The rules that wrote an explored space are kept
+ * (`CellOptions.rules`): it is carried over from the table they give (server/fog-cells.ts). 1: up to 0.2.0, without COVER.
+ */
 export const CELL_RULES = 2;
 /** Metres off the surface where the buried test starts: inside whatever solid the face lies on. */
 const BURY_EPS = 1e-3;
@@ -166,11 +169,14 @@ export interface CellOptions {
   splitters?: OccluderSet;
   /** World boxes of the map parts: a cell belongs to the first that holds its centre (`CellTable.cellPart`). */
   parts?: ReadonlyArray<{ readonly min: readonly number[]; readonly max: readonly number[] }>;
+  /** The table as the rules of an older version gave it (default CELL_RULES). */
+  rules?: number;
 }
 
 export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTable {
   const size = opts.size ?? CELL_SIZE;
   const nudge = opts.nudge ?? CELL_NUDGE;
+  const covers = (opts.rules ?? CELL_RULES) > 1;
   const splitters = opts.splitters;
   const step = size / 2;
   const { tri } = index;
@@ -188,7 +194,7 @@ export function buildCells(index: TriangleIndex, opts: CellOptions = {}): CellTa
     if (firstHitFacing(index, qx, qy, qz, qx + nx * reach, qy + ny * reach, qz + nz * reach) === -1) return true;
     // Straight up too: a wall face inside a floor slab looks sideways along the slab but leaves it upwards
     if (ny < 0.99 && ny > -0.99 && firstHitFacing(index, qx, qy, qz, qx, qy + reach, qz) === -1) return true;
-    if (firstHitT(index, qx, qy, qz, x + nx * COVER, y + ny * COVER, z + nz * COVER) >= 0) return true;
+    if (covers && firstHitT(index, qx, qy, qz, x + nx * COVER, y + ny * COVER, z + nz * COVER) >= 0) return true;
     if (splitters && splitters.count > 0) {
       const tx = x + nx * nudge, ty = y + ny * nudge, tz = z + nz * nudge;
       if (boxBlocker(splitters, tx, ty, tz, tx, ty, tz) >= 0) return true;

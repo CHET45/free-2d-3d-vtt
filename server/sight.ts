@@ -67,6 +67,11 @@ export type DropWhy = 'failed' | 'over' | 'empty';
 export interface SightStore {
   /** null while the server holds no geometry of the build it serves: fail closed. */
   current(): SightScene | null;
+  /**
+   * The geometry of the file, though it be of another build and not serve: what the characters explored before an update
+   * was counted with it (server/fog.ts). null with none.
+   */
+  held(): SightScene | null;
   /** The bytes of the geometry that serves (`current()`), as on disk; null with none. */
   bytes(): Uint8Array | null;
   /**
@@ -412,6 +417,7 @@ export async function openSight(o: {
 
   return {
     current,
+    held: () => held?.scene ?? null,
     look: () => look().catch((e: unknown) => o.log(`Сборка геометрии обзора не названа: ${textOf(e)}`)),
     frames() {
       const c = current();

@@ -44,3 +44,20 @@ test('the plates under their points are told with their places, the others are n
   plates.placeScreen([at('a', { under: true }), at('b', {}), at('c', { under: true, level: 'off' })], 200, 200);
   assert.deepEqual(plates.under(), [{ id: 'a', x: 20, y: 70, w: 60, h: 24 }]);
 });
+
+test('a page of another size measures the plates again: the letters of the television follow its height', () => {
+  dom.reset();
+  const layer = document.createElement('div');
+  const plates = createPlates(layer);
+  plates.set('a', { name: 'Гоблин', subtitle: '', color: '#fff', portrait: null, hp: null, hidden: false, problem: null });
+  let w = 60;
+  const node = layer.querySelector('.tk-plate');
+  Object.defineProperty(node, 'offsetWidth', { get: () => w });
+  Object.defineProperty(node, 'offsetHeight', { get: () => w / 2 });
+  const place = (size) => plates.placeScreen([{ id: 'a', x: 100, y: 70, distance: 1, level: 'name', under: true }], size, size);
+  place(200);
+  assert.deepEqual(plates.under(), [{ id: 'a', x: 70, y: 70, w: 60, h: 30 }]);
+  w = 120;
+  place(400);
+  assert.deepEqual(plates.under(), [{ id: 'a', x: 40, y: 70, w: 120, h: 60 }]);
+});

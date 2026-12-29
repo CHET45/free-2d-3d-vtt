@@ -13,8 +13,9 @@ import '../net/session.css';
 import { attachDice } from '../dice/attach.ts';
 import { attachAbilities } from '../table/abilities.ts';
 import { attachObjects } from '../table/objects/attach.ts';
-import { stage3d, type Table3D } from '../table/stage3d.ts';
+import { floorAt, stage3d, type Table3D } from '../table/stage3d.ts';
 import { createTable } from '../table/table.ts';
+import { mountMapMenu } from '../table/ui/map-menu.ts';
 import { keepAwake } from '../net/awake.ts';
 import { attachDaylight } from '../table/daylight.ts';
 import { attachPlaceSounds } from '../table/place-sounds.ts';
@@ -38,7 +39,10 @@ import { mountRigTools } from './table/rig-tools.ts';
 import { mountGmTools } from './table/tools.ts';
 import { mountTouch } from './touch.ts';
 import { PLACE_TOKEN_MODE, setPlacer } from './table/place.ts';
-import { startPlacing } from './table/place-mode.ts';
+import { ringSpot, startPlacing } from './table/place-mode.ts';
+import { mapRows } from './table/map-rows.ts';
+import { mountDropMenu } from './drop-menu.ts';
+import { bindTakeOff } from './table/take-off.ts';
 import { mountCopies } from './table/copy.ts';
 import { PLACE_SURFACE_MODE, startSurfacePlacing } from './table/surface-mode.ts';
 import { mountFog } from './fog.ts';
@@ -158,8 +162,9 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   const blind = raised ? Promise.resolve(null) : attachSight(ctx, socket, toast);
   const clock = createServerClock(() => socket.timeout(3000).emitWithAck('time'));
   const table = createTable(ctx, socket, { role: 'gm', toast, clock, stage: stage3d(ctx) });
-  setPlacer(table, (req) => startPlacing(table, req));
+  setPlacer(table, (req, at) => startPlacing(table, req, at));
   mountCopies(table);
+  bindTakeOff(table);
   const playHost = el('div', 'gm-play-host');
   sceneTab.appendChild(playHost);
   const noteHost = el('div', 'gm-scene-note-host');
@@ -370,6 +375,17 @@ function attach(ctx: AppContext, secrets: GmData, sceneTab: HTMLElement, shell: 
   marker.onChange(() => table.hudButtons.refresh());
   const toggleMarking = (): void => marker.setArmed(!marker.isArmed());
   table.hudButtons.addTool({ id: 'mark', label: t('Метка'), key: 'M', icon: 'pin', active: () => marker.isArmed(), toggle: toggleMarking });
+  const openConsole = (section: string): void => {
+    shell.show(section);
+    ctx.ui.shell.dock.show(CONSOLE_ID);
+  };
+  mountDropMenu(table, { floor: (x, y) => floorAt(ctx, x, y), figure: (x, y) => tokens.manager.pick(x, y, (h) => h.visible), open: openConsole });
+  // a right click past every figurine
+  mountMapMenu(table, {
+    mark: marker,
+    floor: (x, y) => floorAt(ctx, x, y),
+    rows: mapRows(table, { open: openConsole, ring: (p) => ringSpot(table, p), live: () => link.live(), show: (p) => socket.emit('mark', { p, look: true }) }),
+  });
   // the GM's rows after the ruler and the mark: a figurine, on a wall, an object or a zone, a reveal (mockup #tools)
   mountGmTools(table, { shell, reveals: secrets.reveals.length > 0, showLibrary: () => objectsTab.showLibrary(), surface: { mode: PLACE_SURFACE_MODE, start: startSurfacePlacing } });
   // a tablet: what Shift, Alt and Escape do, on buttons

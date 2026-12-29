@@ -32,6 +32,7 @@
 // `sweepTrail` (a figurine moved from A to B in one move, or led round corners).
 
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { isDark, litBy, ownRange, seesPoint } from '../shared/dark.ts';
 import type { Lamp } from '../shared/dark.ts';
 import { faceNumber } from '../shared/encounter.ts';
@@ -60,16 +61,17 @@ import { indexTriangles } from '../shared/sight/tris.ts';
 import { looksThrough, viewerKey, viewObject, viewToken } from '../shared/view.ts';
 import type { Actor, KnownFigure, ObjectAbsent, ObjectPublic, TokenView } from '../shared/view.ts';
 import { bitsFor, idsOf, setBit } from './fog-cells.ts';
-import type { FromCells, Gaze, ToCells } from './fog-cells.ts';
+import type { FromCells, Gaze, Load, ToCells } from './fog-cells.ts';
 import { createGround } from './fog-ground.ts';
 import type { Ground } from './fog-ground.ts';
-import { openFogStore } from './fog-store.ts';
+import { decodeFog, encodeFog, FOG_FILE_BYTES, openFogStore } from './fog-store.ts';
 import type { FogFile, FogOut, FogStore, GhostCard, PackedKeys, StoredGhost } from './fog-store.ts';
 import { openCells } from './fog-worker.ts';
 import type { CellLink } from './fog-worker.ts';
 import { sweepTrail, walked } from './fog-walk.ts';
 import type { Touched } from './ops.ts';
 import type { SightStore } from './sight.ts';
+import { readCapped } from './store/atomic.ts';
 import type { World } from './world.ts';
 
 export type FogVerdict = 'live' | 'ghost' | 'none';
@@ -170,10 +172,16 @@ export interface Fog {
   /** «Сбросить туман»: forgets what the characters explored, met and last saw (null: every character). */
   reset(char: Id | null): void;
   /**
-   * Figurines and things were put back as they stood at another time: what the characters last saw of them is no memory of
-   * this world. Where they have been and whom they met stays. `update` with all of them follows.
+   * Figurines and things were put back as they stood `at` an earlier time: what the characters saw of them since is no
+   * memory of this world. Where they have been and whom they met stays, unless `memory`, that time's own, is given: then
+   * all the fog keeps is as it was then, also while the fog is off. `update` with all of them follows.
    */
-  putBack(): void;
+  putBack(at: number, memory?: FogFile | null): void;
+  /**
+   * All the fog keeps of the scene now, as its file holds it, to be put back later (`decodeFog`, `putBack`); with the
+   * fog off, what it keeps for the next time. null: too much to be read again, or its file does not read.
+   */
+  memory(): Promise<Uint8Array | null>;
   /**
    * The scene stands otherwise from now on: all of its memory goes, with the fog off as well. Throws while the file still
    * holds the old one: a later start would open by it what nobody has seen.
@@ -221,6 +229,8 @@ export interface Fog {
   /** Tests only: the cells' worker dies as in a crash. */
   killCells(): Promise<void>;
   flush(): Promise<void>;
+  /** The last try to write what the characters remember failed. */
+  stuck(): boolean;
   flushSync(): void;
   close(): Promise<void>;
 }
@@ -308,14 +318,14 @@ const emptyTouched = (): FogTouched => ({ tokens: new Set(), objects: new Set(),
 const sameVec = (a: Vec3 | null, b: Vec3 | null) => (a === null || b === null ? a === b : Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6);
 const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Names a cell table: the geometry, the splitters it was cut by and the cell size. */
-export function cellsIdOf(hash: string, splitters: readonly SightBox[]): string {
-  return createHash('sha1').update(`${hash}|${CELL_SIZE}|${CELL_RULES}|${JSON.stringify(splitters)}`).digest('hex').slice(0, 16);
+/** Names a cell table: the geometry, the splitters it was cut by, the cell size and the rules, which the first ones left out. */
+export function cellsIdOf(hash: string, splitters: readonly SightBox[], rules = CELL_RULES): string {
+  return createHash('sha1').update(`${hash}|${CELL_SIZE}|${rules > 1 ? `${rules}|` : ''}${JSON.stringify(splitters)}`).digest('hex').slice(0, 16);
 }
 
 export function openFog(o: {
   world: World;
-  sight: Pick<SightStore, 'current' | 'occluders' | 'onChange'>;
+  sight: Pick<SightStore, 'current' | 'held' | 'occluders' | 'onChange'>;
   /** campaign/fog/<scene>.bin */
   file: string;
   tmpDir: string;
@@ -399,6 +409,12 @@ export function openFog(o: {
   let builtSplitters: SightBox[] = [];
   let staleBoxes: SightBox[] = [];
   let file: FogFile | null = null;
+  /** The geometry the file was made with, for the table it was counted in: until the first one is built. */
+  let former: { hash: string; triangles: Float32Array; splitters: SightBox[] } | null = null;
+  {
+    const held = existsSync(o.file) ? o.sight.held() : null;
+    if (held !== null) former = { hash: held.hash, triangles: held.triangles, splitters: o.sight.occluders().splitters };
+  }
   let loading: Promise<void> | null = null;
   /**
    * The memory of a fog switched off, made on this thread when it is needed: until it is on disk, or the fog that was
@@ -967,6 +983,7 @@ export function openFog(o: {
       buildFails = 0;
       broken = false;
       if (uncounted().length === 0) failTold = false;
+      former = null;
       cellsId = m.cellsId;
       count = m.count;
       cellPart = m.cellPart;
@@ -1056,7 +1073,15 @@ export function openFog(o: {
     const triangles = sentHash === scene.hash ? undefined : scene.triangles.slice();
     sentHash = scene.hash;
     // the file's keys go with every build until a table is ready (a failed build keeps them)
-    const load = file !== null && cellsId === '' ? { cellsId: file.cellsId, chars: file.chars.map((c) => ({ id: c.id, keys: c.explored })) } : undefined;
+    let load: Load | undefined;
+    if (file !== null && cellsId === '') {
+      load = { cellsId: file.cellsId, chars: file.chars.map((c) => ({ id: c.id, keys: c.explored })) };
+      if (former !== null && file.cellsId !== wantId) {
+        const { hash, triangles, splitters } = former, { cellsId } = file;
+        const rules = Array.from({ length: CELL_RULES }, (_, i) => i + 1).find((n) => cellsIdOf(hash, splitters, n) === cellsId);
+        if (rules !== undefined) load.from = { triangles, splitters, rules };
+      }
+    }
     builtSplitters = splitters;
     const m: ToCells = { t: 'build', cellsId: wantId, hash: scene.hash, occluders: JSON.parse(occKey || '[]') as SightBox[], splitters, parts: (scene.geometry.parts ?? []).map((p) => ({ min: p.min, max: p.max })) };
     if (triangles !== undefined) m.triangles = triangles;
@@ -1237,6 +1262,8 @@ export function openFog(o: {
 
   let dirty = false;
   let statusChanged = false;
+  /** The characters whose memory was put in the place of another (`bring`): the next recompute judges them from the start. */
+  let due = new Set<Id>();
 
   /**
    * Recomputes after a change: the geometry, the occluders and the splitters first, then the eyes of the characters
@@ -1279,7 +1306,7 @@ export function openFog(o: {
       if (moved) c.ver++;
       const glimpsed = new Set<string>();
       if (passed !== undefined && passed.char === c.id) for (const e of way) glimpse(r, c, e, now, tcache, glimpsed);
-      if (moved || occluders || geometry || light || force?.has(c.id) || (passed !== undefined && passed.char === c.id)) {
+      if (moved || occluders || geometry || light || force?.has(c.id) || due.has(c.id) || (passed !== undefined && passed.char === c.id)) {
         all ??= allKeys();
         judge(r, c, [...all, ...c.live], now, out, true, tcache, glimpsed);
         askCells(c, passed !== undefined && passed.char === c.id ? way : []);
@@ -1287,6 +1314,7 @@ export function openFog(o: {
         judge(r, c, keyList, now, out, false, tcache);
       }
     }
+    due.clear();
     // after the verdicts: a thing removed in sight has left its ghost (or been seen gone) first
     if (goneSoon) {
       goneSoon = false;
@@ -1448,20 +1476,7 @@ export function openFog(o: {
         return null;
       });
       if (my !== gen) return;
-      file = f;
-      if (f !== null) {
-        for (const c of f.chars) {
-          if (w.char(c.id) === undefined) continue;
-          const cf = charFog(c.id);
-          cf.fileKeys = c.explored;
-          for (const m of c.met) cf.met.add(m);
-          const seenOf = (g: StoredGhost): Seen => ({ at: g.at, view: g.view as PublicView, points: g.points, ...(g.card === undefined ? {} : { card: g.card }) });
-          for (const g of c.ghosts) cf.ghosts.set(g.key, seenOf(g));
-          for (const g of c.known ?? []) cf.lastSeen.set(g.key, seenOf(g));
-        }
-        // figurines removed while the fog was off
-        goneSoon = true;
-      }
+      if (f !== null) remember(f);
     });
     loading = run.finally(() => {
       if (my !== gen) return;
@@ -1473,6 +1488,58 @@ export function openFog(o: {
       wake();
     });
     switching = loading.catch(() => {});
+  }
+
+  /** The characters' memory from a file, over none. */
+  function remember(f: FogFile): void {
+    file = f;
+    const seenOf = (g: StoredGhost): Seen => ({ at: g.at, view: g.view as PublicView, points: g.points, ...(g.card === undefined ? {} : { card: g.card }) });
+    for (const c of f.chars) {
+      if (w.char(c.id) === undefined) continue;
+      const cf = charFog(c.id);
+      cf.fileKeys = c.explored;
+      for (const m of c.met) cf.met.add(m);
+      for (const g of c.ghosts) cf.ghosts.set(g.key, seenOf(g));
+      for (const g of c.known ?? []) cf.lastSeen.set(g.key, seenOf(g));
+    }
+    // figurines removed since
+    goneSoon = true;
+  }
+
+  /** `putBack` with the fog on: what the characters saw since `at` goes, and with `f` all their memory is `f`'s. */
+  function bring(at: number, f: FogFile | null, now: number): void {
+    for (const c of chars.values()) {
+      for (const seen of [c.ghosts, c.lastSeen]) for (const [key, s] of seen) if (f !== null || s.at > at) seen.delete(key);
+      c.live.clear();
+      c.ver++;
+    }
+    goneSoon = true;
+    dirty = true;
+    if (f === null) return;
+    // the doors stand as they did then: the table of the cells is that time's own, and takes its keys as they are
+    objCache = null;
+    placeGeometry();
+    if (core !== null) {
+      placeOccluders(now);
+      checkSplitters();
+    }
+    dropKept(null);
+    for (const c of chars.values()) {
+      c.met.clear();
+      c.explored = count > 0 ? bitsFor(count) : null;
+      c.fileKeys = null;
+      c.visible = new Uint32Array(0);
+      // nothing is known of it before the cells answer
+      c.answered = '';
+      c.resetSeq = c.seq;
+      c.pending = null;
+      c.rev++;
+    }
+    remember(f);
+    due = new Set(chars.keys());
+    link?.post({ t: 'load', cellsId: f.cellsId, chars: [...chars.values()].map((c) => ({ id: c.id, keys: c.fileKeys ?? new Float64Array(0) })) });
+    // a table is there and takes them now; else they go with its build
+    if (cellsId !== '') file = { ...f, chars: [] };
   }
 
   /** Off: the state goes now; the memory as it is now is written and the worker closed, then the next switch may run. */
@@ -1513,6 +1580,7 @@ export function openFog(o: {
     sentHash = null;
     count = 0;
     chars = new Map();
+    due.clear();
     dropKept(null);
     blindTold.clear();
     file = null;
@@ -1872,16 +1940,42 @@ export function openFog(o: {
       statusListeners.add(fn);
       return () => void statusListeners.delete(fn);
     },
-    putBack() {
-      if (!enabled || loading !== null) return;
-      for (const c of chars.values()) {
-        c.ghosts.clear();
-        c.lastSeen.clear();
-        c.live.clear();
-        c.ver++;
+    putBack(at, memory = null) {
+      if (enabled && loading === null) return bring(at, memory, o.clock());
+      const my = gen;
+      if (enabled) {
+        // the memory is being read: this one takes its place after that
+        void switching.then(() => {
+          if (my !== gen) return this.putBack(at, memory);
+          bring(at, memory, o.clock());
+          emitChange(refresh(o.clock(), new Set(allKeys()), new Set([...w.tokens()].map((t) => t.id))));
+        });
+        return;
       }
-      goneSoon = true;
-      dirty = true;
+      if (memory === null) return;
+      left = () => memory;
+      switching = switching.then(async () => {
+        store.schedule(() => memory);
+        await store.flush();
+        if (!enabled && my === gen && !store.unsaved()) left = null;
+      });
+    },
+    async memory() {
+      await switching;
+      if (enabled || left !== null) {
+        const bytes = encodeFog(enabled ? await memoryFile() : left!());
+        return bytes.length > FOG_FILE_BYTES ? null : bytes;
+      }
+      const r = await readCapped(o.file, FOG_FILE_BYTES);
+      if (r.state === 'missing') return encodeFog({ cellsId: '', chars: [] });
+      if (r.state !== 'ok') return null;
+      try {
+        const bytes = new Uint8Array(r.bytes);
+        decodeFog(bytes);
+        return bytes;
+      } catch {
+        return null;
+      }
     },
     reset(char) {
       if (!enabled || loading !== null) return;
@@ -2012,7 +2106,12 @@ export function openFog(o: {
         void loading?.then(() => setImmediate(wake));
       });
     },
-    flush: () => store.flush(),
+    async flush() {
+      // the memory may be on its way: read at the start, or put back while the fog is off
+      await switching;
+      await store.flush();
+    },
+    stuck: () => store.stuck(),
     flushSync() {
       if (left === null && enabled && chars.size > 0) store.schedule(memoryFileSync);
       store.flushSync(left ?? memoryFileSync);

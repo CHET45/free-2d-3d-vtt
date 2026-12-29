@@ -33,7 +33,7 @@ import { createPictures, createSource, drawPicture } from './pictures.ts';
 import { CLOSE_PX, CLOSE_TOUCH_PX, createRulerPath, drawRuler, rulerLines, rulerOn, rulerPoint } from './ruler.ts';
 import type { FigureAt } from './ruler.ts';
 import { restView, turnView, type Eased } from './turn-view.ts';
-import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
+import { blend, clampView, createFitRoom, ctrlWheelFactor, fitView, lookAt, overBox, panBy, toMap, toScreen, viewOnScreenChange, wheelFactor, zoomAt, type Size, type View } from './view.ts';
 import type { ScreenView2d } from './fx/screen/types.ts';
 import { t } from '../shared/i18n.ts';
 
@@ -132,9 +132,11 @@ export interface App2d extends TableHost {
   setFigureAt(fn: FigureAt | null): void;
   /**
    * The discs of the figurines, metres: a place's label steps aside for one that stands on it, or it would take its clicks,
-   * and for the plate over the chosen one (CSS pixels).
+   * and for the plate over the chosen one and the one under the mouse (CSS pixels).
    */
   coverPlaces(discs: ReadonlyArray<Disc>): void;
+  /** The rows of chips and the names under the figurines, CSS pixels of the last drawn frame: a place's label steps aside for one that lies over it. */
+  coverChips(boxes: ReadonlyArray<ScreenBox>): void;
   /** The picture at `url` has a smaller copy at `small` now (gm/small-copy.ts): a phone or a tablet draws that one from here on. */
   haveCopy(url: string, small: string): void;
   loading: { waitForPlayer(on: boolean): void };
@@ -143,6 +145,8 @@ export interface App2d extends TableHost {
   fx: { labels: HTMLElement; screen: HTMLElement; applyView(view: ScreenView2d): void };
 }
 
+/** A box on the screen: its left top corner and size. */
+export interface ScreenBox { x: number; y: number; w: number; h: number }
 export interface Disc { x: number; z: number; r: number; plate?: { w: number; h: number } | null }
 
 /** The view glides this long to a place or a figurine, ms. */
@@ -676,10 +680,12 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
   const labelHalf = new Map<string, number>();
   const LABEL_HALF_H = 11;
   let discs: ReadonlyArray<Disc> = [];
+  let chips: ReadonlyArray<ScreenBox> = [];
   const covered = (id: string, l: HTMLElement, x: number, y: number, now: View): boolean => {
-    if (discs.length === 0) return false;
+    if (discs.length === 0 && chips.length === 0) return false;
     let half = labelHalf.get(id) ?? 0;
     if (half === 0) labelHalf.set(id, half = l.offsetWidth / 2);
+    if (chips.some((c) => overBox(c, x, y, half, LABEL_HALF_H))) return true;
     return discs.some((d) => {
       const [dx, dy] = toScreen(now, screen, d.x, d.z);
       if (d.plate && Math.abs(dx - x) < half + d.plate.w / 2 && y + LABEL_HALF_H > dy - d.r * now.scale - 4 - d.plate.h && y < dy) return true;
@@ -990,6 +996,11 @@ export function startApp2d(scene: ScenePage, opts: App2dOptions): void {
     coverPlaces(list) {
       if (placesById.size === 0 || (discs.length === 0 && list.length === 0)) return;
       discs = list;
+      placeLabels();
+    },
+    coverChips(boxes) {
+      if (placesById.size === 0 || (chips.length === 0 && boxes.length === 0)) return;
+      chips = boxes;
       placeLabels();
     },
     loading: { waitForPlayer: (on) => loading.pause(on) },

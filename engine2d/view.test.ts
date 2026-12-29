@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blend, clampView, createFitRoom, ctrlWheelFactor, FIT_PAD, fitView, lookToView, MAX_SCALE, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
+import { blend, clampView, createFitRoom, ctrlWheelFactor, FIT_PAD, fitView, lookToView, MAX_SCALE, overBox, panBy, toMap, toScreen, viewOnScreenChange, viewToLook, wheelFactor, zoomAt } from './view.ts';
 
 const map = { w: 30, h: 45 };
 const screen = { w: 1600, h: 900 };
@@ -145,4 +145,12 @@ test('on a phone the sheet takes the screen, and «Вся карта» does not 
   room.ask();
   assert.equal(room.fit().right, 0);
   assert.equal(room.limits().right, 0);
+});
+
+test('a label gives way to a box that lies on any part of it, and to none that only touches it', () => {
+  const chip = { x: 100, y: 100, w: 60, h: 18 };
+  assert.equal(overBox(chip, 130, 109, 5, 5), true, 'inside it');
+  assert.equal(overBox(chip, 80, 95, 25, 11), true, 'over its corner');
+  assert.equal(overBox(chip, 75, 109, 25, 11), false);
+  assert.equal(overBox(chip, 130, 89, 25, 11), false);
 });

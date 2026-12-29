@@ -19,6 +19,10 @@ and around the corner. `Q` and `E` turn it. If the map is dark, your figure is n
 When the game master opens another scene, a curtain covers the screen for a few seconds and the page goes there by itself. If the
 game master takes the party along, your figure already stands at the entrance.
 
+**A spot of the map.** Right-click the map past every figure, or hold a finger there: **Mark** puts a mark. While your figure is not
+on the scene, **Place here** is there too. On a dark map it is not: the figure comes in at the entrance, by “Enter the scene”. On a map where the
+game master marked an entrance the figure stands there as well, and the table says so.
+
 **Things.** Press a thing on the map: its card says what you may do with it. **Take in hand** picks it up. As a rule
 your figure has to stand by it, within 10 feet and with no wall between; from further off the page tells you to go closer. While you
 have no figure on the scene, you cannot take anything. To pass
@@ -47,11 +51,17 @@ Stairs never open: pick somebody behind them by the name.
 **Stairs.** A map may have several floors. Bring your figure to the stairs, and the button **Go up** or **Go down** appears over
 the bottom panel. The floors you have been to are listed under the name of the scene.
 
-**The sheet** opens with `C` or the button at the bottom. Press a row to roll it. With `Shift` the roll has advantage, with
+**The sheet** opens with `C`, the button at the bottom or, on a flat map, a double click on your figure. Press a row to roll it. With `Shift` the roll has advantage, with
 `Ctrl` disadvantage. On a phone choose that first in the strip at the bottom of the sheet. Hit points: press the bar and type
 `-7` or `+5`.
 
 ![A sheet beside the map: scores, saves and skills, a press on a row rolls it](../images/sheet.webp)
+
+**Notes** (`J`) are yours: cards of people and creatures, a diary by sessions, the inventory and pages of text. `N` writes one line
+into the diary from anywhere. Each entry says who reads it: only you, the game master, or the party. An item of the **Inventory**
+has a quantity, a place and a note. Under **What the item gives** press **+ bonus**, for example Defense +2, and the sheet
+counts it as soon as you press **put on**; in the bag or at home the item gives nothing. A closed sheet lets you
+put things on and off, and not change what they give.
 
 **Dice.** The die button opens a tray: d4 to d100, or a formula such as `2d6+3`. Below it you choose who sees the roll:
 everyone, the game master, or only you. After a hit rolled off your sheet, **Damage** stands on the label of the roll and in the
@@ -66,6 +76,12 @@ master or one of the players (when the game master allows it). A message to a pl
 master, as written under the choice. A private message from the game master comes up for a moment over the bottom panel; press it to open the log. The
 other players do not see it. **Reply** under a private message answers the one who sent it. The number on the button of the log says how
 many messages of others you have not opened yet.
+
+The line of the log knows a few commands: `/r 1d20+5` rolls, seen by whom the tray of dice shows it to, `/gr` rolls for the game master,
+`/sr` for you alone, `/pr` for everyone, `/em opens the door` puts the name of your character before the words, and `/w Name text` writes to one person, by the name of the player or of the
+character. If several go by that name, nothing is sent and the table shows how to say which: `/w Wolf (Anna) text`. Nor is it sent when the brackets name another
+than the one who goes by that name. A line that begins with `/` and is no such command is not sent, and neither is a command with a slip in it
+(`//w Anna text`, `/w: Anna text`): the text stays in the field.
 
 **Giving a thing to another player.** Open the thing in “Notes”, “Inventory” and press **Give**: choose the character of another player, for a
 pile type how many, and press the button with the name. It lies in his bag at once, with its note, bonuses and attack; the
@@ -152,7 +168,7 @@ no slots for them.
 | `C` | your sheet |
 | `L`, `J` | the log, your notes |
 | `R` | ruler |
-| `M` | mark: everyone sees where you point |
+| `M`, or `Alt` and a click | mark: everyone sees where you point |
 | `P` | pencil |
 | `H` | hide the interface and bring it back |
 | `1` to `9`, `0` | the first ten slots |

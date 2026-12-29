@@ -11,6 +11,7 @@ test('a message counts as come only by a line later than the newest one of when 
   assert.equal(came('l2', [...lines, say('l3', 'ок')]), true);
   assert.equal(came('l9'), false, 'the newest line of then is gone: nothing says which are later');
   assert.equal(came(''), true, 'the journal was empty then');
+  assert.equal(arrived({ text: '/w Мио да', to: 'all', names: [], sent: { rid: 'x', after: 'l1', words: 'да' } }, lines, () => true), true, 'the journal holds a whisper without its command');
 });
 
 const memory = (was: Record<string, unknown> = {}) => {

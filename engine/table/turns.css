@@ -56,6 +56,7 @@
 .lc-row { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 240px; }
 .lc-row[hidden] { display: none; }
 .lc-wrap { position: relative; display: inline-flex; }
+.lc-wrap[hidden], .lc-more[hidden] { display: none; }
 .lc-chip {
   pointer-events: auto;
   padding: 1px 6px;

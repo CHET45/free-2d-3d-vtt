@@ -18,7 +18,7 @@ const PAGE_STUBS = {
     'export function startGm(scene, gmModule, hooks) { globalThis.__gmPage.starts.push({ scene, gmModule, hooks }); }',
   ),
   '/engine/gm/table/gm-table.ts': stub('export function attachGmTable(table, shell, o) { return globalThis.__gmPage.attachGmTable(table, shell, o); }'),
-  '/engine/gm/table/place-mode.ts': stub('export function startPlacing(table, req) { globalThis.__gmPage.placed.push({ table, req }); }'),
+  '/engine/gm/table/place-mode.ts': stub('export function startPlacing(table, req, at) { globalThis.__gmPage.placed.push({ table, req, at }); }\nexport function ringSpot(_table, p) { globalThis.__gmPage.rings.push(p); return () => globalThis.__gmPage.rings.pop(); }'),
   '/engine/table/tokens/attach.ts': stub('export function attachTokens(table) { return globalThis.__gmPage.attachTokens(table); }'),
   '/engine/gm/group3d.ts': stub('export function mountGroup3d(table, tokens, size) { globalThis.__gmPage.order.push(`group ${size}`); }'),
   '/engine/table/sketch3d.ts': stub('export function attachSketch3d(table, size) { globalThis.__gmPage.order.push(`pencil ${size}`); }'),
@@ -132,6 +132,7 @@ beforeEach(() => {
     starts: [],
     order: [],
     placed: [],
+    rings: [],
     turnExtra: () => null,
     replay: null,
     turns: null,
@@ -205,6 +206,7 @@ async function openPage(o = {}) {
     scene: walledScene(),
     built: { levels: [], actions: o.actions ?? [] },
     pickSpot: () => new THREE.Vector3(1, 0, 2),
+    pickGround: () => new THREE.Vector3(1, 0, 2),
     playAction: (id) => app.actions.push(id),
   });
   // a section added later (scenes-tab.ts «Сцены») gets a body of its own, as the console gives it
@@ -440,6 +442,35 @@ test('the mark is a tool of the bottom panel: its row shows the armed tool, M ar
   assert.equal(row().getAttribute('aria-checked'), 'false');
   assert.equal(app.ctx.input.key({ ...escape, code: 'KeyM', key: 'm' }), true);
   assert.equal(app.ctx.input.mode(), 'mark');
+});
+
+test('the menu of a spot: a mark, a mark that brings the players there, and a figurine put on it from «Фигурки»', async () => {
+  const { app, shell } = await openPage();
+  const { placeTokens } = await import('./table/place.ts');
+  const shown = [];
+  shell.show = (id) => shown.push(id);
+  socket.up();
+  await settle();
+  socket.fire('snapshot', snapshot({ you: { role: 'gm', name: '' } }));
+  const press = (label) => {
+    assert.equal(page.table.slots.mapMenu(300, 200), true);
+    const rows = app.ctx.ui.hud.querySelectorAll('.sh-pop button.sh-row');
+    assert.deepEqual(rows.map((b) => text(b)), ['Поставить фигурку', 'Показать здесь игрокам', 'Метка']);
+    click(rows.find((b) => text(b) === label));
+    assert.equal(app.ctx.ui.shell.pop.isOpen(), false);
+  };
+  press('Метка');
+  press('Показать здесь игрокам');
+  assert.deepEqual(socket.sentOf('mark').map(([m]) => m), [{ p: [1, 0, 2], look: false }, { p: [1, 0, 2], look: true }]);
+  press('Поставить фигурку');
+  assert.deepEqual(shown, ['tokens']);
+  assert.deepEqual(page.rings, [[1, 0, 2]]);
+  const req = { title: 'Волк', color: '#c03030', count: 1, commit() {} };
+  placeTokens(page.table, req);
+  assert.deepEqual(page.placed.map((p) => p.at), [[1, 0, 2]]);
+  assert.deepEqual(page.rings, []);
+  placeTokens(page.table, req);
+  assert.equal(page.placed[1].at, undefined, 'the spot is spent: the next one waits for a click');
 });
 
 test('«Камеры и метки» has no switch «метки игроков»: players mark always, and nothing sends the switch', async () => {

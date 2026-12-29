@@ -19,6 +19,7 @@ import type { ServerClock } from '../net/clock.ts';
 import type { SessionSocket } from '../net/protocol.ts';
 import { isPhone } from '../shell/phone.ts';
 import type { TableHost, TableStage } from './host.ts';
+import { guardDrops, kinds } from '../shell/drops.ts';
 import { keepTabInModals } from '../shell/focus.ts';
 import { isMine } from './state/can.ts';
 import { freeSpot } from './state/geometry.ts';
@@ -109,6 +110,14 @@ export interface AimController {
 export type CastPrelude = (token: Id, ability: Id) => Promise<((aim: AimData) => Promise<boolean>) | null> | undefined;
 
 export interface TableSlots {
+  /** What a file dropped beside every button is answered with: where such files go. */
+  dropHint?: string;
+  /** GM layer: files dropped on the scene at a point of the screen; true when they are taken (engine/gm/drop-menu.ts). */
+  dropped?: (files: readonly File[], x: number, y: number) => boolean;
+  /** GM layer: puts this file into the form of a new flat map; false: «Сцены» are busy with something else. */
+  newMap?: (file: File) => boolean;
+  /** GM layer: opens «Показать картинку» with this file in it. */
+  showPicture?: (file: File) => void;
   /** The look editor inside the sheet's tab «Вид». */
   lookEditor?: (host: HTMLElement, o: LookEditorOptions) => LookEditorHandle;
   /** A preview object for the place mode instead of the flat ring: an object of the client's scene (3D: a THREE.Object3D). */
@@ -123,6 +132,8 @@ export interface TableSlots {
   castPrelude?: CastPrelude;
   /** GM layer: the chip beside the name in the bottom panel (for the GM: «скрыт» / «виден», which hides or shows the figurine). */
   vitalsChip?: (t: Target, char: CharView) => TemplateResult | typeof nothing;
+  /** The menu of the spot of the scene at a point of the screen (map-menu.ts), asked by the figurine layer for a right click past every figurine; true when it opened. */
+  mapMenu?: (x: number, y: number) => boolean;
   /** GM layer: more rows of a figurine's menu (right click on it), after «Открыть лист»; drawn anew with every `redraw`; `at`: where the menu stands, for a popover a row opens in its place. */
   figurineRows?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
   /** GM layer: the heading of the menu when this figurine is one of several chosen: `figurineRows` are then of all of them and stand first, the one's own rows follow under its name. null: it is alone. */
@@ -181,8 +192,8 @@ export interface Table<C extends TableHost = TableHost> {
   openLobby(): void;
   /** Runs `then` once no words that came to nothing stand on the page to be copied. */
   whenRead(then: () => void): void;
-  /** Put a character on the scene at the entry point, clear of other figurines; selects it. A refusal is shown as a toast. */
-  enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail>;
+  /** Put a character on the scene at the entry point, clear of other figurines, or right at `at`; selects it. A refusal is shown as a toast. */
+  enterScene(charId: Id, at?: Vec3): Promise<({ ok: true; ids: Id[] }) | Fail>;
   /** Pre-check, scale a picture down to `maxSide` (default 1024; Infinity: its bytes as they are), get a ticket, POST /upload. */
   upload(file: Blob, kind: AssetKind, maxSide?: number): Promise<UploadResult>;
   /** This viewer's journal as the server sends it: rolls, casts, rounds, messages; for the GM also the service lines he asks for. */
@@ -208,6 +219,9 @@ export interface Table<C extends TableHost = TableHost> {
   /** Re-render the HUD after a slot was filled. */
   refresh(): void;
 }
+
+/** A figurine this far from the spot it was asked for, metres, was put elsewhere by the server. */
+const AWAY = 2;
 
 /** Small persistent values; a browser that refuses storage (private mode, blocked site data) forgets them with the tab. */
 function storage(area: () => Storage): StoreDeps['prefs'] {
@@ -365,18 +379,17 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   /** Characters whose enter request is out: a double click would send a second one and toast its refusal. */
   const entering = new Map<Id, Promise<({ ok: true; ids: Id[] }) | Fail>>();
 
-  function enterScene(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail> {
+  function enterScene(charId: Id, at?: Vec3): Promise<({ ok: true; ids: Id[] }) | Fail> {
     const out = entering.get(charId);
     if (out) return out;
-    const run = enterOnce(charId).finally(() => entering.delete(charId));
+    const run = enterOnce(charId, at).finally(() => entering.delete(charId));
     entering.set(charId, run);
     return run;
   }
 
-  async function enterOnce(charId: Id): Promise<({ ok: true; ids: Id[] }) | Fail> {
+  async function enterOnce(charId: Id, there?: Vec3): Promise<({ ok: true; ids: Id[] }) | Fail> {
     const home = o.stage.spawn();
-    const spot = freeSpot(home, store.tokens().map((t) => t.p));
-    const at: Vec3 = o.stage.ground(spot) ?? home;
+    const at: Vec3 = there ?? o.stage.ground(freeSpot(home, store.tokens().map((t) => t.p))) ?? home;
     const known = new Set(store.tokensOf(charId).map((t) => t.id));
     const res = await store.addTokens({ char: charId, at: [at] });
     if (!res.ok) {
@@ -387,7 +400,11 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
     if (id !== undefined) {
       store.select(id);
       // the server names a figurine the player already sees instead of adding another
-      if (!known.has(id)) o.toast(t`${store.char(charId)?.name ?? ''} выходит на сцену`);
+      const stands = store.token(id)?.p;
+      const name = store.char(charId)?.name ?? '';
+      // an entrance the GM marked takes everybody, wherever they asked to stand
+      const moved = there !== undefined && stands !== undefined && Math.hypot(stands[0] - there[0], stands[2] - there[2]) > AWAY;
+      if (!known.has(id)) o.toast(moved ? t`${name} выходит на сцену у входа, который отметил ведущий` : t`${name} выходит на сцену`);
     }
     return res;
   }
@@ -523,6 +540,10 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   sheet = mountSheet(sheetHost, table, sheetTab);
   records = mountRecords(recordsHost, table, recordsTab, storage(() => sessionStorage));
   mountQuickNote(table, records);
+  guardDrops((wants) => o.toast(wants === null ? table.slots.dropHint ?? t('Файл, брошенный сюда, стол не берёт. Бросьте его на кнопку, которая просит файл')
+    : t`Такой файл сюда не подходит. Подойдёт: ${kinds(wants)}`),
+  () => o.toast(t('На эту кнопку берётся один файл, а не несколько. Ничего не принято')),
+  (files, x, y) => table.slots.dropped?.(files, x, y) === true);
   store.on('me', () => {
     table.rolls.anew();
     // a formula begun, a menu open over what belongs to the player before

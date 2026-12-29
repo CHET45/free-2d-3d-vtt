@@ -326,6 +326,8 @@ export interface Journal {
    * showed `a` is on the screens; 'as it was': an older one still is, and the page has it or its line.
    */
   onScreens(a: Actor): ShownPicture | 'as it was' | null;
+  /** Something the GM showed this evening has not been taken off: a television shows it still. */
+  somethingUp(): boolean;
   /** A shown picture leaves every journal; false: there is no such line. */
   forget(id: string): boolean;
   /** A line of the chronicle: a fight's start, round or end, or a service line. Every other kind is passed over. */
@@ -351,6 +353,8 @@ export function createJournal(o: {
   figure?(a: Actor, token: Id): string | null;
   /** Where the pictures shown are kept between the runs (shown.ts); without it they last as long as the server. */
   shown?: Pick<Shown, 'lines' | 'keep'>;
+  /** Told `somethingUp()` after each show, taking off or forgotten line. */
+  upNow?(on: boolean): void;
   /** Where the other lines are kept between the runs (journal-store.ts): what the last run left, and every change after. */
   kept?: { first(): JournalKept; keep(k: JournalKept): void; written?(): Promise<void> };
 }): Journal {
@@ -374,6 +378,7 @@ export function createJournal(o: {
   let up = o.shown?.lines().filter((l) => l.up === true).map((l) => l.id) ?? [];
   /** One was taken off or forgotten: a page that was away may show it still. */
   let taken = false;
+  const somethingUp = (): boolean => [...pictures, ...picturesTo].some((p) => p.entry.shelf !== true && up.includes(p.entry.id));
   const keepPictures = (): void => o.shown?.keep([...pictures, ...picturesTo].sort((x, y) => x.n - y.n)
     .map(({ entry: { id, at, asset, title, text, to } }): ShownLine => ({ id, at, ...(asset !== undefined ? { asset } : {}), title, ...(text !== undefined ? { text } : {}), to, ...(up.includes(id) ? { up: true } : {}) })));
   const ringOf = (r: JournalRecord) => {
@@ -651,7 +656,9 @@ export function createJournal(o: {
       up = [];
       taken = true;
       keepPictures();
+      o.upNow?.(false);
     },
+    somethingUp,
     onScreens(a) {
       const lines = up.flatMap((id) => [...pictures, ...picturesTo].find((p) => p.entry.id === id)?.entry ?? []);
       // the newest of his own: one shown to another since took nothing off his screen
@@ -665,6 +672,7 @@ export function createJournal(o: {
       const h = { ...head(), id: lineShown(p.id) };
       up = to === null ? [h.id] : [...up, h.id];
       add({ kind: 'picture', n: next(), entry: { ...h, kind: 'picture', ...(p.asset !== undefined ? { asset: p.asset } : {}), title: p.title, ...(p.text !== undefined ? { text: p.text } : {}), to } });
+      o.upNow?.(true);
     },
 
     forget(id) {
@@ -674,6 +682,7 @@ export function createJournal(o: {
       taken = true;
       const [gone] = ring.splice(ring.findIndex((p) => p.entry.id === id), 1);
       keepPictures();
+      o.upNow?.(somethingUp());
       keep();
       for (const s of o.sockets()) if (!isTv(s.data.actor) && journalView(gone, viewer(s))) send(() => s.emit('journal:history', history(s)));
       return true;

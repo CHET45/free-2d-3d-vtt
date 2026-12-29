@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Vec3 } from '../model.ts';
+import { createSight } from './sight.ts';
 import { buildSolids, buildSolidsSteps, solidCheck, THICKNESS, trianglesOf } from './solids.ts';
 import type { SightMesh } from './solids.ts';
 
@@ -108,6 +110,52 @@ test('vertices shared by two touching boxes are welded once; each box stays its 
   const { mesh } = buildSolids([box(0, 0, 0, 1, 1, 1), box(1, 0, 0, 2, 1, 1)]);
   assert.equal(mesh.vertices.length / 3, 12);
   assert.deepEqual(solidsOf(mesh).map((s) => s.closed), [true, true]);
+});
+
+test('blocks of one mesh that touch stay as they are, as though each were a part of its own', () => {
+  const wall = Array.from({ length: 12 }, (_, i) => box(i % 4, Math.floor(i / 4), 0, i % 4 + 1, Math.floor(i / 4) + 1, 0.25));
+  for (const [name, blocks] of Object.entries({
+    'a wall of blocks': wall,
+    'side by side along an edge alone': [box(0, 0, 0, 1, 1, 1), box(1, 1, 0, 2, 2, 1)],
+    'round a corner': [box(0, 0, 0, 1, 1, 1), box(1, 0, 0, 2, 1, 1), box(1, 0, 1, 2, 1, 2)],
+  })) {
+    const one = buildSolids([blocks.flat()]);
+    assert.deepEqual(one.report, { parts: 1, closed: 1, flipped: 0, thickened: 0, dropped: 0 }, name);
+    assert.deepEqual(trianglesOf(one.mesh), trianglesOf(buildSolids(blocks).mesh), name);
+    assert.ok(Math.abs(solidsOf(one.mesh)[0].volume - solidsOf(buildSolids(blocks).mesh).reduce((v, s) => v + s.volume, 0)) < 1e-6, name);
+    // the whole mesh inside out is turned
+    assert.deepEqual(buildSolids([flipped(blocks.flat())]).report, { parts: 1, closed: 1, flipped: 1, thickened: 0, dropped: 0 }, name);
+  }
+});
+
+test('blocks that touch, one of them inside out, or one within another, are made of their faces', () => {
+  const block = box(0, 0, 0, 1, 1, 1);
+  for (const other of [flipped(box(1, 0, 0, 2, 1, 1)), flipped(box(1, 1, 0, 2, 2, 1)), box(0, 0, 0, 0.5, 1, 0.5)]) {
+    const { mesh, report } = buildSolids([[...block, ...other]]);
+    assert.equal(report.thickened, 1);
+    assert.ok(solidsOf(mesh).every((s) => s.closed && s.volume > 0));
+  }
+});
+
+test('a slab inside out, sunk into the walls it lies on, is made of its faces: the room under it is no solid rock', () => {
+  const walls = [box(0, 0, 0, 6, 3, 0.3), box(0, 0, 5.7, 6, 3, 6), box(0, 0, 0.3, 0.3, 3, 5.7), box(5.7, 0, 0.3, 6, 3, 5.7)].flat();
+  const posts = [box(0, 0, 0, 1, 3, 1), box(3, 0, 0, 4, 3, 1)].flat();
+  for (const [name, part, feet, eye] of [
+    ['a room', [...walls, ...flipped(box(0, 2.7, 0, 6, 3, 6))], [3, 0, 3], [3, 1.6, 3]],
+    ['a gate', [...posts, ...flipped(box(0, 2, 0, 4, 3, 1))], [2, 0, 0.5], [2, 1.6, 3]],
+  ] as Array<[string, number[], Vec3, Vec3]>) {
+    for (const [way, given] of [['as drawn', part], ['all of it turned', flipped(part)]] as const) {
+      const { mesh, report } = buildSolids([given]);
+      assert.deepEqual([report.closed, report.thickened], [0, 1], `${name}, ${way}`);
+      if (way !== 'as drawn') continue;
+      const sight = createSight(trianglesOf(mesh));
+      assert.equal(sight.stand(feet).blind, false, name);
+      const { surface, normal, count } = sight.cells;
+      const under = Array.from({ length: count }, (_, i) => i).filter((i) => normal[i * 3 + 1] < -0.9 && surface[i * 3 + 1] > 1.9);
+      const seen = new Set(sight.visibleCells(eye));
+      assert.ok(under.some((i) => seen.has(i)), `${name}: the underside is seen`);
+    }
+  }
 });
 
 test('in steps: a level of a big open floor and thousands of boxes gives the same mesh, in many short steps', () => {

@@ -596,6 +596,11 @@ i.death-mark { cursor: default; }
 .sheet-feat-edit .ln .field { flex: 1 1 120px; }
 .sheet-bonus .inp { width: auto; min-width: 0; flex: 1 1 90px; padding: 3px 5px; font-size: 12.5px; }
 .sheet-bonus .inp.num { flex: 0 0 52px; }
+/* the letters of a field are larger on a phone: the modifier takes a line of its own rather than lose half its words */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .sheet-bonus { flex-wrap: wrap; }
+  .sheet-bonus .inp.mod { flex-basis: 170px; }
+}
 .sheet-atk-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
 .ovpop .npop-row { display: flex; gap: 6px; margin-top: 8px; }
 .sheet-sec-edit .sheet-sec-title { flex: 1; font: 600 15px Georgia, 'Times New Roman', serif; }

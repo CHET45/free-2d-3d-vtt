@@ -8,7 +8,7 @@ import type { RingWay } from '../../engine/table/state/stride.ts';
 import { t } from '../../shared/i18n.ts';
 import { GAP_OVER, GAP_UNDER } from './sides.ts';
 
-export { cellsOf, clamp, snapPoint } from '../../shared/map-cells.ts';
+export { cellsOf, clamp, freeSpot, snapPoint } from '../../shared/map-cells.ts';
 
 /** The share of its cells a figurine's disc fills across. */
 export const DISC_FILL = 0.86;

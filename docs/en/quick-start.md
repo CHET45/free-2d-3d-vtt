@@ -46,7 +46,7 @@ closes it. Its sections, top to bottom: **Party**, **Figures**, **Scene**, **Sce
 Any picture seen from above will do: png, jpg or webp. A Dungeondraft or Universal VTT file (`.dd2vtt`, `.uvtt`) brings its
 grid, walls and doors with it.
 
-1. **Scenes** → **New scene from a picture**. Type a name, choose the file, press **Create and open**. After a few seconds
+1. **Scenes** → **New scene from a picture**. Type a name, choose the file or drop it on the button, press **Create and open**. After a few seconds
    the page comes back with your map and its settings open beside it.
 2. Fit the grid. **Cell by the picture**: click two opposite corners of a square of the drawing, say a room of 4 by 4, and
    type how many squares its side has. **Move the grid** shifts the lines by hand.
@@ -97,6 +97,29 @@ pages get the link by themselves and play on, and those you send it to; over the
 
 Before the evening, walk through [the check with your phone](first-game.md). For the players there is
 [a page of their own](players.md).
+
+## If you come from Roll20 or Foundry
+
+The same things under other names:
+
+| There | Here |
+|---|---|
+| the game master's layer, a hidden token | right click on the figure → **Hide from the players**; you see it pale, with a dashed rim |
+| a double click on a token, `Delete`, `Ctrl` + `C` and `Ctrl` + `V` | the same: the sheet (by a double click on a flat map only; in 3D two clicks take the figure in hand, and the sheet is in the menu of the right click), off the scene, a copy |
+| a picture dragged from a folder onto the map | the same: a new figure, a portrait, a new map or a picture for the players, asked at the spot |
+| the hit points on a token | `-7` or `+5` in the bar of the bottom panel, or the number in the menu of the right click |
+| monsters of a compendium | **Figures** → **Ready opponents** |
+| the turn tracker, the combat tracker | **Party** → **Turn on the turn order**; `T` is the next turn |
+| walls, doors, dynamic lighting | **Scenes** → **Set up the map**: walls, doors and darkness. A map in `.dd2vtt` or `.uvtt` brings its own |
+| the fog of war by hand | **Tools** → **Fog**, `F` |
+| a journal, a handout | **Notes**, `J`; to put a picture or a text before the players: **Tools** → **Show a picture**, **Show a text** |
+| the chat, `/r 1d20+5`, `/em text`, `/w Name text` | the **Log**, `L`, with the same commands |
+| a ping | `M`, `Alt` and a click, or right click on the map → **Mark** |
+| macros on the bar | the slots of the bottom panel: **To the panel** in the sheet beside an attack, a skill or an ability |
+| a jukebox, a playlist | **Music** |
+| a player's own view | **Tools** → **Through a player's eyes** |
+
+There is no import of characters from other tables: type the numbers into the sheet once, and **Export** at its end keeps them in a file.
 
 ## Where your things are
 

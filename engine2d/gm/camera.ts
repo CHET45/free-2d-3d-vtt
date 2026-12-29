@@ -4,6 +4,7 @@
 // of everyone on the GM's map.
 
 import type { GmLink } from '../../engine/gm/link.ts';
+import type { MarkSwitch } from '../../engine/net/mark-switch.ts';
 import type { SessionSocket } from '../../engine/net/protocol.ts';
 import { el } from '../../engine/net/ui.ts';
 import type { Table } from '../../engine/table/table.ts';
@@ -22,7 +23,7 @@ function checkbox(label: string, title = ''): [HTMLLabelElement, HTMLInputElemen
   return [lab, box];
 }
 
-export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link: GmLink, host: HTMLElement): void {
+export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link: GmLink, host: HTMLElement): MarkSwitch {
   const { ctx } = table;
   const sec = el('details', 'gm-sec cam2d');
   sec.open = true;
@@ -43,7 +44,7 @@ export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link
   host.appendChild(sec);
 
   const marks = createMarks2d(ctx);
-  mountMarkTool2d(table, (p) => socket.emit('mark', { p, look: markLook.checked }), () => link.live());
+  const marker = mountMarkTool2d(table, (p) => socket.emit('mark', { p, look: markLook.checked }), () => link.live());
   socket.on('mark', (m) => marks.show(m));
   socket.on('settings', (s) => {
     lockBox.checked = s.camLock;
@@ -55,4 +56,5 @@ export function mountGmCamera2d(table: Table<App2d>, socket: SessionSocket, link
   };
   link.onChange(setHead);
   setHead();
+  return marker;
 }

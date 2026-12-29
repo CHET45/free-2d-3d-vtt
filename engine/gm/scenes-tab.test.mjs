@@ -10,7 +10,7 @@ const tick = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
 };
 
-function page({ canSwitch = true, scenes, removed = [], unread, upload, answers = {}, editor, greet, shown = [], note, chars = [], roster = [], kits, campaign = 'mine' } = {}) {
+function page({ canSwitch = true, scenes, removed = [], unread, upload, answers = {}, editor, greet, shown = [], note, chars = [], roster = [], kits, campaign = 'mine', seeTable } = {}) {
   const heard = [];
   const posts = [];
   const list = scenes ?? [{ id: 'yard', title: 'Двор', shown: true, kind: '2d' }, { id: 'hall', title: 'Зал', shown: true, kind: '3d' }];
@@ -27,6 +27,7 @@ function page({ canSwitch = true, scenes, removed = [], unread, upload, answers 
   const uploads = [];
   const wire = new Map();
   const table = { slots: {}, store: { chars: () => chars, roster: () => roster, on: (_, fn) => void heard.push(fn), wire: { on: (name, fn) => void wire.set(name, fn) } }, upload: async (file, kind, side) => (uploads.push({ file, kind, side }), upload ?? { ok: true, id: 'a'.repeat(64) + '.webp' }) };
+  seeTable?.(table);
   const tab = mountScenesTab({ addTab: () => ({ body, onShow() {} }), show: (id) => shown.push(id) }, table, { editor, greet, note });
   const pick = (name = 'map.png') => {
     const input = body.querySelector('input[type="file"]');
@@ -486,4 +487,14 @@ test('a table held by one file that is not written offers to go all the same, an
   assert.equal(p.posts[1].body.to, 'hall');
   assert.match(text(p.body), /Переход уже идёт/);
   assert.equal(p.button('Перейти всё равно'), undefined);
+});
+
+test('a map file dropped on the scene opens the form with it; nothing is made before a press', async () => {
+  let table;
+  const p = page({ seeTable: (it) => { table = it; } });
+  await tick();
+  assert.equal(table.slots.newMap(new File(['x'], 'yard.png')), true);
+  await tick();
+  assert.match(text(p.body.querySelector('form')), /yard\.png/);
+  assert.deepEqual([p.posts, p.uploads], [[], []]);
 });

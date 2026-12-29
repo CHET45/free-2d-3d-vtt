@@ -3,6 +3,7 @@
 
 import type { Gesture, Pointer } from '../../engine/input-core.ts';
 import { createEdgeHold, edgeShift, SLIDE_EDGE_PX } from '../../engine/stage-keys.ts';
+import { isTouch } from '../../engine/shell/phone.ts';
 import { rightClick } from '../../engine/table/tokens/math.ts';
 import type { Table } from '../../engine/table/table.ts';
 import type { Id, Vec3 } from '../../shared/model.ts';
@@ -235,9 +236,15 @@ export function createHand(
     },
   }, 100);
 
-  // A right click on a figurine opens its menu («Записать») on the release; a right drag stays the map's pan
+  // A right click on a figurine opens its menu («Записать») on the release, on the map beside them the menu of the spot; a right drag stays the map's pan
   const top = ctx.root.querySelector<HTMLCanvasElement>('canvas.map2d-tools');
   let rightDown: { x: number; y: number } | null = null;
+  /** The last two presses of the left button: whether each met a free table. A click that aimed or drew is no half of a double one. */
+  let free: [boolean, boolean] = [false, false];
+  // heard on the way down to the canvas: a press that takes a figurine or that a mode uses stops there (input.ts)
+  const counted = (ev: PointerEvent): void => {
+    if (ev.button === 0) free = [free[1], ev.target === top && ctx.input.mode() === null];
+  };
   const pressed = (ev: PointerEvent): void => {
     rightDown = ev.button === 2 ? { x: ev.clientX, y: ev.clientY } : null;
   };
@@ -248,10 +255,19 @@ export function createHand(
     if (!rightClick(down, { x: ev.clientX, y: ev.clientY }) || ctx.input.mode() !== null || state.drag) return;
     const e = pickEntry(ev.clientX, ev.clientY);
     if (e) table.records.figurineMenu(e.d.id, ev.clientX, ev.clientY);
+    else table.slots.mapMenu?.(ev.clientX, ev.clientY);
+  };
+  const twice = (ev: MouseEvent): void => {
+    // a finger has the menu under a hold, and two quick taps are often two taps
+    if (ev.button !== 0 || isTouch() || !free[0] || !free[1] || ctx.input.mode() !== null || state.drag) return;
+    const e = pickEntry(ev.clientX, ev.clientY);
+    if (e) table.records.figurineSheet(e.d.id);
   };
   const left = (): void => setHovered(null);
+  ctx.root.addEventListener('pointerdown', counted, { capture: true, passive: true });
   top?.addEventListener('pointerdown', pressed, { capture: true, passive: true });
   top?.addEventListener('pointerup', released);
+  top?.addEventListener('dblclick', twice);
   top?.addEventListener('pointerleave', left, { passive: true });
 
   return {
@@ -268,8 +284,10 @@ export function createHand(
         store.select(null);
         return true;
       }, 10),
+      () => ctx.root.removeEventListener('pointerdown', counted, { capture: true }),
       () => top?.removeEventListener('pointerdown', pressed, { capture: true }),
       () => top?.removeEventListener('pointerup', released),
+      () => top?.removeEventListener('dblclick', twice),
       () => top?.removeEventListener('pointerleave', left),
     ],
   };

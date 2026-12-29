@@ -1,6 +1,7 @@
 // The static sight geometry as the core wants it: closed, outward-wound solids. Each part (one kit call, one tagged
 // mesh) is welded on a millimetre grid; its connected pieces are checked one by one. A closed piece keeps its faces
-// and is turned outward when it is inside out (a mirrored matrix); an open one (a plane, a box squashed flat) becomes
+// and is turned outward when it is inside out (a mirrored matrix), also when it is several solids that touch along edges,
+// as a wall of blocks in one mesh; an open one (a plane, a box squashed flat) becomes
 // one prism per triangle, THICKNESS deep behind the face, so a floor drawn as a plane stays a floor and does not bury
 // what lies under it (see the rules in sight.ts and cells.ts). Pure: no three, no DOM.
 
@@ -104,7 +105,77 @@ function drain<T>(steps: Generator<unknown, T, void>): T {
   }
 }
 
-/** Signed volume (positive: outward wound) and whether every edge has exactly one opposite, of triangles a, b, c. */
+/** Below this a closed piece counts as flat, m³. */
+const FLAT = 1e-9;
+
+/** Faces at an edge this near to each other, radians, lie on one another: the sides of two blocks that touch. */
+const ONE_ANGLE = 0.01;
+
+/** A face at an edge: where it lies round it, whether going past it one enters a solid (1) or leaves one (-1), its triangle. */
+interface Face { angle: number; by: 1 | -1; t: number }
+
+/**
+ * The faces at the edge a, b in the order they lie round it. `ends`: the third corner and the triangle of each that runs
+ * a, b, and of each that runs b, a.
+ */
+function facesRound(at: (i: number, axis: number) => number, a: number, b: number, ends: Ends): Face[] {
+  const to = (v: number): [number, number, number] => [at(v, 0) - at(a, 0), at(v, 1) - at(a, 1), at(v, 2) - at(a, 2)];
+  const cross = (p: readonly number[], q: readonly number[]): [number, number, number] => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const dot = (p: readonly number[], q: readonly number[]): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const axis = to(b);
+  const first = cross(axis, to(ends[0][0][0]));
+  const across = cross(axis, first);
+  const long = Math.sqrt(dot(axis, axis));
+  return ends.flatMap((list, enters) => list.map(([v, t]): Face => {
+    const side = cross(axis, to(v));
+    const angle = Math.atan2(dot(side, across) / long, dot(side, first));
+    return { angle: angle < -ONE_ANGLE ? angle + 2 * Math.PI : angle, by: enters === 1 ? 1 : -1, t };
+  })).sort((p, q) => p.angle - q.angle);
+}
+
+/** Whether faces round an edge bound solids that lie side by side: one is never inside two of them, nor in one that is inside out. */
+function sideBySide(faces: readonly Face[]): boolean {
+  // where two lie on one another one leaves the first before one enters the second; all inside out, the other way about
+  return [[-1, 1], [1, -1]].some((order) => {
+    let [inside, least, most] = [0, 0, 0];
+    for (let i = 0; i < faces.length;) {
+      let end = i;
+      while (end < faces.length && faces[end].angle - faces[i].angle <= ONE_ANGLE) end++;
+      for (const by of order) {
+        for (let k = i; k < end; k++) if (faces[k].by === by) inside += by;
+        least = Math.min(least, inside);
+        most = Math.max(most, inside);
+      }
+      i = end;
+    }
+    return most - least <= 1;
+  });
+}
+
+/** The two faces of each solid at an edge; `way`: 1 when the solids are wound outward, -1 when inside out. */
+function* solidsRound(faces: readonly Face[], way: number): Generator<[Face, Face]> {
+  const left = faces.filter((f) => f.by !== way);
+  for (const f of faces) {
+    if (f.by !== way) continue;
+    // a face that lies on this one ends another solid, or this one a whole turn on
+    const turn = (g: Face): number => {
+      const by = (g.angle - f.angle + 2 * Math.PI) % (2 * Math.PI);
+      return by <= ONE_ANGLE || by >= 2 * Math.PI - ONE_ANGLE ? 2 * Math.PI : by;
+    };
+    const end = left.reduce((p, q) => (turn(q) < turn(p) ? q : p));
+    left.splice(left.indexOf(end), 1);
+    yield [f, end];
+  }
+}
+
+/** The third corner and the triangle of each face that runs an edge one way, and of each that runs it the other way. */
+type Ends = [Array<[corner: number, t: number]>, Array<[corner: number, t: number]>];
+
+/**
+ * Signed volume (positive: outward wound) of triangles a, b, c, and whether they are closed: every edge has exactly one
+ * opposite, or as many as there are of it, where solids touch along it. Solids that touch are wound all one way: one inside
+ * out among the others would be taken for a hollow in them, and a room under it for solid rock.
+ */
 function shell(at: (i: number, axis: number) => number, tris: ArrayLike<number>, from: number, to: number): { closed: boolean; volume: number } {
   return drain(shellSteps(at, tris, from, to));
 }
@@ -116,23 +187,73 @@ function* shellSteps(at: (i: number, axis: number) => number, tris: ArrayLike<nu
   const key = (a: number, b: number) => a * 67_108_864 + b;
   let volume = 0;
   const ox = at(tris[from * 3], 0), oy = at(tris[from * 3], 1), oz = at(tris[from * 3], 2);
+  /** The volume between a triangle and the first corner of all. */
+  const under = (t: number): number => {
+    const a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
+    const ax = at(a, 0) - ox, ay = at(a, 1) - oy, az = at(a, 2) - oz;
+    const bx = at(b, 0) - ox, by = at(b, 1) - oy, bz = at(b, 2) - oz;
+    const cx = at(c, 0) - ox, cy = at(c, 1) - oy, cz = at(c, 2) - oz;
+    return (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
+  };
   for (let t = from; t < to; t++) {
     if (((t - from) & (STEP - 1)) === STEP - 1) yield;
     const a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
     for (const [p, q] of [[a, b], [b, c], [c, a]]) edges.set(key(p, q), (edges.get(key(p, q)) ?? 0) + 1);
-    const ax = at(a, 0) - ox, ay = at(a, 1) - oy, az = at(a, 2) - oz;
-    const bx = at(b, 0) - ox, by = at(b, 1) - oy, bz = at(b, 2) - oz;
-    const cx = at(c, 0) - ox, cy = at(c, 1) - oy, cz = at(c, 2) - oz;
-    volume += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
+    volume += under(t);
   }
   let closed = edges.size > 0;
   let seen = 0;
+  const shared = new Map<number, Ends>();
   for (const [k, n] of edges) {
     if ((++seen & (STEP * 4 - 1)) === 0) yield;
     const a = Math.floor(k / 67_108_864), b = k - a * 67_108_864;
-    if (n !== 1 || edges.get(key(b, a)) !== 1) {
+    if (edges.get(key(b, a)) !== n) {
       closed = false;
       break;
+    }
+    if (n > 1 && a < b) shared.set(k, [[], []]);
+  }
+  if (closed && shared.size > 0) {
+    // the triangles of one solid name one of them
+    const solid = Int32Array.from({ length: to - from }, (_, i) => i);
+    const find = (t: number): number => {
+      while (solid[t] !== t) t = solid[t] = solid[solid[t]];
+      return t;
+    };
+    // an edge of one triangle each way names it from here on
+    for (let t = from; t < to; t++) {
+      if (((t - from) & (STEP - 1)) === STEP - 1) yield;
+      const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+      for (const [p, q, end] of [[a, b, c], [b, c, a], [c, a, b]]) {
+        const ends = shared.get(key(Math.min(p, q), Math.max(p, q)));
+        if (ends !== undefined) ends[p < q ? 0 : 1].push([end, t - from]);
+        else edges.set(key(p, q), t - from);
+      }
+    }
+    seen = 0;
+    for (const [k, ends] of shared) {
+      if ((++seen & (STEP - 1)) === 0) yield;
+      const a = Math.floor(k / 67_108_864);
+      const faces = facesRound(at, a, k - a * 67_108_864, ends);
+      if (!sideBySide(faces)) {
+        closed = false;
+        break;
+      }
+      for (const [f, g] of solidsRound(faces, Math.sign(volume))) solid[find(f.t)] = find(g.t);
+    }
+    if (closed) {
+      for (const [k, t] of edges) {
+        if ((++seen & (STEP - 1)) === 0) yield;
+        const a = Math.floor(k / 67_108_864), b = k - a * 67_108_864;
+        if (a < b && !shared.has(k)) solid[find(t)] = find(edges.get(key(b, a))!);
+      }
+      const volumes = new Map<number, number>();
+      for (let t = from; t < to; t++) {
+        if (((t - from) & (STEP - 1)) === STEP - 1) yield;
+        const one = find(t - from);
+        volumes.set(one, (volumes.get(one) ?? 0) + under(t));
+      }
+      for (const v of volumes.values()) if (v * Math.sign(volume) <= FLAT) closed = false;
     }
   }
   return { closed, volume };
@@ -144,9 +265,6 @@ export function solidCheck(m: SightMesh, i: number): { closed: boolean; volume: 
   if (to <= from) return { closed: false, volume: 0 };
   return shell((v, axis) => m.vertices[v * 3 + axis], m.indices, from, to);
 }
-
-/** Below this a closed piece counts as flat, m³. */
-const FLAT = 1e-9;
 
 /**
  * Welds, splits, checks and fixes the parts. Each part is nine numbers per triangle (three vertices, world metres),

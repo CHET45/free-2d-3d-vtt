@@ -24,7 +24,7 @@ export interface TurnCall { now: Id | null; next: Id | null }
 /**
  * Read from what this viewer was sent and nothing else, so it cannot tell of a figurine he does not see: one between him and
  * the figurine that goes leaves the words as they are. After the last of the list comes its first, in the next round.
- * One that has fallen still counts: whether the turn steps over it hangs on what other players know (server/ops.ts
+ * One that has fallen still counts: whether the turn steps over it hangs on what other players know (shared/view.ts
  * `stepsOver`), and this page does not promise what it cannot tell.
  */
 export function turnCall(queue: TurnQueueView | undefined, mine: (id: Id) => boolean): TurnCall {
@@ -45,6 +45,24 @@ export function fallenHere(s: FallSource, id: Id): boolean {
   if (!tok) return false;
   const hp = s.hpOf({ char: tok.char, token: id });
   return tok.down === true || (hp !== null && hp.hpMax > 0 && hp.hp <= 0);
+}
+
+/**
+ * The names of the one who goes and of the one after him, as a screen that only watches says them; '' for nobody. Read from
+ * what it was sent alone, as the strip of a player is: one between them that it does not know leaves the words as they are.
+ * A fallen foe is passed over when the server says so (`over` of `TurnQueueView`). One it will stop at, though the screen
+ * sees him lie, is not named: that would tell the room that somebody at the table does not know of it.
+ */
+export function turnNames(s: FallSource & Pick<TableStore, 'charOf' | 'nameOf'>, queue: TurnQueueView | undefined): { now: string; next: string } {
+  const i = queue?.at == null ? -1 : queue.list.findIndex((x) => x.token === queue.at);
+  if (!queue || i < 0) return { now: '', next: '' };
+  const name = (x: TurnQueueView['list'][number]): string => x.known?.name ?? s.nameOf(x.token);
+  const foeDown = (x: TurnQueueView['list'][number]): boolean => {
+    const c = s.charOf(x.token);
+    return c !== undefined && c.kind !== 'pc' && c.owner === null && fallenHere(s, x.token);
+  };
+  const after = [...queue.list.slice(i + 1), ...queue.list.slice(0, i)].find((x) => x.over !== true);
+  return { now: name(queue.list[i]), next: after === undefined || foeDown(after) ? '' : name(after) };
 }
 
 /** One lasting thing on a figurine as its chip shows it. */

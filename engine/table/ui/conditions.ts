@@ -92,6 +92,10 @@ export function dying(table: Table, target: Target): boolean {
   return h !== null && deathSavesShown(h.hp()) && deathEnd(h.deathSaves()) === '';
 }
 
+/** What the game master reads at «Невидим»: the condition hides nobody from the players. */
+const onlyMark = (table: Table, id: string): string =>
+  (table.role === 'gm' && id === 'invisible' ? t('Это отметка. Чтобы игроки не видели фигурку, выберите в её меню «Скрыть от игроков»') : '');
+
 /** A whole number of rounds as typed, within the limits; null for an empty field, undefined for anything else. */
 export function readRounds(text: string): number | null | undefined {
   const t = text.trim();
@@ -160,7 +164,7 @@ export function openConditionPicker(table: Table, at: Element, h: ConditionHolde
           @input=${(e: Event) => setTerm((e.currentTarget as HTMLInputElement).value)}
           @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && name?.value.trim() && own()} ${refTo((el) => (rounds = el))}></div>
       ${full ? html`<p class="sh-pop-hint">${t`Не больше ${LIMITS.conditions} состояний.`}</p>` : nothing}
-      <div class="cond-list">${CONDITIONS.filter((k) => !on.has(k.id)).map((k) => html`<button class="sh-chip cond-pick" type="button" ?disabled=${full}
+      <div class="cond-list">${CONDITIONS.filter((k) => !on.has(k.id)).map((k) => html`<button class="sh-chip cond-pick" type="button" ?disabled=${full} title=${onlyMark(table, k.id) || nothing}
         @click=${() => put(k.id, term())}>${k.name}</button>`)}</div>
       <div class="cond-own">
         <input class="inp cond-name" aria-label=${t('Своё состояние')} placeholder=${t('Своё: «Горит»')} maxlength=${LIMITS.label}
@@ -206,6 +210,7 @@ function openCondition(table: Table, at: Element, h: ConditionHolder, id: string
     const n = cond.n ?? 0;
     return html`<div class="cond-pop">
       <b>${conditionName(id)}</b>
+      ${onlyMark(table, id) ? html`<p class="sh-pop-hint">${onlyMark(table, id)}</p>` : nothing}
       ${counted
         ? html`<div class="cond-row"><span class="sp">${t('Степень')}</span>
             <button class="sh-btn cond-step" type="button" aria-label=${t('Убавить')} ?disabled=${n <= LIMITS.conditionN[0]} @click=${() => send({ n: n - 1 }, false)}>−</button>

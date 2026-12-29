@@ -208,6 +208,9 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       const ran = queued(() => handle(socket, event, raw, ack)) as Promise<Handled | void>;
       const answering = ran.then(async (h) => {
         if (!h) return;
+        const now = socket.data.actor;
+        // a name put right: the characters came along, and so do the answers his page may still ask for
+        if (event === 'rename' && now.role === 'player' && ((h.result as { carried?: number }).carried ?? 0) > 0) answered.moved(sender, `p:${now.key}`);
         if (rid !== null && onlyOnce(event, raw) && isPlainObject(h.result) && h.result.ok === true) {
           if (h.kept) void h.kept.then(() => answered.done(sender, key));
           else answered.done(sender, key);

@@ -12,11 +12,12 @@ const { createFloors } = await import('../../engine/floors/core.ts');
 
 const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
 
-async function setup() {
+async function setup(dress = () => {}) {
   const b = tableBench();
   const { ctx } = b.app;
   const root = document.createElement('div');
   document.body.appendChild(root);
+  dress(root);
   let view = { x: 15, z: 11.25, scale: 20 };
   const frames = new Set();
   Object.assign(ctx, {
@@ -156,4 +157,67 @@ test('a gesture the browser cancels gives the figurine back: to its start, or to
     assert.deepEqual(s.b.table.store.token('t-rin').p, to);
     assert.deepEqual(s.b.socket.requests('token:move').filter((r) => r.final).map((r) => r.p), [to]);
   }
+});
+
+test('a double click on the own figurine opens its sheet, on the empty map nothing', async () => {
+  const heard = {};
+  let above = null;
+  let canvas = null;
+  const create = document.createElement.bind(document);
+  const s = await setup((root) => {
+    const top = create('canvas');
+    top.className = 'map2d-tools';
+    top.addEventListener = (type, fn) => void (heard[type] = fn);
+    root.appendChild(top);
+    canvas = top;
+    // a press that takes a figurine never reaches the canvas's own listeners: input.ts stops it there
+    root.addEventListener = (type, fn) => void (type === 'pointerdown' && (above = fn));
+  });
+  const opened = [];
+  s.b.table.openSheet = (o) => void opened.push(o);
+  const [x, y] = s.b.app.ctx.toScreen(15.75, 11.25);
+  const press = () => above({ button: 0, target: canvas, clientX: x, clientY: y });
+  press();
+  press();
+  heard.dblclick({ button: 0, clientX: x + 200, clientY: y });
+  assert.deepEqual(opened, []);
+  localStorage.setItem('dnd3d-char:аня', 'rin');
+  heard.dblclick({ button: 0, clientX: x, clientY: y });
+  assert.deepEqual(opened, [{ char: 'rin', token: 't-rin' }]);
+  // the first of two quick clicks used an ability or put a drawing down: the second is a click of its own
+  const { input } = s.b.app.ctx;
+  input.mode = () => 'aim';
+  press();
+  input.mode = () => null;
+  press();
+  heard.dblclick({ button: 0, clientX: x, clientY: y });
+  assert.equal(opened.length, 1);
+});
+
+test('a right click past every figurine asks for the menu of the spot; a right drag, a tool and a figurine do not', async () => {
+  const heard = {};
+  const s = await setup((root) => {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'map2d-tools';
+    canvas.addEventListener = (type, fn) => { heard[type] = fn; };
+    root.appendChild(canvas);
+  });
+  const { ctx } = s.b.app;
+  const spots = [];
+  const menus = [];
+  s.b.table.slots.mapMenu = (x, y) => spots.push([x, y]);
+  s.b.table.records.figurineMenu = (id) => menus.push(id);
+  const right = (x, y, to = x) => {
+    heard.pointerdown({ button: 2, clientX: x, clientY: y });
+    heard.pointerup({ button: 2, clientX: to, clientY: y });
+  };
+  const [x, y] = ctx.toScreen(15.75, 11.25);
+  right(x + 200, y);
+  assert.deepEqual(spots, [[x + 200, y]]);
+  right(x + 200, y, x + 240);
+  right(x, y);
+  assert.deepEqual(menus, ['t-rin']);
+  ctx.input.mode = () => 'ruler';
+  right(x + 200, y);
+  assert.equal(spots.length, 1);
 });

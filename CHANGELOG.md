@@ -86,6 +86,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   on a door opens it also when a figure stands there, and a pinch that begins on a figure zooms the view and leaves the figure.
 - “Set up the map” offers back the changes you had not saved when the page was reloaded, counts the cells of a square after it
   is drawn, and puts a door at the end of a passage, where it used to answer “Too narrow”.
+- The name of a place steps aside for the name, the conditions and the open plate of a figure that stands under it.
 
 **3D scenes**
 
@@ -96,9 +97,12 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   before the chosen figure opens in a round window, which shows no more than the character has seen. No code and no restart.
 - **Fog of war** (“Settings” → “Fog of war”) now works for the players: a figure or a thing behind a wall is not sent to a
   player until one of their characters sees it. Rooms nobody has been to are dark, what was seen before is dim, and a pale
-  trace stands where an enemy went out of sight. The game master looks through the eyes of any character. If the switch was on
+  figure stands where an enemy went out of sight. The game master looks through the eyes of any character. If the switch was on
   already, look at the table through a player's page before the game. After a new version the players' scene stays dark until
   the game master's page opens: that page works the sight out.
+- **What was explored on a 3D scene stays** when an update of the table, this one too, or a change of the level while the table
+  was closed makes the walls or the cells of sight otherwise. If a part of it cannot be carried over, it is dark again until the
+  characters look there, and a message tells the game master how many cells that was.
 - **Darkness** under it (“It is dark here”: never, at night, always). In the dark a character sees as far as you set, and
   beyond that only what is lit. Light passes through neither walls nor closed doors.
 - **A move through a wall.** When a player leads a figure through one, the game master gets a line with “Restore” (the figure
@@ -118,7 +122,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - A figure led by hand stays on the floor: it does not hop onto a cut wall, a railing or a table. To put one on a table, tick
   “Can be walked on” in the table's card, or use “On a wall” in the tools. A click no longer reaches a figure through a floor
   or a wall that stands.
-- A click takes what is drawn first: a door before a figure is a door, and the figure is taken by its name. The card of a door
+- A click takes what is drawn first: a door before a figure is a door, however near behind it the figure stands, and the figure is taken by its name. The card of a door
   closes when the player's figure that stood by it walks away.
 - Figures stand in a soft shadow on any graphics setting. Graphics settings raised by hand work without a reload, and when the
   browser drops the graphics, the page comes back on “Low” by itself.
@@ -163,6 +167,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **An item gives its ability.** The card of an item in “Inventory” has “What the item gives”: an ability, which the game
   master chooses, an attack, a counter and bonuses. The player uses it from the bottom panel while the item is in hand or
   worn; before, a player could not use such an ability at all.
+- **Items give bonuses.** “What the item gives” has “+ bonus”: Defense +2 of a shield counts while it is worn or in hand. An item
+  put in the bag no longer says “worn”, and a wrong quantity has a red frame.
 - **Update the workshop page with the table**: an archive of a character with the ability of an item does not open in an older
   workshop.
 - **The archive you give a player keeps your secrets**: the abilities only the game master uses are no longer in it, and when
@@ -174,6 +180,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 **The game master**
 
+- **`Delete` takes the chosen figures off the scene**, and on a flat map a double click on a figure opens its sheet. Ctrl+Z
+  brings the figures back, with what they held.
+- At the condition “Invisible” the game master reads that it is only a mark, and where to hide a figure from the players.
 - **One Ctrl+Z**, and “↶” at the top for a tablet: it takes back the last step of any kind, whole. What a player changed since
   stays.
 - **Asking for a roll**: “Party” → “Ask for a roll” picks players and a skill, a save, a check or a formula. Each gets a
@@ -196,7 +205,8 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   player knows of is passed over without a word to them.
 - **A break for the players.** One switch holds every figure, ability and door of the players until it is over.
 - **The table on a television.** “Players” → “Screen for a television” makes a link for a big screen in the room: the scene as
-  all the players' characters see it together, whose turn it is, open rolls and shown pictures in large letters.
+  all the players' characters see it together, whose turn it is and who goes next, open rolls and shown pictures in large
+  letters. In a crowd the conditions of a figure give way to the names.
 - **From scene to scene in one piece.** Every page shows a calm curtain and goes to the next scene by itself. You play on
   while that scene is made ready, and “Stay here” calls the change off. With “With the party” ticked the players' figures come
   out at the entrance. If the new scene does not start, everybody is where they were.
@@ -238,6 +248,19 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   the arm does reach. Before, such a player took or threw it from anywhere on the map, even out of another hand. If your
   players are used to that, tick “Players may move it from afar” on the card of the thing on a flat map, or “move it” in the
   line “Players” of its card in 3D.
+- **The habits of other tables.** The line of the log knows `/r 1d20+5`, `/gr` (for the game master), `/sr` (for yourself) and
+  `/w Name text`; before, all of them went to everyone as plain messages, a whisper too. `/em opens the door` puts the name
+  of the character before the words. An unknown command is not sent, nor a whisper to a name several people go by, or with
+  another’s name in brackets (`/w Wolf (Anna)` when the wolf is Boris’s): the table shows how to say which. A slip beside the
+  word (`//w`, `/w:`, `\w`) keeps the line in the field too. The quick start has a table for those who come from Roll20 or
+  Foundry.
+- **A right click on the map past every figure**, or a finger held there, opens a menu of the spot: a mark for everybody, and
+  “Place here” for a player whose figure is not on the scene yet. The game master puts a figure there or turns the players'
+  maps to it with “Show this spot to the players”.
+- **A file dropped on the page** no longer opens in place of the table. Dropped on a button that asks for a file, it is taken
+  as if chosen there; anywhere else a line says where files go. The game master may drop a picture on the map itself: a menu
+  asks whether it is a new figure on that spot, a portrait, a new flat map or something to show to the players, who see
+  nothing before the press.
 - **Dice as people write them**: “2д6”, “д20” and “д%” are understood too.
 - An ability that lacks a counter says which one and where to add it, before the aim.
 - The sheet calls its list “Abilities”; “Techniques” stays at a table with cursed energy.
@@ -252,15 +275,17 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   counted a second time when it is sent again. A link that hangs is told of within ten seconds or so.
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
-  mix up what was typed.
+  mix up what was typed: what one player began waits in this tab for his name, and a line not sent because of it is told of.
 - **A recording outlives a fall of the server**: the session goes on by itself when its last event is not older than two
   hours. A recording that stopped reaching the disk is said to the game master at once.
 - **A server that falls** in the middle of a game starts again by itself on the same scene and tells the game master. What its
   window said stays in `server/server.log`, without the keys.
 - “Return to the start” on a scene the table left and came back to in the same session returns it to the start of the session;
   before, it returned it to the moment the table came back. The question names the other scenes of the evening, which it
-  leaves as they are. On a 3D scene the party that came in the middle of the session stays, and the fog keeps no pale figures
-  of what is gone. A scene removed in the console brings the start of its last session back with it.
+  leaves as they are. On a 3D scene the party that came in the middle of the session stays; with the fog of war what was
+  explored during the session is dark again, and the fog keeps no pale figures of what is gone. A session begun before the
+  update leaves what was explored as it is, and the question says so. A scene removed in the console brings the start of its
+  last session back with it.
 - **When the address of the table changes** during the game, the game master is told to send the players the new link, and a
   link through the internet that is no more is asked for anew.
 - **One campaign, one server.** A server that lost a shared campaign to another one tells the game master and stops instead of
@@ -299,6 +324,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A level made in Blender** in a scene of code: `assets`, `b.asset` and `k.model`
   ([docs/en/authoring.md](docs/en/authoring.md)). A `.glb` may have 2,000,000 triangles, 4,096 parts and 250 MB;
   `node tools/sight.mjs <scene> --check` tells the numbers before the game.
+- The check of abilities and the workshop warn when an ability hides a figure for more than a second.
 - When a part of a scene breaks during the game, that part alone stops, and the game master reads which one it was. With
   `--dev` a card shows the error with the file and the line, and the camera stays where it was when a saved file reloads the
   page. A scene that does not open leaves the list of the other scenes at hand.

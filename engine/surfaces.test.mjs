@@ -68,7 +68,7 @@ function hall() {
 const FEET = { feet: true };
 const level = (p, y, text) => assert.ok(p && Math.abs(p.y - y) < 1e-5, `${text ?? ''} ${p?.y}`);
 const near = (p, [x, y, z], text) => assert.ok(p && Math.hypot(p.x - x, p.y - y, p.z - z) < 0.02, `${text ?? ''} ${p && p.toArray().map((n) => n.toFixed(2))}`);
-const figure = (id, x, y, z, over = {}) => ({ id, feet: new THREE.Vector3(x, y, z), height: 1.75, radius: 0.3, plate: null, own: false, selected: false, ...over });
+const figure = (id, x, y, z, over = {}) => ({ id, feet: new THREE.Vector3(x, y, z), height: 1.75, radius: 0.3, thick: 0.3, plate: null, own: false, selected: false, ...over });
 
 test('a figurine lands on floors, stairs, the gallery and a thing one walks on, as before', () => {
   const { s, at } = hall();

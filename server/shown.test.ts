@@ -129,6 +129,47 @@ test('the file keeps a text as it keeps a picture; a line with neither is refuse
   assert.deepEqual(parseShown({ v: 1, shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }), { ok: true, value: { deck: [], shown: [{ ...at, asset: LETTER, title: 'Письмо' }] }, warnings: [] });
 });
 
+test('every page of the GM knows that something he showed is still on the screens, one opened later too, until he takes it off', async () => {
+  const root = scratch('shown-up');
+  const campaignDir = path.join(root, 'campaign');
+  writeCampaign(campaignDir, { chars: [] });
+  const start = () => startTable({ campaignDir, stateDir: path.join(root, 'state') });
+  let t = await start();
+  const open: Client[] = [];
+  const enter = async (gm: boolean): Promise<Client> => {
+    const c = gm ? await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE }) : await connectClient(t.url, { role: 'player', name: 'Мио', protocol: PROTOCOL });
+    await c.sync();
+    open.push(c);
+    return c;
+  };
+  const told = (c: Client) => c.all('picture:up').map(([on]) => on);
+  try {
+    let gm = await enter(true);
+    const mio = await enter(false);
+    assert.equal('pictureUp' in gm.snapshot, false);
+    assert.ok((await gm.request('picture:show', { title: 'Письмо', text: 'Приходите', to: ['Мио'] })).ok);
+    const other = await enter(true);
+    assert.deepEqual([told(gm), other.snapshot.pictureUp], [[true], true]);
+    assert.ok((await other.request('picture:hide', {})).ok);
+    await gm.sync();
+    assert.deepEqual([told(gm), told(mio), 'pictureUp' in mio.snapshot], [[true, false], [], false]);
+    // a line taken off the journals takes it off as well, and a restart changes nothing
+    assert.ok((await gm.request('picture:show', { title: 'Письмо', text: 'Приходите', to: null })).ok);
+    for (const c of open.splice(0)) c.close();
+    await t.close();
+    t = await start();
+    gm = await enter(true);
+    assert.equal(gm.snapshot.pictureUp, true);
+    const line = gm.snapshot.journal!.filter((e) => e.kind === 'picture').at(-1)!;
+    assert.ok((await gm.request('picture:forget', { id: line.id })).ok);
+    await gm.sync();
+    assert.deepEqual(told(gm), [false]);
+  } finally {
+    for (const c of open) c.close();
+    await t.close();
+  }
+});
+
 test('a page that connects a moment after the show gets it over the page too, until the GM takes it off', async () => {
   const root = scratch('shown-late');
   const campaignDir = path.join(root, 'campaign');

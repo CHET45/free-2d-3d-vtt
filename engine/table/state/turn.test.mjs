@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chipDetails, lastingChips, roundLabel } from './turn.ts';
+import { chipDetails, lastingChips, roundLabel, turnNames } from './turn.ts';
 
 const LOOK = { kind: 'standee', color: '#c8644a', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
 const sheet = (id, name, owner, over = {}) => ({ view: 'sheet', rev: 1, id, kind: 'pc', unique: true, owner, name, look: LOOK, conditions: [], ...over });
@@ -30,6 +30,23 @@ function source({ me = { role: 'player', name: 'Аня' }, tokens, chars, round 
 test('roundLabel: «Раунд 3», «Р3» on a phone', () => {
   assert.equal(roundLabel(3), 'Раунд 3');
   assert.equal(roundLabel(3, true), 'Р3');
+});
+
+test('who goes and who goes after him, for a screen that watches: names, over the end of the list, past the fallen foes', () => {
+  const chars = [card('rin', 'Рин', 'Аня'), { ...card('gob', 'Гоблин', null), kind: 'npc' }, card('grom', 'Гром', 'Боря')];
+  const tokens = [token('t-rin', 'rin'), token('t-gob', 'gob', { down: true }), token('t-grom', 'grom', { down: true })];
+  const src = { ...source({ chars, tokens }), hpOf: () => null, nameOf: (id) => chars.find((c) => `t-${c.id}` === id)?.name ?? '' };
+  const names = (at, list) => { const r = turnNames(src, { at, list: list.map((token) => (typeof token === 'string' ? { token } : token)) }); return [r.now, r.next]; };
+  const gob = { token: 't-gob', over: true };
+  assert.deepEqual(names('t-rin', ['t-rin', gob, 't-grom']), ['Рин', 'Гром'], 'the server passes the fallen foe over, a player\'s character it does not');
+  assert.deepEqual(names('t-grom', ['t-rin', gob, 't-grom']), ['Гром', 'Рин']);
+  assert.deepEqual(names('t-rin', ['t-rin', gob]), ['Рин', '']);
+  assert.deepEqual(names('t-rin', ['t-rin', 't-gob', 't-grom']), ['Рин', ''], 'it will stop at him: who goes next is not said, for his name would tell that not everybody saw him fall');
+  const known = { token: 'far', known: { name: 'Огр', look: LOOK, portrait: null } };
+  assert.deepEqual(names('t-rin', ['t-rin', known]), ['Рин', 'Огр'], 'met before and out of sight, as on the strip of a player');
+  assert.deepEqual(names('far', ['t-rin', known]), ['Огр', 'Рин']);
+  assert.deepEqual(names(null, ['t-rin', known]), ['', '']);
+  assert.deepEqual(turnNames(src, undefined), { now: '', next: '' });
 });
 
 test('the dance reads 1/2, then 2/2; details name what, from whom, since which round, what is left; its owner may take it off', () => {

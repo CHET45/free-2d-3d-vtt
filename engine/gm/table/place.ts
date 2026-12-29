@@ -7,6 +7,7 @@ import type { Look, Vec3 } from '../../../shared/model.ts';
 import type { TableHost } from '../../table/host.ts';
 import type { Table } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
+import { takePlace } from './place-here.ts';
 import { t } from '../../../shared/i18n.ts';
 
 export interface PlaceRequest {
@@ -79,8 +80,8 @@ export const hiddenBox = (off: boolean, title = t('Игроки не увидя�
           setPlaceHidden((e.target as HTMLInputElement).checked);
         }}> ${t('Скрытно')}</label>`;
 
-/** Enters the client's placing mode (`PLACE_TOKEN_MODE`) for one request. */
-export type Placer = (req: PlaceRequest) => void;
+/** Enters the client's placing mode (`PLACE_TOKEN_MODE`) for one request; `at`: the spot is chosen already, and the group goes there at once. */
+export type Placer = (req: PlaceRequest, at?: Vec3) => void;
 
 const placers = new WeakMap<Table<TableHost>, Placer>();
 
@@ -90,8 +91,11 @@ export function setPlacer(table: Table<TableHost>, placer: Placer): void {
 }
 
 /** Starts placing on this page; a page that gave no placer says so instead. */
-export function placeTokens(table: Table<TableHost>, req: PlaceRequest): void {
+export const placeTokens = (table: Table<TableHost>, req: PlaceRequest): void => placeTokensAt(table, req, takePlace(table));
+
+/** The same at a spot known already, where they stand at once. */
+export function placeTokensAt(table: Table<TableHost>, req: PlaceRequest, at: Vec3 | undefined): void {
   const placer = placers.get(table);
-  if (placer) placer(req);
+  if (placer) placer(req, at);
   else table.toast(t('На этой странице фигурку на сцену не поставить'));
 }

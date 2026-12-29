@@ -126,7 +126,8 @@ scene of your own for the game.
 
 Better not: make a copy of the campaign before you update and open that one with the older program. Versions 0.1.0 and 0.2.0
 do open a newer campaign, name in **Settings** the files they did not read whole, and keep almost everything they do not
-know. But they do not warn you of this:
+know. On 3D scenes with the fog of war a part of what was explored, up to a fifth, is dark again until the characters look
+there. But they do not warn you of this:
 
 - **Floors and darkness.** The older program does not know them. On the map the players see the figures of other floors too,
   and what the darkness hid.
@@ -157,5 +158,11 @@ know. But they do not warn you of this:
 - **The example scene.** `example-2d` now has walls: a player without a figure sees it dark.
 - **Return to the start** also brings back the doors and the explored part of the map. If the session began before the
   update, the doors and what was explored stay as they are.
+- **Return to the start** on a 3D scene with the fog of war brings back what was explored as well. If the session began before
+  the update, it stays as it is, and the question before the return says so.
+- **What was explored on 3D scenes with the fog of war.** The cells of sight are made otherwise now, so the table carries what was
+  explored over to the new ones when a scene is first opened. Most of it goes over if the folder `sight` of the campaign is there.
+  Without it a part, up to a fifth, is dark again until the characters look there. A message tells the game master how many cells
+  did not go over.
 - **Return to the start** used to refuse when any character had a warning on the sheet, a model not chosen for example.
   Now it works.

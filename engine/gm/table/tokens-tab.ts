@@ -33,7 +33,7 @@ import { t } from '../../../shared/i18n.ts';
 export const NPC_COLORS: readonly string[] = ['#c8644a', '#d64545', '#e0a030', '#5aa34a', '#2fa5a0', '#3d7dd6', '#8a5cd6', '#8a8378'];
 const COLOR_NAMES = [t('Терракотовый'), t('Красный'), t('Янтарный'), t('Зелёный'), t('Бирюзовый'), t('Синий'), t('Фиолетовый'), t('Серый')];
 const QUICK_MAX = 12;
-const DEFAULT_HP = '10';
+export const DEFAULT_HP = '10';
 const CONFIRM_MS = 3_000;
 const collator = new Intl.Collator('ru', { numeric: true });
 

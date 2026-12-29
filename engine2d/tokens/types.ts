@@ -48,6 +48,8 @@ export interface TokenLayer2d {
   onDraw(fn: (f: DrawFrame) => void): () => void;
   /** The plates that stand under their discs on this frame, CSS pixels: the chips of the lasting effects keep clear of them. */
   platesUnder(): ReadonlyArray<{ id: Id; x: number; y: number; w: number; h: number }>;
+  /** Every plate to be read on this frame. */
+  platesShown(): ReadonlyArray<{ id: Id; x: number; y: number; w: number; h: number }>;
   /** The figurine in hand (dragged) now, or null. */
   held(): Id | null;
   /** Where the figurine in hand was taken from, metres. */

@@ -134,12 +134,38 @@ export function mountCopies2d(table: Table<App2d>, tokens: Pick<TokenLayer2d, 'i
   });
 }
 
-/** Enters the 'place-token' mode on a 2D map. One click places the whole group; Shift+click keeps the mode. */
-export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
+/** The spot chosen before the figurine (place-here.ts), ringed until it is taken. */
+export function ringSpot2d({ ctx }: Pick<Table<App2d>, 'ctx'>, p: Vec3): () => void {
+  const off = ctx.addDraw('tools', (g, f) => {
+    if (ctx.floors.of(p[1]) !== ctx.floors.of(ctx.floors.now().y)) return;
+    const [sx, sy] = f.toScreen(p[0], p[2]);
+    g.beginPath();
+    g.arc(sx, sy, Math.max(6, discRadius(1, ctx.map.grid.step) * f.view.scale), 0, Math.PI * 2);
+    g.lineWidth = 3;
+    g.strokeStyle = '#ffd27a';
+    g.setLineDash([8, 5]);
+    g.stroke();
+    g.setLineDash([]);
+  });
+  ctx.markDirty('tools');
+  return () => {
+    off();
+    ctx.markDirty('tools');
+  };
+}
+
+/** Enters the 'place-token' mode on a 2D map. One click places the whole group; Shift+click keeps the mode. `at`: they stand there now, without the mode. */
+export function startPlacing2d(table: Table<App2d>, req: PlaceRequest, at?: Vec3): void {
   const { ctx } = table;
   const count = Math.min(LIMITS.tokensPerAdd, Math.max(1, Math.round(req.count) || 1));
   const cells = cellsOf(req.look?.scale);
   const group = req.figures?.map((f) => ({ x: f.at[0], z: f.at[2], cells: cellsOf(f.look?.scale), color: f.look?.color ?? req.color }));
+  const spotsAt = (x: number, z: number, free: boolean): Array<[number, number]> =>
+    (group ? arrangedSpots(ctx, x, z, group, free) : spotsAround(ctx, x, z, count, cells, free));
+  if (at) {
+    void req.commit(spotsAt(at[0], at[2], false).map(([x, z]): Vec3 => [x, at[1], z]));
+    return;
+  }
   /** The walls of the floor looked at, for a group: one of it may land behind them. */
   let walls: Seg[] = [];
   let wallsOf: string | null | undefined;
@@ -167,10 +193,7 @@ export function startPlacing2d(table: Table<App2d>, req: PlaceRequest): void {
     hinted = performance.now();
     ctx.ui.flashHint((said = instruction()));
   };
-  const spots = (px: number, py: number, alt: boolean): Array<[number, number]> => {
-    const [x, z] = ctx.toMap(px, py);
-    return group ? arrangedSpots(ctx, x, z, group, alt) : spotsAround(ctx, x, z, count, cells, alt);
-  };
+  const spots = (px: number, py: number, alt: boolean): Array<[number, number]> => spotsAt(...ctx.toMap(px, py), alt);
 
   const offDraw = ctx.addDraw('tools', (g, f) => {
     if (!pointer) return;

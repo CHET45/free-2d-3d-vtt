@@ -14,7 +14,8 @@ const { attachHpFloats } = await import('./hp-floats.ts');
 const LOOK = { kind: 'figure', color: '#3366cc', scale: 1, figure: null, image: null, model: null, standee: null, modelYaw: 0 };
 const EFFECT = { id: 'e1', block: { type: 'code', effect: 'contour' }, color: '#ffffff', t0: 0, seed: 1, name: 'Туман', by: 't-foe', ends: null };
 
-test('by another\'s figurine whose name an effect took nothing tells its place; the own one keeps its chips', async (t) => {
+/** A 3D page with the figurines' layer and a camera, its frames held in `frames`. */
+function page() {
   dom.reset();
   const b = tableBench({ role: 'player' });
   const { ctx } = b.app;
@@ -28,6 +29,11 @@ test('by another\'s figurine whose name an effect took nothing tells its place; 
   Object.assign(ctx.renderer, { domElement: canvas, capabilities: { getMaxAnisotropy: () => 16 }, compileAsync: async (o) => o });
   ctx.rig.camera.updateMatrixWorld();
   attachTokens(b.table);
+  return { b, ctx, frames };
+}
+
+test('by another\'s figurine whose name an effect took nothing tells its place; the own one keeps its chips', async (t) => {
+  const { b, ctx, frames } = page();
   const chips = attachLastingChips(b.table);
   const floats = attachHpFloats(b.table);
   t.after(() => {
@@ -54,4 +60,36 @@ test('by another\'s figurine whose name an effect took nothing tells its place; 
   dom.flush();
   assert.deepEqual(frame(true), [false, true, 0]);
   assert.deepEqual(frame(false).slice(0, 2), [true, true]);
+});
+
+test('on a television in 3D the number of a row is not shown on the figurine that stands before its own', async (t) => {
+  t.after(() => document.documentElement.classList.remove('tv'));
+  const { b, ctx, frames } = page();
+  document.documentElement.classList.add('tv');
+  const chips = attachLastingChips(b.table);
+  t.after(() => chips.dispose());
+  ctx.rig.camera.position.set(0, 8, 12);
+  ctx.rig.camera.lookAt(0, 0, 0);
+  ctx.rig.camera.updateMatrixWorld();
+  const rin = (z) => token('t-rin', 'rin', { p: [0, 0, z] });
+  b.connect(snapshot({
+    chars: [sheet('rin', 'Рин', { look: LOOK }), card('foe', 'Гоблин', { kind: 'npc', hp: null, look: LOOK })],
+    tokens: [token('t-foe', 'foe', { p: [0, 0, 0], effects: [EFFECT, { ...EFFECT, id: 'e2', name: 'Метка' }] }), rin(-3)],
+  }));
+  await settle();
+  const { manager } = tokenLayer(ctx);
+  /** Whether the row of the foe is there with Рин before it, her middle where the row would stand, or behind it. */
+  const shown = (z) => {
+    manager.move('t-rin', [0, 0, z], 0, { snap: true });
+    for (const f of frames) f.tick?.(1 / 60, 0);
+    for (const f of frames) f.place?.(1366, 768);
+    return !document.querySelector('.lc-row[data-token="t-foe"]').hidden;
+  };
+  assert.equal(shown(-3), true);
+  const y = (v) => v.project(ctx.rig.camera).y;
+  const feet = y(new THREE.Vector3(0, 0, 0)) - 0.03;
+  let z = 0;
+  while (z < 6 && (manager.move('t-rin', [0, 0, z], 0, { snap: true }), y(manager.handle('t-rin').anchor('chest', new THREE.Vector3(), false)) > feet)) z += 0.05;
+  assert.ok(z > 0 && z < 6, String(z));
+  assert.equal(shown(z), false);
 });

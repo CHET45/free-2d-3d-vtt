@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Vec3 } from '../shared/model.ts';
 import type { SightBox } from '../shared/sight/boxes.ts';
+import { CELL_RULES } from '../shared/sight/cells.ts';
 import { createSight } from '../shared/sight/sight.ts';
+import { sceneKit } from '../shared/sight/testkit.ts';
 import { bitCount, createCellEngine, hasBit, idsOf, remapKeys } from './fog-cells.ts';
 import type { FromCells, ToCells } from './fog-cells.ts';
 import { unpackKeys } from './fog-keys.ts';
@@ -55,6 +57,23 @@ describe('the cell engine of the fog', () => {
     assert.deepEqual([...c.added], [...b.visible]);
   });
 
+  test('explored space put in the place of another: what is not in it is forgotten, and every character named gets its copy', () => {
+    const engine = createCellEngine();
+    const chars = [{ id: 'c1', keys: new Float64Array(0) }];
+    assert.deepEqual(engine.handle({ t: 'load', cellsId: 'a', chars }), [], 'without a table its build brings them');
+    const ready = run(engine, { t: 'build', cellsId: 'a', hash: 'h', triangles: tris, occluders: [], splitters: [], parts: [] });
+    if (ready.t !== 'ready') return;
+    const seen = run(engine, { t: 'see', char: 'c1', seq: 1, eyes: [eye(1, 1)], passed: [] });
+    if (seen.t !== 'seen') return;
+    const keys = Float64Array.from(seen.visible, (i) => ready.keys[i]);
+    run(engine, { t: 'see', char: 'c1', seq: 2, eyes: [eye(9, 4)], passed: [] });
+    run(engine, { t: 'see', char: 'c3', seq: 1, eyes: [eye(9, 4)], passed: [] });
+    const out = engine.handle({ t: 'load', cellsId: 'a', chars: [{ id: 'c1', keys }, { id: 'c2', keys: new Float64Array(0) }] });
+    assert.deepEqual(out.map((m) => (m.t === 'copied' ? [m.as, m.cellsId, idsOf(m.bits)] : m.t)), [['c1', 'a', seen.visible], ['c2', 'a', new Uint32Array(0)]]);
+    const packed = run(engine, { t: 'pack', seq: 1 });
+    assert.deepEqual(packed.t === 'packed' ? packed.chars.map((c) => [c.id, c.n]) : null, [['c1', keys.length], ['c2', 0]], 'the third has nothing any more');
+  });
+
   test('a new table (a door that splits cells) carries explored space over by the cells’ centres', () => {
     const engine = createCellEngine();
     run(engine, { t: 'build', cellsId: 'a', hash: 'h', triangles: tris, occluders: [], splitters: [], parts: [] });
@@ -102,6 +121,33 @@ describe('the cell engine of the fog', () => {
     assert.equal(r3.kept + r3.dropped, keys.length);
     assert.ok(r3.kept > keys.length * 0.9, `kept ${r3.kept} of ${keys.length}`);
     assert.equal(bitCount(r3.explored[0].bits), r3.kept);
+
+    // what the old table was built of is at hand: as exactly as from a table held
+    const from = createCellEngine();
+    const r4 = run(from, { t: 'build', cellsId: 'b', hash: 'h', triangles: tris, occluders: [], splitters: [DOOR], parts: [], load: { cellsId: 'a', chars: [{ id: 'c1', keys }], from: { triangles: tris, splitters: [], rules: CELL_RULES } } });
+    const held = run(engine, { t: 'build', cellsId: 'b', hash: 'h', occluders: [], splitters: [DOOR], parts: [] });
+    assert.ok(r4.t === 'ready' && held.t === 'ready');
+    assert.deepEqual(r4.explored, held.explored);
+    assert.ok(r4.dropped < r3.dropped, `${r4.dropped} of ${r3.dropped}`);
+  });
+
+  test('what was explored under the rules of an older version comes over from the table they gave', () => {
+    // a wall with a board 10 cm before a part of it: the first rules had cells on the wall behind the board as well
+    const kit = sceneKit();
+    kit.box([0, -0.2, 0], [6, 0, 4]);
+    kit.box([0, 0, 0], [6, 3, 0.2]);
+    kit.box([1.3, 0.8, 0.3], [2.7, 1.9, 0.32]);
+    const triangles = kit.triangles();
+    const old = createSight(triangles, { splitters: [], rules: 1 }).cells, now = createSight(triangles, { splitters: [] }).cells;
+    assert.ok(old.count > now.count);
+    const load = { cellsId: 'a', chars: [{ id: 'c1', keys: old.keys.slice() }] };
+    const build = { t: 'build', cellsId: 'b', hash: 'h', triangles, occluders: [], splitters: [], parts: [] } as const;
+    const blind = run(createCellEngine(), { ...build, occluders: [], splitters: [], parts: [], load });
+    const told = run(createCellEngine(), { ...build, occluders: [], splitters: [], parts: [], load: { ...load, from: { triangles, splitters: [], rules: 1 } } });
+    assert.ok(blind.t === 'ready' && told.t === 'ready');
+    // all there is now was explored, and all of it still is
+    assert.equal(bitCount(told.explored[0].bits), now.count);
+    assert.ok(bitCount(blind.explored[0].bits) < now.count, 'the keys alone lose some');
   });
 
   test('remapKeys takes the one cell of a voxel and facing and drops a voxel with several', () => {

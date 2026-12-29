@@ -25,6 +25,8 @@ export interface FollowEnv {
   party(): readonly Followed[];
   /** The figurine whose turn it is, when this screen sees it. */
   turn(): Followed | null;
+  /** The others of the order of turns that it sees on their feet. */
+  foes(): readonly Followed[];
   /** The GM holds the players' cameras. */
   locked(): boolean;
   now(): number;
@@ -48,6 +50,9 @@ export const LONGEST_MS = 2600;
 /** What the GM pointed at stays this long, whatever the party does. */
 export const POINTED_MS = 20_000;
 
+/** In a fight those of the order this near to somebody of the party are in the picture with it, metres: about a step and a blow. */
+export const NEAR_M = 12;
+
 /** The floor most of them are on; of two alike the one shown now, else the higher. */
 export function leadFloor(floors: readonly number[], now: number | null): number {
   const count = new Map<number, number>();
@@ -69,8 +74,10 @@ export function createFollow(env: FollowEnv): TvFollow {
   const whom = (): Followed[] => {
     const party = [...env.party()];
     const turn = env.turn();
-    // in a fight the one whose turn it is stands in the picture too
-    if (party.length > 0 && turn !== null && !party.some((f) => f.id === turn.id)) party.push(turn);
+    // in a fight the one whose turn it is stands in the picture too, wherever, and the others of the order near the party
+    const others = party.length === 0 ? [] : env.foes().filter((x) => x.id !== turn?.id && party.some((f) => Math.hypot(...f.p.map((n, i) => n - x.p[i])) <= NEAR_M));
+    if (turn !== null) others.push(turn);
+    if (party.length > 0) party.push(...others.filter((x) => !party.some((f) => f.id === x.id)));
     return party;
   };
   const sign = (list: readonly Followed[]): string => list.map((f) => `${f.id}:${f.p.map((n) => n.toFixed(2)).join()}`).sort().join('|');

@@ -65,6 +65,8 @@ export interface Snapshot {
   encounters?: Encounter[];
   /** GM only: the pictures he has prepared to show; absent: none. */
   deck?: DeckPicture[];
+  /** GM only: a picture or a text he showed this evening has not been taken off the screens. */
+  pictureUp?: true;
   /** What plays at the table; absent: from a server or a replay that has none. */
   sound?: TableSound;
   /** What this player may do for the GM; absent: nothing. */

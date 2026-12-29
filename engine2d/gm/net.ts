@@ -18,6 +18,8 @@ import { isFreshScene, isSetUp, mountScenesTab, postScenes } from '../../engine/
 import { mountAbilitiesTab } from '../../engine/gm/table/abilities/tab.ts';
 import { attachGmTable } from '../../engine/gm/table/gm-table.ts';
 import { mountHeight } from '../../engine/table/height.ts';
+import { mountDropMenu } from '../../engine/gm/drop-menu.ts';
+import { mapRows } from '../../engine/gm/table/map-rows.ts';
 import { PLACE_TOKEN_MODE, setPlacer } from '../../engine/gm/table/place.ts';
 import { mountEffectTools } from '../../engine/gm/table/effect-tools.ts';
 import { mountGmTools } from '../../engine/gm/table/tools.ts';
@@ -29,6 +31,7 @@ import { createToasts, el } from '../../engine/net/ui.ts';
 import { mountViewSwitch } from '../../engine/net/view-switch.ts';
 import { attachRound } from '../../engine/table/round.ts';
 import { createTable } from '../../engine/table/table.ts';
+import { mountMapMenu } from '../../engine/table/ui/map-menu.ts';
 import { keepAwake } from '../../engine/net/awake.ts';
 import { attachAbilities2d } from '../abilities.ts';
 import { attachDoors2d } from '../doors.ts';
@@ -53,7 +56,8 @@ import { mountFogTool2d } from './fog.ts';
 import { mountGroup2d } from './group.ts';
 import { createMapEditor } from './map-editor.ts';
 import { gmObjectBlock, mountObjects2d } from './objects.ts';
-import { mountCopies2d, startPlacing2d } from './place.ts';
+import { bindTakeOff } from '../../engine/gm/table/take-off.ts';
+import { mountCopies2d, ringSpot2d, startPlacing2d } from './place.ts';
 import { attachReplay2d } from './replay.ts';
 import { t } from '../../shared/i18n.ts';
 
@@ -105,7 +109,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   mountUndo(table);
   // the console's button and key G need the table's buttons
   table.hudButtons.addDockButton(CONSOLE_BUTTON);
-  setPlacer(table, (req) => startPlacing2d(table, req));
+  setPlacer(table, (req, at) => startPlacing2d(table, req, at));
   const hosts = attachGmTable(table, shell);
   attachFloors2d(table);
   const tokens = attachTokens2d(table);
@@ -113,6 +117,7 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Высота…» of the figurine's menu
   mountHeight(table);
   mountCopies2d(table, tokens);
+  bindTakeOff(table);
   // Shift: several figurines at once
   const group = mountGroup2d(table, tokens);
   // the figurine's menu sends it, or the group, to another floor
@@ -128,7 +133,18 @@ function attach(ctx: App2d, scene: ScenePage): void {
   // «Время суток», of a map that is dark at night
   if (scene.map.dark === 'night') mountDaytime2d(table, sceneTab);
   // «Камеры и метки» in «Сцена» and the tool «Метка», right after the ruler (mockup #tools)
-  mountGmCamera2d(table, socket, link, sceneTab);
+  const mark = mountGmCamera2d(table, socket, link, sceneTab);
+  const openConsole = (section: string): void => {
+    shell.show(section);
+    ctx.ui.shell.dock.show(CONSOLE_ID);
+  };
+  mountDropMenu(table, { floor: mark.pick, figure: (x, y) => tokens.pick(x, y), open: openConsole });
+  // a right click past every figurine
+  mountMapMenu(table, {
+    mark,
+    floor: mark.pick,
+    rows: mapRows(table, { open: openConsole, ring: (p) => ringSpot2d(table, p), live: () => link.live(), show: (p) => socket.emit('mark', { p, look: true }) }),
+  });
   // «Объекты»: the library and its quick forms, placed on the map from above
   const objects = mountObjects2d(table, shell);
   // «Поставить фигурку» and «Объект или зона»

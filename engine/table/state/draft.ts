@@ -1,6 +1,7 @@
 // What is written to the table and not sent yet, kept by the browser tab: the page loads anew at every move to another
 // scene, in the middle of a word or with the message on its way.
 
+import { t } from '../../../shared/i18n.ts';
 import { nameKey } from '../../../shared/ids.ts';
 import type { DiaryEntry, Id } from '../../../shared/model.ts';
 import type { JournalEntry, SayTo } from '../../../shared/protocol.ts';
@@ -33,13 +34,13 @@ export interface Draft {
   text: string;
   to: SayTo;
   names: string[];
-  /** It was on its way: its request id and the newest line of the journal then ('' for none). */
-  sent?: { rid: string; after: string };
+  /** It was on its way: its request id, the newest line of the journal then ('' for none), and its words when a command stands before them. */
+  sent?: { rid: string; after: string; words?: string };
 }
 
 const isDraft = (v: Partial<Draft> | null): v is Draft => typeof v === 'object' && v !== null && typeof v.text === 'string' && v.text !== ''
   && ['all', 'gm', 'player'].includes(v.to as string) && Array.isArray(v.names) && v.names.every((n) => typeof n === 'string')
-  && (v.sent === undefined || (typeof v.sent?.rid === 'string' && typeof v.sent.after === 'string'));
+  && (v.sent === undefined || (typeof v.sent?.rid === 'string' && typeof v.sent.after === 'string' && ['undefined', 'string'].includes(typeof v.sent.words)));
 
 /** Who writes in this tab: the role too, the GM has no name. */
 export const writer = (me: { role: string; name: string }): string => JSON.stringify([me.role, me.role === 'player' ? nameKey(me.name) : '']);
@@ -60,11 +61,11 @@ export function readDraft(tab: StoreDeps['tab'], who: string): Draft | null {
 /** The message came after all: a line of its sender with its words, later than the newest one of when it was sent. */
 export function arrived(draft: Draft, lines: readonly JournalEntry[], own: (e: JournalEntry) => boolean): boolean {
   if (draft.sent === undefined) return false;
-  const { after } = draft.sent;
+  const { after, words = draft.text.trim() } = draft.sent;
   const from = lines.findIndex((e) => e.id === after) + 1;
   // that line is gone from the journal: which ones are later nobody can say, and an older «ок» is not this one
   if (from === 0 && after !== '') return false;
-  return lines.slice(from).some((e) => e.kind === 'say' && e.text === draft.text.trim() && own(e));
+  return lines.slice(from).some((e) => e.kind === 'say' && e.text === words && own(e));
 }
 
 const LINE_KEY = 'dnd3d-quick';
@@ -95,4 +96,20 @@ export function readLine(tab: StoreDeps['tab'], who: string, char: Id, diary: re
   if (line.sent === undefined || alike(diary, line.text) <= line.sent) return line.text;
   keepLine(tab, who, char, '');
   return '';
+}
+
+/** Enter was pressed while the name was changing, and the page is another player's now: the field emptied, nothing went. */
+export const leftBehind = (from: string, now: string): string => t`Не отправлено: здесь теперь ${now}. Написанное ждёт в этой вкладке под именем «${from}»`;
+
+/** The one who wrote as `from` is `to` from now on, by a name put right: what he began goes along. */
+export function moveDrafts(tab: StoreDeps['tab'], from: string, to: string): void {
+  const draft = leftBy(tab, KEY).get(from);
+  if (draft !== undefined) {
+    leave(tab, KEY, from, null);
+    leave(tab, KEY, to, draft as object);
+  }
+  const lines = linesOf(tab, from);
+  if (Object.keys(lines).length === 0) return;
+  leave(tab, LINE_KEY, from, null);
+  leave(tab, LINE_KEY, to, { lines: { ...linesOf(tab, to), ...lines } });
 }

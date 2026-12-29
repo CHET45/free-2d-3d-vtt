@@ -246,6 +246,86 @@ test('it asks for nothing: every request but the clock is refused, and nothing c
   }
 });
 
+test('of a fallen foe it is told whether the turn will pass him over, and nobody else is told that it is a question', async () => {
+  const r = await room({ kind: 'fog' });
+  try {
+    const ok = async (event: 'turn:set' | 'token:move' | 'token:patch' | 'campaign:patch', req: unknown) => {
+      const res = await r.gm.request(event, req as never);
+      assert.equal(res.ok, true, `${event}: ${JSON.stringify(res)}`);
+      await r.gm.sync();
+      await r.t.table.fog.settled();
+      await sleep(60);
+    };
+    const mio = await r.join({ name: 'Мио' });
+    const katya = await r.join({ name: 'Катя' });
+    const key = await r.link();
+    const tv = await r.tv(key);
+    await ok('campaign:patch', { policy: { showWounds: true } });
+    await ok('turn:set', { op: { kind: 'queue', on: true } });
+    await ok('turn:set', { op: { kind: 'join', tokens: ['t-ilya', 't-shade', 't-rin'] } });
+    for (const [token, init] of [['t-ilya', 20], ['t-shade', 15], ['t-rin', 10]] as const) await ok('turn:set', { op: { kind: 'init', token, init } });
+    const shade = async () => {
+      const page = await r.tv(key);
+      page.close();
+      return page.snapshot.table.turn?.queue?.list.find((s) => s.token === 't-shade');
+    };
+    const at = async () => (await r.join({ role: 'gm' }, { cookie: GM_COOKIE })).snapshot.table.turn?.queue?.at;
+    // both met him; one of them left and did not see him fall
+    await ok('token:move', { id: 't-ilya', p: [9, 0, 3], ry: 0, final: true });
+    await ok('token:move', { id: 't-ilya', p: [1, 0, 1], ry: 0, final: true });
+    await ok('token:patch', { id: 't-shade', vitals: { hp: 0, hpMax: 10 } });
+    assert.deepEqual(await shade(), { token: 't-shade' });
+    await ok('turn:set', { op: { kind: 'at', token: 't-ilya' } });
+    await ok('turn:set', { op: { kind: 'pass' } });
+    assert.equal(await at(), 't-shade', 'the turn stops at him');
+    // he comes back and sees it: now everybody knows, and the television hears of it by itself
+    await ok('token:move', { id: 't-ilya', p: [9, 0, 3], ry: 0, final: true });
+    assert.deepEqual(await shade(), { token: 't-shade', over: true });
+    const told = tv.all('delta').map(([d]) => (d as { turn?: Snapshot['table']['turn'] }).turn).filter((x) => x !== undefined).at(-1);
+    assert.equal(told?.queue?.list.find((s) => s.token === 't-shade')?.over, true);
+    await ok('turn:set', { op: { kind: 'at', token: 't-ilya' } });
+    await ok('turn:set', { op: { kind: 'pass' } });
+    assert.equal(await at(), 't-rin', 'and passes him over');
+    for (const c of [mio, katya, r.gm]) assert.equal(JSON.stringify(c.events).includes('"over"'), false);
+  } finally {
+    await r.done();
+  }
+});
+
+test('a fallen foe is not passed over for it while the turn is with a player who never saw him fall', async () => {
+  const r = await room({ kind: 'fog' });
+  try {
+    const ok = async (event: 'turn:set' | 'token:move' | 'token:patch' | 'campaign:patch', req: unknown) => {
+      const res = await r.gm.request(event, req as never);
+      assert.equal(res.ok, true, `${event}: ${JSON.stringify(res)}`);
+      await r.gm.sync();
+      await r.t.table.fog.settled();
+      await sleep(60);
+    };
+    const mio = await r.join({ name: 'Мио' });
+    await r.join({ name: 'Катя' });
+    const tv = await r.tv(await r.link());
+    await ok('campaign:patch', { policy: { showWounds: true } });
+    await ok('turn:set', { op: { kind: 'queue', on: true } });
+    await ok('turn:set', { op: { kind: 'join', tokens: ['t-ilya', 't-shade', 't-rin'] } });
+    for (const [token, init] of [['t-ilya', 20], ['t-shade', 15], ['t-rin', 10]] as const) await ok('turn:set', { op: { kind: 'init', token, init } });
+    // he falls before the eyes of Катя; Мио never met him
+    await ok('token:patch', { id: 't-shade', vitals: { hp: 0, hpMax: 10 } });
+    const shade = () => tv.all('delta').map(([d]) => (d as { turn?: Snapshot['table']['turn'] }).turn).filter((x) => x !== undefined).at(-1)?.queue?.list.find((x) => x.token === 't-shade');
+    const at = async () => (await r.join({ role: 'gm' }, { cookie: GM_COOKIE })).snapshot.table.turn?.queue?.at;
+    await ok('turn:set', { op: { kind: 'at', token: 't-rin' } });
+    assert.deepEqual(shade(), { token: 't-shade', over: true }, 'the turn of one who saw it');
+    await ok('turn:set', { op: { kind: 'at', token: 't-ilya' } });
+    assert.deepEqual(shade(), { token: 't-shade' });
+    const turn = mio.snapshot.table.turn?.round ?? 1;
+    const done = await mio.request('turn:set', { op: { kind: 'done', round: turn, at: 't-ilya' } });
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(await at(), 't-shade', 'the turn he ends himself stops at the fallen one');
+  } finally {
+    await r.done();
+  }
+});
+
 describe('the link', () => {
   test('a new one and a link switched off throw the screen out at once; the sound is the GM\u2019s word', async () => {
     const r = await room({ kind: 'open' });

@@ -60,6 +60,26 @@ test('«+ состояние» lists the catalog without the ones on; a press pu
   assert.deepEqual(await sent(b, t), [{ ops: [{ op: 'condition', id: 'prone', set: {} }] }]);
 });
 
+test('the game master reads that «Невидим» is a mark and where a figure is hidden; a player reads no such thing', () => {
+  const said = (o) => {
+    dom.reset();
+    const b = tableBench(o.bench);
+    b.connect(snapshot(o.snap));
+    b.table.openSheet({ char: 'guard', token: null });
+    dom.flush();
+    click(byText(conds(b), 'button', '+ состояние'));
+    dom.flush();
+    const title = byText(popBox(b), 'button', 'Невидим').getAttribute('title') ?? '';
+    click(byText(popBox(b), 'button', 'Невидим'));
+    dom.flush();
+    click(byText(conds(b), 'button', 'Невидим'));
+    dom.flush();
+    return [title, text(popBox(b))].map((x) => /«Скрыть от игроков»/.test(x));
+  };
+  assert.deepEqual(said({ bench: { role: 'gm', name: '' }, snap: { you: { role: 'gm', name: '' }, chars: [gm('guard', 'Страж', V2)] } }), [true, true]);
+  assert.deepEqual(said({ bench: {}, snap: { chars: [sheet('guard', 'Страж', V2)] } }), [false, false]);
+});
+
 test('a name typed by hand with rounds goes on as typed; a catalog name typed goes on by its id', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = opened();

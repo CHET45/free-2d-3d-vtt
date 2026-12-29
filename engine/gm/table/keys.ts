@@ -10,7 +10,7 @@ export const NEXT_TURN_KEYS = 'T';
 export const NEXT_ROUND_KEYS = 'Shift + T';
 
 /** Windows over the scene without `data-modal`: the catalog of abilities, the choice out of a stash. */
-const WINDOWS = 'dialog[open], [aria-modal="true"], .ab-catalog, .made-picker';
+export const WINDOWS = 'dialog[open], [aria-modal="true"], .ab-catalog, .made-picker';
 
 /**
  * T is «Следующий ход», Shift + T «Следующий раунд»; `send` presses the button. In the clean scene they rest: «‹», which
@@ -46,12 +46,14 @@ export function gmKeys(): Array<[string, string]> {
     [t('Стрелки, Enter'), t('вести выбранную фигурку по клеткам (в 3D шагами по полу) и поставить; без выбранной стрелки двигают сцену')],
     [t('Tab, стрелки, Enter при прицеливании'), t('перебрать цели в пределах дальности, вести точку или повернуть направление, применить способность')],
     ['+, −', t('приблизить и отдалить сцену')],
+    [t('Двойной щелчок'), t('лист фигурки, на плоской карте')],
     [t('Shift + щелчок или рамка'), t('взять несколько фигурок сразу')],
     ['H', t('чистая сцена и обратно')],
     ['PageUp, PageDown', t('этаж выше или ниже')],
     ['Home', t('вся сцена на экране')],
     ['Esc', t('убрать инструмент, закрыть окно, отпустить группу, снять выбор')],
     [t('Выбранная вещь на 3D-сцене'), t('Q и E — повернуть, [ и ] — меньше или больше, PageUp и PageDown — выше или ниже, H — скрыть или показать, Delete — убрать')],
+    ['Delete', t('убрать выбранные фигурки со сцены. Ctrl + Z вернёт')],
     ['Ctrl + C, Ctrl + V', t('скопировать выбранные фигурки и поставить копию под мышью')],
     ['Ctrl + Z, Ctrl + Y', t('отменить последнее действие или повторить его: хиты, состояния, фигурки, вещи, раунд, туман, карандаш')],
   ];

@@ -53,6 +53,26 @@ test('the GM takes a picture, writes under it, chooses who sees it, shows it and
   assert.doesNotMatch(text(strip()), /Убрать с экранов/);
 });
 
+test('what the GM showed can be taken off from a page opened later too: his other screen, or the same one loaded anew', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.socket.answer('picture:hide', () => ({ ok: true }));
+  mountShowPicture(b.table);
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' } }), pictureUp: true });
+  click(b.hud.querySelector('.sh-tools'));
+  click(byText(document, '.sh-row', 'Показать картинку'));
+  dom.flush();
+  const off = () => byText(b.hud.querySelector('.gm-show'), 'button', 'Убрать с экранов игроков') ?? null;
+  assert.notEqual(off(), null);
+  b.socket.fire('picture:up', false);
+  dom.flush();
+  assert.equal(off() === null, true, 'taken off on another screen');
+  b.socket.fire('picture:up', true);
+  dom.flush();
+  click(off());
+  await settle();
+  assert.equal(b.socket.requests('picture:hide').length, 1);
+});
+
 test('a player sees it over the page, closes it, opens it again from the journal; the GM closes what he showed, not what the player opened himself', () => {
   const b = tableBench();
   b.connect(snapshot({}));

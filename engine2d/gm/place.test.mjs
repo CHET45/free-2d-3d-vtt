@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createInputCore } from '../../engine/input-core.ts';
 
-const { arrangedSpots, copySpots, startPlacing2d } = await import('./place.ts');
+const { arrangedSpots, copySpots, ringSpot2d, startPlacing2d } = await import('./place.ts');
 
 const GRID = { step: 1.5, offset: [0, 0], show: true, snap: true };
 const map = (grid = {}) => ({ map: { grid: { ...GRID, ...grid } }, size: { w: 30, h: 15 } });
@@ -87,4 +87,31 @@ test('the mode: a disc for each, dashes for the one behind a wall, one commit on
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, [[[9.75, 4, 6.75], [11.25, 4, 6.75], [12.75, 4, 6.75]]]);
   assert.equal(input.mode(), null);
+});
+
+test('a spot chosen before the figurine: the group stands on its cells there at once, on the floor of the spot, without the mode', () => {
+  const input = createInputCore({ bodyClass() {} });
+  const calls = [];
+  const ctx = { ...map(), input, floors: { now: () => ({ id: null, y: 0 }) } };
+  startPlacing2d({ ctx }, { title: 'Волк ×2', color: '#fff', count: 2, commit: (p) => void calls.push(p) }, [10, 4, 7]);
+  assert.equal(input.mode(), null);
+  assert.equal(calls[0].length, 2);
+  assert.deepEqual(calls[0][0], [9.75, 4, 6.75]);
+  assert.notDeepEqual(calls[0][0], calls[0][1]);
+});
+
+test('the ring of a chosen spot shows on its own floor alone', () => {
+  const draws = [];
+  let arcs = 0;
+  let y = 4;
+  const floors = { now: () => ({ y }), of: (v) => (v >= 4 ? 1 : 0) };
+  const off = ringSpot2d({ ctx: { ...map(), floors, markDirty() {}, addDraw: (_layer, fn) => (draws.push(fn), () => draws.pop()) } }, [10, 4, 7]);
+  const g = { beginPath() {}, arc: () => arcs++, stroke() {}, setLineDash() {} };
+  const f = { view: { scale: 10 }, toScreen: (x, z) => [x, z] };
+  draws[0](g, f);
+  y = 0;
+  draws[0](g, f);
+  assert.equal(arcs, 1);
+  off();
+  assert.equal(draws.length, 0);
 });

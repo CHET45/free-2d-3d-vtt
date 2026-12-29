@@ -353,6 +353,8 @@ describe('validateFx: warnings', () => {
     ['strikes that overlap', blocks({ type: 'strike' }, { type: 'strike', at: 0.2 }), '/fx/blocks/1'],
     ['a copy that drifts from its rhythm', blocks({ type: 'burst', id: 'b', repeat: 3, every: 0.1 }, { type: 'shake', at: 'b.start' }, { type: 'particles', at: 'b.start', repeat: 3, every: 0.2 }), '/fx/blocks/2/every'],
     ['a closed dome that hides everything', blocks({ type: 'dome', opacity: 0.95 }), '/fx/blocks/0/opacity', POINT_CIRCLE],
+    ['a figurine hidden for long', blocks({ type: 'react', hide: true, dur: 1.2 }), '/fx/blocks/0/dur'],
+    ['a figurine hidden again and again without a break', blocks({ type: 'react', hide: true, dur: 0.5, repeat: 3, every: 0.5 }), '/fx/blocks/0/repeat'],
     ['banners that overlap', blocks({ type: 'banner' }, { type: 'banner', at: 1, text: 'b' }), '/fx/blocks/1'],
     ['no sound at all', { blocks: [{ type: 'burst' }] }, '/fx'],
   ];
@@ -363,6 +365,12 @@ describe('validateFx: warnings', () => {
       assert.ok(value, 'a warning does not refuse');
       assert.ok(warnings(out).some((i) => i.path === path), `expected a warning at ${path}, got ${JSON.stringify(out.map((i) => [i.path, i.msg]))}`);
     });
+  }
+});
+
+test('a figurine hidden for a second, or in turns, is nothing to warn of', () => {
+  for (const b of [{ type: 'react', hide: true, dur: 1 }, { type: 'react', dur: 3 }, { type: 'react', hide: true, dur: 0.4, repeat: 4, every: 0.8 }]) {
+    assert.ok(!warnings(checkFx(blocks(b), TOKEN).out).some((i) => /hides the figures/.test(i.msg)), JSON.stringify(b));
   }
 });
 

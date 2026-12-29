@@ -1,7 +1,17 @@
 # The game master's console
 
 You have the same screen as a player and the console beside it: `G` opens and closes it. Bold words are the buttons as they
-stand on the screen. A right click on a figure or a thing opens its menu: the sheet, hide or show, damage and healing of a figure, take off the scene.
+stand on the screen. A right click on a figure or a thing opens its menu: the sheet, hide or show, damage and healing of a figure, take off the scene. On a flat map a double click opens the sheet, and `Delete` takes the chosen figures off; Ctrl+Z brings them back.
+
+A right click on the map past every figure, or a finger held there, opens the menu of that spot. **Place a figure** rings the spot and opens
+**Figures**: whoever you pick there stands on it at once; `Esc` or a click on the map cancels. **Show this spot to the players** puts a mark there
+and brings every player's map to it. **Mark** is the mark alone.
+
+A picture can be dropped from a folder right on the map. A menu asks what it is for: **New figure here…** (type the name and the hit points, the
+picture becomes the portrait), the portrait of the figure it fell on or of the chosen one, **New flat map…** and **Show to the players…**. The
+last two only open their forms with the picture in them: the players see nothing until you press the button there.
+The picture for **Show to the players…** goes among the uploaded ones at once and stays there if you change your mind. A `.dd2vtt` map
+goes straight into **New scene**.
 
 ![The console over a flat map: the party with its hit points, the sections on the left](../images/console.webp)
 
@@ -186,6 +196,11 @@ is a line of the log, and the lines before it stay. A return takes out of the lo
 they stay in its recording. What was said after **Stop the session** stays in the log.
 When the table has been on another scene and is back, **Return to the start** still means the start of the session, not the
 moment it came back; on a scene the table came to in the middle of a session, the start is the first time it came there, with the party.
+On a 3D scene with the fog of war what was explored goes back too: what the characters uncovered during the session is dark again,
+and the pale figures of the session go. If the table said at **Start the session** that what was explored was not saved with it, the
+fog stays as it is: check the space on the disk and start the session anew. If the server stopped during **Return to the start**, the
+table says so when you open it: the figures, hit points and log may still be as at the end of the session. Press **Return to the
+start** once more, it is safe.
 Only the scene on the table goes back. On the others figures, objects and doors stay as they are, while the hit points of characters
 and the log are shared by all scenes and go back as a whole. The question before the return names those scenes.
 Stopping the server ends the session in the same way: the lines before it go, and what is said after the server
@@ -415,11 +430,15 @@ by a typed name, where anybody could come in under the name of the helper. The h
 
 “Screen for a television” in the same section is for a big screen in the room. Press **Make a link** and open the link in
 the television's browser. The whole screen is then the scene as all the players' characters see it together: fog, walls and
-darkness count, and what you keep hidden stays hidden. In large letters it shows the round and whose turn it is, open
-rolls, the pictures you show to everybody and the pause.
+darkness count, and what you keep hidden stays hidden. In large letters it shows the round, whose turn it is and
+who goes next, open rolls, the pictures you show to everybody and the pause.
 
-- There is nothing to press on it. The view keeps the characters in the picture, and after a lost connection, a restart
-  or a change of scene the screen comes back by itself.
+- There is nothing to press on it. The view keeps the characters in the picture, in a fight the foes near them too, and
+  after a lost connection, a restart or a change of scene the screen comes back by itself.
+- The link is long to type with a remote. It is easier to connect a laptop to the television, or to mirror a tablet or a
+  phone that opened it by the code.
+- At an address like `http://192.168…` the browser cannot keep the screen from going out: switch off the screen saver and
+  the automatic power-off of the television.
 - **Look here** turns it as it turns the players' views. While the players' views are locked, it stays where you turned it.
 - It looks through the characters that have a player, so give the characters out first.
 - OK on the remote takes the browser's own frame away. For music tick “Sound on the television”; the browser may want
@@ -452,7 +471,7 @@ characters:
 - where they have never been it is dark; what they saw before and do not see now is dim;
 - a figure or a thing is on the screen and in the lists only while one of them sees it. In the order of turns a figure they
   have met stays, in grey and without a word of where it is;
-- where an enemy or a thing went out of sight, a pale trace stands: last seen here. Point at it for the name. It cannot be aimed at, and it goes
+- an enemy that went out of sight stays as a pale figure where it was last seen, and so does a thing. Point at it for the name. It cannot be aimed at, and it goes
   once the place is seen again;
 - a figure led by the mouse opens everything on its way.
 

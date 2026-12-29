@@ -172,6 +172,7 @@ test('a return to the start after an evening on several scenes names those it le
   for (const [more, says] of [
     [{}, []],
     [{ others: ['Крипта', 'Зал'] }, [/Вернётся только эта сцена/, /\(«Крипта», «Зал»\)/, /журнал у всех сцен общие/]],
+    [{ fogStays: true }, [/Разведанное в тумане войны останется как есть/]],
     [{ others: ['Крипта'], came: true }, [/когда стол впервые пришёл на неё/, /\(«Крипта»\)/]],
   ]) {
     const b = setup({ ...active, ...more });
@@ -179,6 +180,7 @@ test('a return to the start after an evening on several scenes names those it le
     const said = text(b.modal());
     for (const re of says) assert.match(said, re);
     assert.equal(/впервые/.test(said), more.came === true);
+    assert.equal(/Разведанное/.test(said), more.fogStays === true);
     assert.equal(/Вернётся только/.test(said), more.others !== undefined);
     b.view.dispose();
   }

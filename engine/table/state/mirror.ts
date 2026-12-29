@@ -7,7 +7,10 @@ import type { Delta, FileProblem, RosterEntry, Snapshot, TokenMove } from '../..
 import { sameUp } from '../../../shared/surface.ts';
 import type { AbilityView, CharView, EnvHead, ObjectView, TokenView, TurnView } from '../../../shared/view.ts';
 
-/** 'me': the page is another viewer's now, by a new name or a new snapshot; it comes before what that changes. */
+/**
+ * 'me': the page is another viewer's now, by a new name or a new snapshot; it comes before what that changes. Whoever takes
+ * his characters along to a new name has only put it right, and is no other.
+ */
 export type Topic =
   | 'me'
   | 'phase' | 'settings' | 'campaign' | 'chars' | 'tokens' | 'moves'

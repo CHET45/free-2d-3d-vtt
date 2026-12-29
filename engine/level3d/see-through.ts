@@ -9,7 +9,7 @@ import { onTv } from '../net/player-key.ts';
 import { LOOSE } from '../surfaces.ts';
 import type { Table3D } from '../table/stage3d.ts';
 import { tokenLayer } from '../table/tokens/attach.ts';
-import { keeps } from './climb.ts';
+import { under } from './climb.ts';
 import { createHole } from './hole.ts';
 import type { Figure } from './hole.ts';
 import { walkedOf } from './walked.ts';
@@ -69,7 +69,7 @@ export function mountSeeThrough(table: Table3D): void {
     // it is being found, and nothing opens
     if (climb === 'soon') return false;
     // he stands under what would stay whole down to the floor, a low landing or a tent: then nothing is spared
-    hole.walk(climb && keeps(climb, spot.copy(now.feet).setY(now.feet.y + now.height / 2)) ? null : climb);
+    hole.walk(climb && under(climb, spot.copy(now.feet).setY(now.feet.y + now.height / 2)) ? null : climb);
     now.lid = (levels[on].group.userData[LOOSE] as number) + TOP;
     aim();
     let opens = SEEN.map((k) => ctx.coversOf(spot.copy(now.feet).setY(now.feet.y + now.height * k)))

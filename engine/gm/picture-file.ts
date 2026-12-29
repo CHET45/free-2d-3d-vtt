@@ -16,7 +16,8 @@ import { t } from '../../shared/i18n.ts';
 export type PictureSource = File | CampaignPicture;
 type Sender = Pick<Table, 'upload'>;
 
-const PICTURES = 'image/png,image/jpeg,image/webp';
+/** What a picture may be, for an `accept`. */
+export const PICTURES = 'image/png,image/jpeg,image/webp';
 
 /** «Выбрать файл…» as a button of a form. */
 export const pictureButton = (label: string, off: boolean, picked: (file: File) => void): Tpl => fileButton(label, off, PICTURES, picked);

@@ -30,7 +30,7 @@ export function mountShowPicture(table: Table): () => void {
   /** Nobody chosen: everyone. */
   let to: string[] = [];
   let busy = false;
-  /** A picture of this page stands on the players' screens, as far as this page knows. */
+  /** Something the GM showed is on the screens still, by the server's word: a television takes nothing off by itself. */
   let out = false;
   let deck: DeckPicture[] = [];
   /** The picture in the strip is this one of the deck; -1: it is none of them. */
@@ -240,6 +240,12 @@ export function mountShowPicture(table: Table): () => void {
     </div>`;
   };
 
+  table.slots.showPicture = (file) => {
+    if (busy) return;
+    on = true;
+    writing = false;
+    void take(file);
+  };
   const offs = [
     table.hudButtons.addTool({ id: 'show-picture', label: t('Показать картинку'), icon: 'picture', active: () => on, toggle, options }),
     table.hudButtons.addTool({ id: 'show-text', label: t('Показать текст'), icon: 'letter', active: () => writing, toggle: toggleText, options: textOptions }),
@@ -250,7 +256,17 @@ export function mountShowPicture(table: Table): () => void {
       return true;
     }, 14),
   ];
-  store.wire.on('snapshot', (s: Pick<Snapshot, 'deck'>) => dealt(s.deck ?? []));
+  const upNow = (is: boolean): void => {
+    if (out === is) return;
+    out = is;
+    if (on || writing) refresh();
+  };
+  store.wire.on('snapshot', (s: Pick<Snapshot, 'deck' | 'pictureUp'>) => {
+    out = s.pictureUp === true;
+    dealt(s.deck ?? []);
+    if (writing) refresh();
+  });
+  store.wire.on('picture:up', upNow);
   store.wire.on('deck', dealt);
   store.wire.on('roster', () => { if (on || writing) refresh(); });
   return () => {

@@ -305,7 +305,7 @@ export function attachTokens(table: Table): TokenLayer {
   if (page) document.addEventListener('visibilitychange', hidden);
   canvas.addEventListener('pointerleave', pointerLeft, { passive: true });
   // A right click on a figurine opens its menu («Записать», engine/table/ui/records.ts) on the release, on every system
-  // (macOS and Linux fire contextmenu on the press, Windows on the release); a right drag stays the camera's pan
+  // (macOS and Linux fire contextmenu on the press, Windows on the release), beside them the menu of the spot; a right drag stays the camera's pan
   let rightDown: { x: number; y: number } | null = null;
   const pressed = (e: PointerEvent): void => {
     rightDown = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
@@ -316,8 +316,8 @@ export function attachTokens(table: Table): TokenLayer {
     rightDown = null;
     if (!rightClick(down, { x: e.clientX, y: e.clientY }) || ctx.input.mode() !== null || manager.inHand() !== null) return;
     const id = manager.pick(e.clientX, e.clientY, (h) => h.visible);
-    if (id === null || !store.token(id)) return;
-    table.records.figurineMenu(id, e.clientX, e.clientY);
+    if (id !== null && store.token(id)) table.records.figurineMenu(id, e.clientX, e.clientY);
+    else table.slots.mapMenu?.(e.clientX, e.clientY);
   };
   // the browser's own menu never opens over the scene (the camera controls refuse it too)
   const noMenu = (e: MouseEvent): void => e.preventDefault();

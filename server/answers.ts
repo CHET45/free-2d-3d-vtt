@@ -20,6 +20,8 @@ export interface Answers {
   /** The change was done, by this server or the one before it. */
   done(sender: string, key: string): void;
   wasDone(sender: string, key: string): boolean;
+  /** The page of a sender goes by another name now: a request of his sent again finds its answer there too. */
+  moved(from: string, to: string): void;
 }
 
 export function createAnswers(limits: { each: number; senders: number } = ANSWERS, kept?: { first(): Made; keep(list: Made): void }): Answers {
@@ -44,5 +46,20 @@ export function createAnswers(limits: { each: number; senders: number } = ANSWER
       kept?.keep([...made]);
     },
     wasDone: (sender, key) => made.has(`${sender} ${key}`),
+    moved(from, to) {
+      const list = senders.get(from);
+      if (list) {
+        const both = new Map([...(senders.get(to) ?? []), ...list].slice(-limits.each));
+        senders.delete(to);
+        senders.set(to, both);
+        if (senders.size > limits.senders) senders.delete(senders.keys().next().value as string);
+      }
+      // a name may hold spaces, a key holds none
+      const his = [...made].flatMap((x) => (x.slice(0, x.lastIndexOf(' ')) === from ? [to + x.slice(x.lastIndexOf(' '))] : []));
+      if (his.length === 0) return;
+      for (const x of his) made.add(x);
+      while (made.size > MADE) made.delete(made.values().next().value as string);
+      kept?.keep([...made]);
+    },
   };
 }

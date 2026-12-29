@@ -224,6 +224,8 @@ export interface Walls {
   problems(): FileProblem[];
   onProblems(fn: () => void): void;
   flush(): Promise<void>;
+  /** The last try to write what was seen failed, and it still waits. */
+  stuck(): boolean;
   flushSync(): void;
 }
 
@@ -1014,6 +1016,7 @@ export async function openWalls(o: {
     problems: () => file.problems(),
     onProblems: (fn) => file.onProblems(fn),
     flush: () => file.flush(),
+    stuck: () => file.unsaved() && file.stuck() !== null,
     flushSync: () => file.flushSync(),
   };
   return api;

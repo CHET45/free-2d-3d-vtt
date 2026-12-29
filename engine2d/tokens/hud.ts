@@ -57,6 +57,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
       const [x, y] = f.toScreen(at[0], at[1]);
       discs.push({ id: t.id, x, y, r: tokens.radius(t.id) * f.view.scale });
     }
+    const under = tokens.platesUnder();
     rows.place((id) => {
       const at = tokens.at(id);
       if (!at || !told(id)) return null;
@@ -64,7 +65,8 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
       const r = tokens.radius(id) * f.view.scale;
       const yy = y + r + CHIPS_DROP_PX;
       return near(f, x, yy) ? [x, yy, r] : null;
-    }, tokens.platesUnder(), discs);
+    }, rows.short ? tokens.platesShown() : under, discs);
+    ctx.coverChips([...rows.boxes(), ...under]);
     pops.place((id) => {
       const at = tokens.at(id);
       if (!at || !told(id)) return null;

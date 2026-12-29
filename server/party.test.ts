@@ -162,11 +162,11 @@ test('on a scene of code a player’s page puts his own figurines alone; the oth
 
 test('a return to the start of a scene the session came to keeps the party that came along', async () => {
   const dir = campaign([]);
-  const carry = { session: '2026-12-26-1', file: path.join(dir, 'chronicle', '2026-12-26-1.jsonl'), part: 1, n: 9, scene: 'inn', been: ['Зал'] };
+  const carry = { session: '2026-12-26-1', file: path.join(dir, 'chronicle', '2026-12-26-1.jsonl'), part: 1, n: 9, scene: 'inn' };
   const t = await startTable({ campaignDir: dir, scene: 'yard', sceneKind: '3d', party: all('scout', 'smith'), carry });
   try {
     const [anna, boris, gm] = [await playerOf(t, 'Anna'), await playerOf(t, 'Boris'), await gmOf(t)];
-    assert.deepEqual([gm.snapshot.playSession?.active, gm.snapshot.playSession?.others, gm.snapshot.playSession?.came], [true, ['Зал'], true]);
+    assert.deepEqual([gm.snapshot.playSession?.active, gm.snapshot.playSession?.came], [true, true]);
     await anna.request('party:land', { to: [spot('scout')] });
     await boris.request('token:add', { char: 'smith', at: [[1, 0, 1]] });
     // whoever comes later is no part of the start, nor is what the party did since
@@ -175,6 +175,34 @@ test('a return to the start of a scene the session came to keeps the party that 
     await anna.request('token:move', { id: scout.id, p: [3, 0, 3], ry: 0, final: true });
     await gm.request('session:control', { action: 'reset', rev: (await gmOf(t)).snapshot.playSession!.rev });
     assert.deepEqual(await standing(t), { scout: [0, 0, 5], smith: [1, 0, 1] });
+  } finally {
+    await t.close();
+  }
+});
+
+test('one of the party who enters after the server fell, or after a return, is in the start of the scene all the same', async () => {
+  const dir = campaign([]);
+  const carry = { session: '2026-12-26-1', file: path.join(dir, 'chronicle', '2026-12-26-1.jsonl'), part: 1, n: 9, scene: 'inn' };
+  const reset = async (t: TestTable) => {
+    const gm = await gmOf(t);
+    assert.equal((await gm.request('session:control', { action: 'reset', rev: gm.snapshot.playSession!.rev })).ok, true);
+  };
+  let t = await startTable({ campaignDir: dir, scene: 'yard', sceneKind: '3d', party: all('scout', 'smith', 'giant'), carry });
+  try {
+    await (await playerOf(t, 'Anna')).request('party:land', { to: [spot('scout')] });
+    t.table.playSession.close(true);
+    await t.close();
+    // the server that comes back is not told of the party: its players enter as anybody does
+    t = await startTable({ campaignDir: dir, scene: 'yard', sceneKind: '3d' });
+    await (await playerOf(t, 'Boris')).request('token:add', { char: 'smith', at: [[1, 0, 1]] });
+    await reset(t);
+    assert.deepEqual(await standing(t), { scout: [0, 0, 5], smith: [1, 0, 1] });
+    // the recording has stopped; the last of them enters, one who never came along too
+    const gm = await gmOf(t);
+    await gm.request('token:add', { char: 'giant', at: [[2, 0, 2]] });
+    await gm.request('token:add', { char: 'free', at: [[4, 0, 4]] });
+    await reset(t);
+    assert.deepEqual(await standing(t), { giant: [2, 0, 2], scout: [0, 0, 5], smith: [1, 0, 1] });
   } finally {
     await t.close();
   }

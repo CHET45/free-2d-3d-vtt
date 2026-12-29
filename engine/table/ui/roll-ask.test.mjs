@@ -82,7 +82,7 @@ test('another name on the page: the character picked before is not picked for th
   localStorage.setItem('dnd3d-char:боря', 'mira');
   b.socket.answer('rename', () => {
     b.delta({ chars: [{ ...view('mira', 'Мира', 8), owner: 'Боря' }, { ...view('yuli', 'Юлий', 16), owner: 'Боря' }] });
-    return { ok: true, name: 'Боря', carried: 2 };
+    return { ok: true, name: 'Боря', carried: 0 };
   });
   await b.store.rename('Боря', true);
   await settle();

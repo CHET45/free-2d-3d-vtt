@@ -24,9 +24,9 @@ export interface TableRolls {
   damage(e: RollEvent, mods?: RollMods | null): Promise<void>;
   /**
    * A roll of the tray: the formula as typed, for the viewer's character (a player's selected own one, else his first);
-   * the GM's are free.
+   * the GM's are free. `vis`: who sees this one; the tray's choice when left out.
    */
-  free(formula: string, label: string): Promise<RollAck>;
+  free(formula: string, label: string, vis?: RollVis | null): Promise<RollAck>;
   /** The player's character of a roll no sheet was pressed for: the selected figurine's when it is his, else his first; null for the GM. */
   mine(): Id | null;
   /** «Кто видит бросок», as the tray shows it. */
@@ -98,12 +98,12 @@ export function createRolls(o: {
     return all.length === 1 ? all[0].id : undefined;
   }
 
-  async function roll(spec: RollSpec, mods: RollMods | null = null, ask?: Id): Promise<RollAck> {
+  async function roll(spec: RollSpec, mods: RollMods | null = null, ask?: Id, seen: RollVis = vis): Promise<RollAck> {
     const adv = spec.kind === 'd20' ? next : null;
     // the keys in the hand say more than the switch
     const held = adv === null || mods?.shift || mods?.ctrl ? mods : { alt: false, ...mods, shift: adv === 'adv', ctrl: adv === 'dis' };
     if (adv !== null) setNext(null);
-    const req = { ...requestOf(spec.char === null || spec.token !== undefined ? spec : { ...spec, token: figure(spec.char) }, held, vis), ...(ask === undefined ? {} : { ask }) };
+    const req = { ...requestOf(spec.char === null || spec.token !== undefined ? spec : { ...spec, token: figure(spec.char) }, held, seen), ...(ask === undefined ? {} : { ask }) };
     const again = once.unsure('roll', [req]);
     const at = seat;
     const res = await once.request<{ id: Id; t0: number; until: number }>('roll', [req], req);
@@ -150,13 +150,13 @@ export function createRolls(o: {
   }
 
   return {
-    roll,
+    roll: (spec, mods, ask) => roll(spec, mods, ask),
     damageOf,
     damage,
-    free(formula, label) {
+    free(formula, label, seen = null) {
       const about = { label, from: { kind: 'free', ref: '' }, char: mine() } as const;
       // the bare d20 of the tray takes the switch of the next d20 as a row of the sheet does
-      return roll(formula === '1d20' ? { kind: 'd20', mod: 0, ...about } : { kind: 'formula', formula, ...about });
+      return roll(formula === '1d20' ? { kind: 'd20', mod: 0, ...about } : { kind: 'formula', formula, ...about }, null, undefined, seen ?? vis);
     },
     mine,
     vis: () => vis,

@@ -19,6 +19,8 @@ export interface PickItem {
   up?: THREE.Vector3;
   /** Half-width of the footprint, metres. */
   radius: number;
+  /** How far its body reaches towards the camera, metres: a picture on a card is as wide as it likes and has no depth. */
+  thick: number;
   /** Screen rectangle of its visible plate, client coordinates. */
   plate: { x: number; y: number; w: number; h: number } | null;
   own: boolean;
@@ -220,7 +222,7 @@ function pickBody(
     const y = item.feet.y + (item.up?.y ?? 1) * k;
     const z = item.feet.z + (item.up?.z ?? 0) * k;
     const eye = camera.matrixWorld.elements;
-    return { x, y, z, skin: Math.hypot(x - eye[12], y - eye[13], z - eye[14]) - item.radius - SKIN };
+    return { x, y, z, skin: Math.hypot(x - eye[12], y - eye[13], z - eye[14]) - item.thick - SKIN };
   };
   /** Whether the figurine is seen where the pointer is at it: under the pointer itself, or on its body beside it. */
   const seen = (c: Candidate): boolean => {

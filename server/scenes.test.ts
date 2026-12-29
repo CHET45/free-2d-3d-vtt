@@ -1004,14 +1004,14 @@ describe('the scenes of the console', () => {
     fs.writeFileSync(path.join(r.campaignDir, 'tables', 'les.json'), '{ "v": 1, "scene": "les", "tokens": [] }');
     // the start of its last session with the copies before a return, and those of a scene that is only named alike
     const sessions = path.join(r.campaignDir, '.runtime', 'play-sessions');
-    const theirs: Record<string, string> = { 'les.json': 'les', 'les.corrupt.json': '', 'before-reset-les-12.json': 'les', 'before-reset-les-7.json': 'before-reset-les-7', 'les-2.json': 'les-2' };
+    const theirs: Record<string, string> = { 'les.json': 'les', 'les.corrupt.json': '', 'before-reset-les-12.json': 'les', 'before-reset-les-7.json': 'before-reset-les-7', 'les-2.json': 'les-2', 'les.fog-0123456789abcdef.bin': '', 'before-reset-les-12.fog.bin': '', 'les-2.fog-0123456789abcdef.bin': '' };
     fs.mkdirSync(sessions, { recursive: true });
     for (const [file, scene] of Object.entries(theirs)) fs.writeFileSync(path.join(sessions, file), `{"v":1,"scene":"${scene}","at":1}`);
     const kept = () => fs.readdirSync(sessions).sort();
     assert.equal((await r.post('remove', { id: 'inn' })).code, 409);
     assert.equal((await r.post('remove', { id: 'cave' })).code, 400);
     assert.equal((await r.post('remove', { id: 'les' })).code, 200);
-    assert.deepEqual(kept(), ['before-reset-les-7.json', 'les-2.json'], 'what is kept of its sessions waits with it');
+    assert.deepEqual(kept(), ['before-reset-les-7.json', 'les-2.fog-0123456789abcdef.bin', 'les-2.json'], 'what is kept of its sessions waits with it');
     const list = async () => (await r.api.handle('GET', '/gm/api/scenes', null))?.body as { scenes: Array<{ id: string }>; removed: unknown };
     assert.deepEqual((await list()).scenes.map((s) => s.id), ['cave', 'inn']);
     assert.deepEqual((await list()).removed, [{ id: 'les', title: 'Лес' }]);
@@ -1031,7 +1031,7 @@ describe('the scenes of the console', () => {
     assert.ok(!kept().includes('les-2.json'));
     fs.writeFileSync(path.join(sessions, 'les-2.json'), '{}');
     assert.equal(await r.api.purge(['les-2']), 1);
-    assert.deepEqual(kept(), Object.keys(theirs).filter((f) => f !== 'les-2.json').sort());
+    assert.deepEqual(kept(), Object.keys(theirs).filter((f) => !f.startsWith('les-2.')).sort());
   });
 
   test('an earlier map is listed once with its picture, and saved again brings both back', async () => {

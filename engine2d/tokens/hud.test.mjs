@@ -37,13 +37,14 @@ async function setup(t, table = HEAP) {
   const root = document.createElement('div');
   document.body.appendChild(root);
   const draws = [];
+  let chips = null;
   const view = { x: 0, z: 0, scale: S };
   const toScreen = (x, z) => [100 + x * S, 100 + z * S];
   Object.assign(ctx, {
     map: { grid: { step: 1.5, offset: [0, 0], show: true, snap: true }, places: [] }, size: { w: 60, h: 45 }, root, state: { labels: false },
     floors: createFloors({ places: [], image: '' }), floorButtons: { hint() {}, setOpener() {}, dispose() {} },
     toMap: (x, y) => [(x - 100) / S, (y - 100) / S], toScreen, view: () => view, setView() {},
-    room: () => ({ x: 0, y: 0, w: 600, h: 450 }), lookAt() {}, locked: () => false, coverPlaces() {},
+    room: () => ({ x: 0, y: 0, w: 600, h: 450 }), lookAt() {}, locked: () => false, coverPlaces() {}, coverChips: (boxes) => { chips = boxes; },
     addDraw: (layer, fn) => {
       if (layer === 'tokens') draws.push(fn);
       return () => {};
@@ -69,7 +70,7 @@ async function setup(t, table = HEAP) {
     paint();
     return row.style.getPropertyValue('transform').match(/-?[\d.]+(?=px)/g).map(Number);
   };
-  return { b, core, tokens, draw, paint, chip: row.querySelector('.lc-chip'), radius: tokens.radius('t-rin') * S };
+  return { b, core, tokens, draw, chips: () => chips, paint, chip: row.querySelector('.lc-chip'), radius: tokens.radius('t-rin') * S };
 }
 
 test('a row leaves the face of the figure below alone, unless that one is not to be seen here: nothing tells of it', async (t) => {
@@ -168,6 +169,21 @@ test('a finger held on a chip opens the menu of the figurine there, and never of
   assert.equal(tap(...face), 'false', 'the long press opened the chip, and a short one closes it');
   s.tokens.setPoses(new Map([['t-rin', { dx: 0, dz: 0, turn: 0, scale: 1, alpha: 0, chrome: true }]]));
   assert.equal(s.tokens.pick(100, 100), 't-rin', 'the own one is still in hand');
+});
+
+test('the labels of places hear where the rows of chips stand, and of no row that is not seen', async (t) => {
+  const s = await setup(t);
+  const [x, y] = s.draw();
+  assert.deepEqual(s.chips().map((c) => [c.x, c.y, c.w, c.h].map(Math.round)), [[x - 30, y, 60, 18].map(Math.round)]);
+  s.b.delta({ chars: [gm('rin', 'Рин', { rev: 2, conditions: [] })] });
+  dom.flush();
+  s.paint();
+  assert.deepEqual(s.chips(), []);
+  // and of a name that hangs under its figurine
+  const name = { id: 't-rin', x: 10, y: 20, w: 90, h: 22 };
+  s.tokens.platesUnder = () => [name];
+  s.paint();
+  assert.deepEqual(s.chips(), [name]);
 });
 
 const FADED = { dx: 0, dz: 0, turn: 0, scale: 1, alpha: 0, chrome: true };

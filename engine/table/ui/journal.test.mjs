@@ -498,8 +498,8 @@ test('a player who renames, with no figurine to flip, sees his old lines as some
 });
 
 /** The page becomes that of `name` without a reload, as after «Сменить имя». */
-async function renamed(b, name) {
-  b.socket.answer('rename', () => ({ ok: true, name, carried: 0 }));
+async function renamed(b, name, carried = 0) {
+  b.socket.answer('rename', () => ({ ok: true, name, carried }));
   await b.store.rename(name, true);
   await settle();
   dom.flush();
@@ -526,6 +526,25 @@ test('after another name on the same page the field starts with that player\'s d
   assert.equal(input(b).value, 'я пришёл', 'the same name written otherwise is the same player');
 });
 
+test('a name put right, with the characters come along, is the same person: his message, its reader and the answer on its way stay', async () => {
+  const b = playing();
+  type(input(b), 'Тайник за очагом');
+  click(seg(b).find((x) => text(x) === 'Ведущему'));
+  dom.flush();
+  await renamed(b, 'Боря', 1);
+  assert.equal(input(b).value, 'Тайник за очагом');
+  assert.equal(seg(b).find((x) => text(x) === 'Ведущему').getAttribute('aria-pressed'), 'true');
+  const after = reloaded([], () => playing([], 'Боря'));
+  assert.equal(input(after).value, 'Тайник за очагом', 'the draft is kept under the new name');
+  press(input(after), 'Enter');
+  await settle();
+  await renamed(after, 'Аня', 1);
+  after.socket.waiting.find((w) => w.event === 'say').done(null, { ok: true, id: 'j-1' });
+  await settle();
+  assert.equal(input(after).value, '');
+  assert.equal(input(reloaded([])).value, '');
+});
+
 test('a message on its way as the name changes leaves the next player\'s field and choice alone', async () => {
   const b = playing();
   type(input(b), 'раз');
@@ -549,6 +568,38 @@ test('a message on its way as the name changes leaves the next player\'s field a
   await renamed(b, 'Боря');
   assert.equal(input(b).value, 'раз', 'refused, it is still Боря\'s to send');
   assert.equal(b.toasts.some((x) => /мог/.test(x)), false, 'it is known how it ended');
+});
+
+test('a line sent while a new name is on its way waits for the answer: it goes when its writer stayed, and stays his draft when not', async () => {
+  const b = playing();
+  const sent = () => b.socket.requests('say').length;
+  const ask = async (to, res) => {
+    const before = sent();
+    b.socket.answer('rename', undefined);
+    const renaming = b.store.rename(to, true);
+    await settle();
+    press(input(b), 'Enter');
+    await settle();
+    assert.equal(sent(), before, 'nothing goes before the answer');
+    b.socket.waiting.findLast((w) => w.event === 'rename').done(null, res);
+    await renaming;
+    await settle();
+    dom.flush();
+    return sent() - before;
+  };
+  type(input(b), 'клад под очагом');
+  assert.equal(await ask('Боря', { ok: true, name: 'Боря', carried: 0 }), 0, 'another player\'s page by now');
+  assert.equal(input(b).value, '');
+  assert.equal(b.toasts.at(-1), 'Не отправлено: здесь теперь Боря. Написанное ждёт в этой вкладке под именем «Аня»');
+  await renamed(b, 'Аня');
+  assert.equal(input(b).value, 'клад под очагом');
+  assert.equal(b.toasts.some((x) => /мог/.test(x)), false, 'it never went');
+  assert.equal(await ask('Боря', { ok: false, code: 'exists' }), 1, 'refused: the same writer');
+  b.socket.waiting.findLast((w) => w.event === 'say').done(null, { ok: true, id: 'j-1' });
+  await settle();
+  assert.equal(input(b).value, '');
+  type(input(b), 'иду');
+  assert.equal(await ask('Боря', { ok: true, name: 'Боря', carried: 1 }), 1, 'his characters came along: the same person');
 });
 
 test('a watcher who becomes a player by his name sees the lines of that name as his own, and gets the message line', async () => {
@@ -829,4 +880,95 @@ test('a line of a kind this page does not know breaks nothing and takes no room'
   b.socket.fire('journal', say('j-4', 'Боря', 'Дальше'));
   dom.flush();
   assert.deepEqual([...lines(b)].map((x) => text(x.querySelector('.txt'))), ['Идём', 'Дальше']);
+});
+
+test('commands of other tables: /r rolls, /w writes to one alone, an unknown one is not sent and stays in the field', async () => {
+  const b = gmPage();
+  b.socket.answer('say', () => ({ ok: true, id: 'j-1' }));
+  b.socket.answer('roll', () => ({ ok: true, id: 'r1', t0: 0, until: 0 }));
+  const said = async (line) => {
+    const before = b.socket.sent.length;
+    type(input(b), line);
+    press(input(b), 'Enter');
+    await settle();
+    return b.socket.sent.slice(before);
+  };
+  const [roll] = await said('/gr 1d20+5 Засада');
+  assert.equal(roll.event, 'roll');
+  assert.deepEqual([roll.req.formula, roll.req.label, roll.req.vis], ['1d20+5', 'Засада', 'gm']);
+  assert.equal(input(b).value, '');
+  const [whisper] = await said('/w Акира берегись');
+  assert.deepEqual([whisper.event, whisper.req.text, whisper.req.to, whisper.req.names], ['say', 'берегись', 'gm', ['Боря']]);
+  for (const line of ['/em', '/w Вася секрет', '/r скрытность', '/ w Акира секрет']) {
+    assert.deepEqual(await said(line), [], line);
+    assert.equal(input(b).value, line, 'it stays to be put right');
+  }
+  // the game master tells: his line has no name of a character before it
+  const [deed] = await said('/em свеча гаснет');
+  assert.deepEqual([deed.event, deed.req.text], ['say', 'свеча гаснет']);
+});
+
+test('a whisper by a command without an answer goes again under the same request, to the same one', async () => {
+  const b = gmPage();
+  b.socket.answer('say', () => ({ ok: false, code: 'timeout' }));
+  type(input(b), '/w Акира берегись');
+  for (let i = 0; i < 2; i++) {
+    press(input(b), 'Enter');
+    await settle();
+  }
+  const [one, two] = b.socket.sent.filter((m) => m.event === 'say').map((m) => m.req);
+  assert.equal(input(b).value, '/w Акира берегись');
+  assert.ok(one.rid && one.rid === two.rid);
+  assert.deepEqual([two.text, two.to, two.names], ['берегись', 'gm', ['Боря']]);
+});
+
+test('a player says what his character does: the name goes before the words, to whom the line is for', async () => {
+  localStorage.setItem('dnd3d-char:аня', 'ilya');
+  const b = tableBench();
+  b.connect({ ...snapshot({ chars: [sheet('ilya', 'Илья', { owner: 'Аня' })] }), journal: [] });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  b.socket.answer('say', () => ({ ok: true, id: 'j-9' }));
+  type(input(b), '/em открывает дверь');
+  press(input(b), 'Enter');
+  await settle();
+  const [{ req }] = b.socket.sent.filter((m) => m.event === 'say');
+  assert.deepEqual([req.text, req.to], ['Илья открывает дверь', 'all']);
+  assert.equal(input(b).value, '');
+});
+
+test('a whisper to a name two go by waits for the GM to say which; the line shows how', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  b.connect({ ...snapshot({ you: { role: 'gm', name: '' }, chars: [gm('w1', 'Волк', { kind: 'pc', owner: 'Аня' }), gm('w2', 'Волк', { kind: 'pc', owner: 'Боря' })] }), journal: [] });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  b.socket.answer('say', () => ({ ok: true, id: 'j-1' }));
+  const send = async (line) => {
+    type(input(b), line);
+    press(input(b), 'Enter');
+    await settle();
+  };
+  await send('/w Волк тайна');
+  assert.deepEqual(b.socket.requests('say'), []);
+  assert.equal(input(b).value, '/w Волк тайна');
+  assert.match(b.toasts.at(-1), /\/w Волк \(Аня\) или \/w Волк \(Боря\)/);
+  await send('/w Волк (Боря) тайна');
+  assert.deepEqual(b.socket.requests('say').map((r) => [r.text, r.names]), [['тайна', ['Боря']]]);
+});
+
+test('where players may not write to each other a whisper says so, and not whether such a name is there', async () => {
+  const b = tableBench();
+  const campaign = { ...snapshot({}).table.campaign };
+  campaign.policy = { ...campaign.policy, playerMessages: false };
+  b.connect({ ...snapshot({ campaign, chars: [card('ann', 'Рин', { owner: 'Боря' })] }), journal: [] });
+  b.app.ctx.ui.shell.dock.show('journal');
+  dom.flush();
+  for (const line of ['/w Рин тайна', '/w Боря тайна', '/w Никто тайна']) {
+    type(input(b), line);
+    press(input(b), 'Enter');
+    await settle();
+    assert.match(b.toasts.at(-1), /^Не отправлено: ведущий не разрешил игрокам писать друг другу\. Можно только ему/);
+    assert.doesNotMatch(b.toasts.at(-1), /Рин|Боря|Никто/);
+  }
+  assert.deepEqual(b.socket.requests('say'), []);
 });

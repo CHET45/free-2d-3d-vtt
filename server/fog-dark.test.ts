@@ -93,7 +93,7 @@ async function rig(o: { dark?: Darkness; light?: SceneTime; objects?: SceneObjec
   const dir = scratch('fog-dark');
   fs.mkdirSync(path.join(dir, 'tmp'), { recursive: true });
   const fog = openFog({
-    world: w, sight: { current: () => scene, occluders: () => occ, onChange: () => () => {} }, file: path.join(dir, 'fog', 'example.bin'), tmpDir: path.join(dir, 'tmp'),
+    world: w, sight: { current: () => scene, held: () => scene, occluders: () => occ, onChange: () => () => {} }, file: path.join(dir, 'fog', 'example.bin'), tmpDir: path.join(dir, 'tmp'),
     log: () => {}, notice: () => {}, clock: () => clock.now(), thread: false, saveMs: 20, tickMs: 5,
   });
   await fog.settled();

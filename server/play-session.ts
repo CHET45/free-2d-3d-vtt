@@ -13,6 +13,10 @@ import { CheckpointError, captureCheckpoint, checkedCheckpoint, prepareRestore, 
 import type { SessionCheckpoint } from './session-checkpoint.ts';
 import { fitKept } from './map-fit.ts';
 import type { Fit } from './map-fit.ts';
+import type { Fog } from './fog.ts';
+import type { FogFile } from './fog-store.ts';
+import { fogName, isStartFog, keepCopyFog, keepStartFog, pruneStartFog, readStartFog, startFogReads } from './session-fog.ts';
+import { addScene, otherScenes } from './session-scenes.ts';
 import type { Walls } from './walls.ts';
 import type { World } from './world.ts';
 import { maskLines, snapshotLine } from './chronicle-diff.ts';
@@ -43,8 +47,8 @@ export interface PlaySessions {
   /** After `leave` and `close`: what the next scene's server needs to go on with the session (`resume`); else null. */
   carried():ChronicleCarry|null;
   /**
-   * A figurine of the party that came along stands on the scene now: on a scene of code that is after its page has opened, and
-   * the start of a scene the session came to has it all the same.
+   * A figurine of the character stands on the scene now. One of the party that came along enters a scene of code after its
+   * page has opened, and the start of a scene the session came to has it all the same; of anybody else nothing is noted.
    */
   joined(char:Id):void;
   /** The map got another size and the table went with it: so does the kept start of the session. */
@@ -57,6 +61,14 @@ export interface PlaySessions {
    * was cut, or it was another evening.
    */
   goOn():Promise<Notice|null>;
+  /**
+   * After a server that fell between the two writes of «Вернуть к началу», the table and what the characters know of it: the
+   * fog and the walls get theirs of the start. What the GM is told of it, at every start until he hears it (`heard`) or does
+   * the next thing with the session; null: no return was cut.
+   */
+  finishReturn():Promise<Notice|null>;
+  /** The GM was shown what `finishReturn` said: no later start says it again. */
+  heard():void;
   /** The kept start that could not be read at the open, for the GM's list of files, until a new start is kept; empty otherwise. */
   problems():FileProblem[];
   /** `fell`: the process ends without having closed the table; the session stays open for `goOn` of the next server. */
@@ -130,11 +142,17 @@ function copyOf(file:string,scene:string):boolean {
   } finally {fs.closeSync(fd);}
 }
 
+/** Whether a file is the memory of the fog of a recovery copy of `scene`. */
+const isCopyFog=(name:string,scene:string):boolean=>{
+  const head=`before-reset-${scene}-`;
+  return name.startsWith(head)&&/^\d+\.fog\.bin$/.test(name.slice(head.length));
+};
+
 /**
  * Removes all but the newest KEEP_RESET_COPIES recovery copies of `scene`, newest by the time they were written; `made`,
  * the copy a reset has just written, is always one of them, whatever the clock did. A copy is a file
  * `before-reset-<scene>-<rev>.json` that begins as a copy of this scene does: the state file of a scene whose name has that
- * form is not one. A failure costs nothing but space.
+ * form is not one. The memory of the fog that went with a copy goes with it (session-fog.ts). A failure costs nothing but space.
  */
 function pruneResetCopies(dir:string,scene:string,log:(line:string)=>void,made?:string):void {
   const head=`before-reset-${scene}-`;
@@ -148,17 +166,20 @@ function pruneResetCopies(dir:string,scene:string,log:(line:string)=>void,made?:
     }).sort((a,b)=>b.ms-a.ms||b.rev-a.rev);
     const room=made===undefined?KEEP_RESET_COPIES:KEEP_RESET_COPIES-1;
     for(const old of found.slice(room)) fs.rmSync(path.join(dir,old.name),{force:true});
+    for(const name of fs.readdirSync(dir)) {
+      if(isCopyFog(name,scene)&&!fs.existsSync(path.join(dir,name.replace(/\.fog\.bin$/,'.json')))) fs.rmSync(path.join(dir,name),{force:true});
+    }
   } catch(e) {log(`Сессия: старые копии перед сбросом не удалены: ${e instanceof Error?e.message:String(e)}`);}
 }
 
 /**
- * All that is kept of the sessions of `scene`: its start, one that did not read, the copies before a return. What another
- * scene's name only looks like is not its own.
+ * All that is kept of the sessions of `scene`: its start, one that did not read, the copies before a return, and the memory
+ * of the fog of each. What another scene's name only looks like is not its own.
  */
 export function filesOfSession(campaignDir:string,scene:string):string[] {
   const dir=keptIn(campaignDir);
   const head=`before-reset-${scene}-`;
-  return (fs.existsSync(dir)?fs.readdirSync(dir):[]).filter(name=>name===`${scene}.json`||name===`${scene}.corrupt.json`
+  return (fs.existsSync(dir)?fs.readdirSync(dir):[]).filter(name=>name===`${scene}.json`||name===`${scene}.corrupt.json`||isStartFog(name,scene)||isCopyFog(name,scene)
     ||(name.startsWith(head)&&/^\d+\.json$/.test(name.slice(head.length))&&copyOf(path.join(dir,name),scene))).map(name=>path.join(dir,name));
 }
 
@@ -169,18 +190,28 @@ function recordOf(v:unknown):{session:string;ahead:string[]}|null {
 }
 
 export function openPlaySessions(o:{
-  dir:string;scene:string;
+  dir:string;scene:string;tmpDir:string;
   /** The scene's name for the session line of the chronicle. */
   title?:string;
+  /** What another scene is called now; null when there is no such scene any more. */
+  titleOf?(scene:Id):string|null;
+  /** The characters that come along to this scene and may enter it later (server/party.ts). */
+  party?:readonly Id[];
   world:World;hooks:SchemaHooks;clock():number;log(line:string):void;
   frames():FrameSource|null;
   relay:{checkpoint():RelayCheckpoint;restore(r:RelayCheckpoint):void};
   /** The doors and what was seen on a map with walls; null on another. */
   walls?():Pick<Walls,'keep'|'restore'>|null;
+  /** The fog of war of a 3D scene: what it keeps goes with the start. Absent on a flat map, whose walls keep that. */
+  fog?:Pick<Fog,'on'|'memory'>;
   /** `goesOn`: the session came from another scene, and the open requests of the table with it. */
   clearRuntime(goesOn:boolean):void;
-  /** `back`: the table was put back to the start. */
-  resync(back:boolean):void;
+  /**
+   * `back`: the table was put back to how it stood `at`; `explored`: with what its fog kept then, null: that stays as it is.
+   */
+  resync(back:{at:number;explored:FogFile|null}|null):void;
+  /** What the characters know, kept by the fog and the walls: a return is over once the disk has it. `stuck`: the last try to write failed. */
+  known?:{flush():Promise<unknown>;stuck():boolean};
   /**
    * The journal of the table. `began`: a session begins, not one that goes on from another scene. `takeBack`: the GM returns to
    * its start, and what the record holds of the play goes from the journal (from, to: the server's clock).
@@ -203,19 +234,51 @@ export function openPlaySessions(o:{
   let lossyKept=true;
   /** The record of the session and the files that stood ahead of it at its start, for `cutSession` of the next server. Kept in the file too. */
   let record:{session:string;ahead:string[]}|null=null;
+  /** The name of the fog's memory that goes with the start (session-fog.ts); null: there is none. Kept in the file too. */
+  let explored:string|null=null;
+  /**
+   * A return to the start is on its way: the table goes to the disk first and what the characters know of it after, and a server
+   * that falls between the two would leave them knowing what has not been (`finishReturn`). Kept in the file too.
+   */
+  let returning=false;
+  /**
+   * That return is done and answered, and waits for the disk alone: what is played from now on is not of it, so the GM is
+   * not told to return once more. Kept in the file beside `returning`.
+   */
+  let late=false;
+  /** Which return it is: the end of one says nothing of the next. */
+  let round=0;
+  /** A fall of the server cut a return, or came before the disk had taken one (`late`), and no GM has heard of it. Kept in the file too. */
+  let untold:false|'cut'|'late'=false;
+  /** The return is not on the disk yet, or it is and the file does not say so: tried again. */
+  let unmarked:ReturnType<typeof setTimeout>|null=null;
+  /** The other scenes of the session. */
+  let others:Id[]=[];
+  /**
+   * Those of the party who have not entered the scene since the session came to it: the start waits for them, through a fall
+   * of the server and through a return. Kept in the file too.
+   */
+  let awaited:readonly Id[]=[];
   let places:ChroniclePlace[]=[];
   const status=():PlaySessionStatus=>{
     const trouble=state.active?chronicle?.trouble():null;
-    return {...state,hasStart:baseline!==null,...(trouble?{trouble}:{})};
+    const elsewhere=others.flatMap(id=>o.titleOf?o.titleOf(id)??[]:id);
+    return {...state,hasStart:baseline!==null,...(elsewhere.length>0?{others:elsewhere}:{}),...(baseline!==null&&explored===null&&o.fog?.on()===true?{fogStays:true}:{}),...(trouble?{trouble}:{})};
   };
-  const title=o.title??o.scene;
-  /** The scenes of the session so far with `more`, each once. */
-  const others=(more:readonly string[]):string[]=>[...new Set([...state.others??[],...more])];
+  /** The scenes of the session as they are on the disk, this one among them once its recording is on. */
+  const lookRound=(here:boolean):void=>{
+    others=[];
+    if(record===null) return;
+    try {
+      if(here) addScene(path.dirname(file),record.session,o.scene,o.tmpDir);
+      others=otherScenes(path.dirname(file),record.session,o.scene);
+    } catch(e) {o.log(`Сессия: список её сцен не сохранён: ${e instanceof Error?e.message:String(e)}`);}
+  };
   const capture=():SessionCheckpoint=>{
     const kept=o.walls?.()?.keep();
     return {...captureCheckpoint(o.world,o.relay.checkpoint(),o.clock(),o.frames()),...(kept?{walls:kept}:{})};
   };
-  const write=(status:PlaySessionStatus,start=baseline)=>{tag=atomic(file,{v:1,scene:o.scene,status,baseline:start,...(lossy?{lossy:true}:{}),...(record?{record}:{})},tag);lossyKept=true;};
+  const write=(status:PlaySessionStatus,start=baseline)=>{tag=atomic(file,{v:1,scene:o.scene,status,baseline:start,...(lossy?{lossy:true}:{}),...(record?{record}:{}),...(explored!==null?{explored}:{}),...(returning?{returning,...(late?{late}:{})}:{}),...(untold?{untold}:{}),...(awaited.length>0?{awaited}:{})},tag);lossyKept=true;if(unmarked!==null&&!returning) {clearTimeout(unmarked);unmarked=null;}};
   const persist=()=>write(state);
   /** The kept start that did not read: its bytes lie beside under their own name, and the GM's list of files names it. */
   let unread:FileProblem|null=null;
@@ -231,7 +294,19 @@ export function openPlaySessions(o:{
       lossy=stored.lossy===true;
       record=recordOf(stored.record);
       baseline=stored.baseline===null?null:checkedCheckpoint(stored.baseline,o.scene,o.hooks);
-      state={...state,...stored.status,rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
+      explored=fogName(stored.explored);
+      if(explored!==null&&!startFogReads(path.dirname(file),o.scene,explored)) {
+        explored=null;
+        o.log('Сессия: разведанное на её начало не найдено или испорчено, «Вернуть к началу» оставит туман войны как есть');
+      }
+      returning=stored.returning===true&&baseline!==null;
+      late=returning&&stored.late===true;
+      if((stored.untold==='cut'||stored.untold==='late')&&baseline!==null) untold=stored.untold;
+      lookRound(false);
+      awaited=Array.isArray(stored.awaited)?stored.awaited.filter((x:unknown)=>typeof x==='string'):[];
+      // an earlier version kept the names of the scenes here
+      const {others:_names,came,...kept}=stored.status;
+      state={...state,...kept,...(came===true?{came:true}:{}),rev:Math.max(state.rev,stored.status.rev+1),active:false,stoppedAt:stored.status.active?o.clock():stored.status.stoppedAt,hasStart:baseline!==null};
       if(stored.status.active===true&&baseline!==null) cut=stored.status;
       // a cut session stays marked as recording until goOn settles it: this server may fall before that too.
       // The snapshot is good whether or not this write gets through: the file keeps the one it has
@@ -255,7 +330,55 @@ export function openPlaySessions(o:{
     o.notice?.({level:'error',code:'internal',text});
   }
   pruneResetCopies(path.dirname(file),o.scene,o.log);
+  /** What no start goes with any more. A start that did not read may yet be mended by hand: then what is there stays. */
+  const pruneExplored=():void=>{
+    if(unread===null) try {pruneStartFog(path.dirname(file),o.scene,explored);} catch(e) {o.log(`Сессия: прежнее разведанное не удалено: ${e instanceof Error?e.message:String(e)}`);}
+  };
+  pruneExplored();
 
+  /** What the fog keeps now; null when it cannot be taken: too much of it, or its file does not read. */
+  async function takeExplored():Promise<Uint8Array|null> {
+    const bytes=await o.fog!.memory();
+    if(bytes===null) o.log('Сессия: разведанное в тумане войны не сохранено: его слишком много или его файл не читается');
+    return bytes;
+  }
+  /** The memory of the fog the start went with; null: it has none, or none that reads, which the GM is told. */
+  async function startExplored():Promise<{of:string;file:FogFile}|null> {
+    const of=explored;
+    if(!o.fog||of===null) return null;
+    try {return {of,file:await readStartFog(path.dirname(file),o.scene,of)};} catch(e) {
+      o.log(`Сессия: разведанное на её начало не прочитано: ${e instanceof Error?e.message:String(e)}`);
+      o.notice?.({level:'warn',code:'internal',text:'Разведанное в тумане войны осталось как есть: сохранённое с началом сессии не прочитано.'});
+      return null;
+    }
+  }
+  /** What the characters know goes back to `start` and to the disk; then the file says that the return is over. False: the disk does not take it yet. */
+  async function bringKnown(start:SessionCheckpoint,fog:FogFile|null):Promise<boolean> {
+    if(start.walls) o.walls?.()?.restore(start.walls);
+    o.resync({at:start.at,explored:fog});
+    return finish(++round,true);
+  }
+  /**
+   * Takes the mark off once the disk has what the characters know: till then it has that of the end of the session. Tried until
+   * it goes: left in the file, the mark would take what is explored from now on at the next start.
+   */
+  async function finish(my:number,first:boolean):Promise<boolean> {
+    await o.known?.flush();
+    if(my!==round) return true;
+    let why='разведанное ещё не на диске';
+    if(o.known?.stuck()!==true) {
+      returning=false;
+      try {persist();return true;} catch(e) {why=e instanceof Error?e.message:String(e);}
+    }
+    if(first) {
+      o.log(`Сессия: конец возврата не записан, попробую ещё раз: ${why}`);
+      late=true;
+      try {if(returning) persist();} catch {/* the file takes nothing now: the next write says it */}
+    }
+    unmarked=setTimeout(()=>void finish(my,false).catch(()=>{}),2000);
+    unmarked.unref();
+    return false;
+  }
   const recordDir=path.join(o.dir,'chronicle');
   /** The first lines of a file of the record: the table as `snapshot` froze it, where the replay starts from. */
   function writeStart(snapshot:SessionCheckpoint):void {
@@ -265,7 +388,6 @@ export function openPlaySessions(o:{
   function pause():void {
     // the lines that come between leave and close (the pages that drop) are still this file's: the number is taken last
     if(leaving&&chronicle) carriedOut=chronicle.carry();
-    if(carriedOut) carriedOut={...carriedOut,been:others([title])};
     if(carriedOut&&lossy) carriedOut={...carriedOut,lossy:true};
     if(carriedOut&&fresh!==null&&o.clock()-fresh.at<FRESH_MS) carriedOut={...carriedOut,news:fresh.text};
     chronicle?.close();chronicle=null;
@@ -285,8 +407,6 @@ export function openPlaySessions(o:{
   const openRecord=(carry?:ChronicleCarry)=>openChronicle({onTrouble,dir:recordDir,scene:o.scene,title:o.title,campaign:o.world.campaign.session,carry,clock:o.clock,log:o.log,...(o.chronicle??{})});
   let carrying:ChronicleCarry|undefined;
   let leaving=false;
-  /** The session came here for the first time and goes on: its start waits for the party. */
-  let coming=false;
   let carriedOut:ChronicleCarry|null=null;
   /** The word of a recording that went on by itself, until the GM stops it. */
   let fresh:{text:string;at:number}|null=null;
@@ -305,6 +425,22 @@ export function openPlaySessions(o:{
       if(req.action==='reset'&&baseline===null) return {ok:false,code:'bad-input',msg:'Сначала начните сессию, чтобы создать снимок.'};
       try {
         await o.world.durable();
+        // the files of the fog take their time, so they are done with before the rest is looked at
+        let taken:string|null=null,seen:{of:string;file:FogFile}|null=null;
+        const dir=path.dirname(file),copy=`before-reset-${o.scene}-${state.rev}.json`;
+        if(o.fog&&req.rev===state.rev&&req.action==='start') {
+          try {
+            const bytes=await takeExplored();
+            if(bytes!==null) taken=await keepStartFog(dir,o.scene,bytes,o.tmpDir);
+          } catch(e) {o.log(`Сессия: разведанное не сохранено с её началом, «Вернуть к началу» оставит туман войны как есть: ${e instanceof Error?e.message:String(e)}`);}
+          if(taken===null&&o.fog.on()) o.notice?.({level:'warn',code:'internal',text:'Разведанное в тумане войны не сохранено с началом сессии: «Вернуть к началу» оставит его как есть. Проверьте место на диске и начните сессию заново.'});
+        }
+        if(o.fog&&req.rev===state.rev&&req.action==='reset') {
+          seen=await startExplored();
+          // as the copy of the table itself: without it nothing is changed
+          const bytes=seen===null?null:await takeExplored();
+          if(bytes!==null) await keepCopyFog(dir,copy,bytes,o.tmpDir);
+        }
         if(req.rev!==state.rev) return {ok:false,code:'stale',msg:'Состояние сессии уже изменилось.'};
         // All guarded disk writes and the in-memory commit below are synchronous, so even file pollers cannot interleave.
         const current=bytes(file);
@@ -312,31 +448,35 @@ export function openPlaySessions(o:{
         if((current===null?null:hash(current))!==tag) return {ok:false,code:'stale',msg:'Сохранённый снимок изменён вне стола; действие отменено.'};
         if(req.action==='start') {
           const before=baseline;
-          const previous={...state},wasLossy=lossy;
+          const previous={...state},wasLossy=lossy,wasExplored=explored,wasAwaited=awaited,wasUntold=untold;
+          /** Nothing of this start stays. */
+          const undo=():void=>{baseline=before;state=previous;lossy=wasLossy;explored=wasExplored;awaited=wasAwaited;untold=wasUntold;};
           const snapshot=checkedCheckpoint(capture(),o.scene,o.hooks);
           // the table was here before in the same session: its start stays the one «Вернуть к началу» promises
           const cameBack=before!==null&&carrying!==undefined&&record?.session===carrying.session;
           const start=cameBack?before:snapshot;
-          const been=(cameBack?others(carrying?.been??[]):carrying?.been??[]).filter(x=>x!==title);
           const starting:PlaySessionStatus={rev:state.rev+1,active:false,id:cameBack?state.id:randomUUID(),startedAt:cameBack?state.startedAt:o.clock(),stoppedAt:null,hasStart:true,
-            ...(been.length?{others:been}:{}),...((cameBack?state.came:goesOn)?{came:true}:{})};
-          lossy=carrying?.lossy===true;
-          try {write(starting,start);} catch(e) {lossy=wasLossy;throw e;}
+            ...((cameBack?state.came:goesOn)?{came:true}:{})};
+          lossy=carrying?.lossy===true;untold=false;
+          if(!cameBack) {explored=taken;awaited=goesOn?(o.party??[]).filter(id=>!snapshot.tokens.some(t=>t.char===id)):[];}
+          try {write(starting,start);} catch(e) {undo();throw e;}
           baseline=start;state=starting;
           chronicle=o.chronicle===false?null:openRecord(carrying);carrying=undefined;
-          if(o.chronicle!==false&&chronicle?.file()===null) {baseline=before;state=previous;lossy=wasLossy;chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
+          if(o.chronicle!==false&&chronicle?.file()===null) {undo();chronicle=null;persist();return{ok:false,code:'internal',msg:'Не удалось открыть запись сессии.'};}
           if(chronicle?.trouble()) lossy=true;
           record=chronicle?{session:chronicle.session,ahead:filesAhead(recordDir,path.basename(chronicle.file()!))}:null;
           chronicle?.setPlaces(places);
           writeStart(snapshot);
           const recording={...state,active:true};
           try { write(recording);state=recording; }
-          catch(e) {chronicle?.close();chronicle=null;baseline=before;state=previous;lossy=wasLossy;try{persist();}catch{}throw e;}
+          catch(e) {chronicle?.close();chronicle=null;undo();try{persist();}catch{}throw e;}
           // the file holds a start that reads now, and what was said of a recording that went on is not about this one
-          unread=null;fresh=null;coming=goesOn&&!cameBack;
+          unread=null;fresh=null;
+          pruneExplored();
+          lookRound(true);
           clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(goesOn);
           if(!goesOn) o.journal?.began();
-          o.resync(false);
+          o.resync(null);
         } else if(req.action==='stop') {
           const stopped={...state,active:false,stoppedAt:o.clock(),rev:state.rev+1};
           write(stopped);
@@ -345,38 +485,50 @@ export function openPlaySessions(o:{
           const checked=checkedCheckpoint(baseline,o.scene,o.hooks);
           prepareRestore(o.world,checked,o.clock(),o.hooks);
           // This recovery copy must succeed before recording is stopped or any live value is changed.
-          const copy=`before-reset-${o.scene}-${state.rev}.json`;
           // a reset that failed after it left a copy of this name: the table now is the one to keep
-          atomic(path.join(path.dirname(file),copy),capture());
+          atomic(path.join(dir,copy),capture());
           pruneResetCopies(path.dirname(file),o.scene,o.log,copy);
           // Validate references and merge runtime onto fresh sheets after the last disk operation.
           const fresh=prepareRestore(o.world,checked,o.clock(),o.hooks);
           // stopped already: what was said since then is in no record, and the end of the session stays where it was
           const stopped={...state,active:false,stoppedAt:state.active?o.clock():state.stoppedAt,rev:state.rev+1};
-          write(stopped);
+          const was={returning,late,untold};
+          returning=true;late=false;untold=false;
+          try {write(stopped);} catch(e) {({returning,late,untold}=was);throw e;}
+          round++;
           state=stopped;chronicle?.close();chronicle=null;clearConditionHistory(o.world);clearEffectHistory(o.world);o.clearRuntime(false);
           if(!lossy&&stopped.startedAt!==null&&stopped.stoppedAt!==null) o.journal?.takeBack(stopped.startedAt,stopped.stoppedAt);
           for(const c of fresh.chars) o.world.putChar(c);
           putLayout(o.world,fresh);o.world.setSettings(withPause(fresh.settings,o.world.settings));o.relay.restore(fresh.relay);
-          if(checked.walls) o.walls?.()?.restore(checked.walls);
-          await o.world.durable();o.resync(true);
+          await o.world.durable();
+          // the start may have lost it meanwhile: the map got another size
+          if(!await bringKnown(checked,seen!==null&&seen.of===explored?seen.file:null)) {
+            return {ok:false,code:'internal',msg:'Стол вернулся к началу, но записано на диск не всё: файл занят или нет места. Сервер пробует снова сам. Если он остановится раньше, то закончит возврат при следующем запуске.'};
+          }
         }
         return {ok:true,status:status()};
-      } catch(e) {o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
+      } catch(e) {
+        // it broke off halfway, but the server goes on, and so does what the characters see
+        if(returning) {returning=false;try {persist();} catch {/* the reason below says it */}}
+        o.log(`Сессия: действие не выполнено: ${e instanceof Error?e.message:String(e)}`);return{ok:false,code:'internal',msg:e instanceof CheckpointError?`Не получилось: ${e.message}.`:'Не удалось выполнить действие сессии; проверьте сообщение сервера.'};}
     },
     joined(char){
-      if(!coming||!state.active||baseline===null||baseline.tokens.some(t=>t.char===char)) return;
+      if(baseline===null||!awaited.includes(char)) return;
       const tokens=structuredClone([...o.world.tokensOf(char)]);
       if(tokens.length===0) return;
-      const was=baseline;
-      baseline={...baseline,tokens:[...baseline.tokens,...tokens]};
-      try {persist();} catch(e) {baseline=was;o.log(`Сессия: отряд не записан в точку начала: ${e instanceof Error?e.message:String(e)}`);}
+      const was=baseline,wasAwaited=awaited;
+      baseline={...baseline,tokens:[...baseline.tokens.filter(t=>t.char!==char),...tokens]};
+      awaited=awaited.filter(x=>x!==char);
+      try {persist();} catch(e) {baseline=was;awaited=wasAwaited;o.log(`Сессия: отряд не записан в точку начала: ${e instanceof Error?e.message:String(e)}`);}
     },
     fit(fit){
       if(!baseline) return;
-      const was=baseline;
+      const was=baseline,wasExplored=explored;
       baseline=fitKept(baseline,fit);
-      try {persist();} catch(e) {baseline=was;throw e;}
+      // it is of the map as it was, and the fog of the one there is now begins anew. The file stays till the next start:
+      // a change of size cut short is undone from its copies
+      if(fit.anew) explored=null;
+      try {persist();} catch(e) {baseline=was;explored=wasExplored;throw e;}
     },
     append(body,by){if(state.active) chronicle?.append(body,by);},
     setPlaces(list){places=structuredClone([...list]);chronicle?.setPlaces(places);},
@@ -385,7 +537,6 @@ export function openPlaySessions(o:{
     leave(to,name){
       if(!state.active||!chronicle) return false;
       chronicle.append({kind:'scene:switch',to,title:name},null);
-      state={...state,others:others([name])};
       leaving=true;
       return true;
     },
@@ -431,9 +582,36 @@ export function openPlaySessions(o:{
         return failed();
       }
     },
+    async finishReturn(){
+      if(baseline===null||(!returning&&!untold)) return null;
+      let stays=explored===null;
+      if(returning) {
+        untold=late?'late':'cut';
+        const seen=await startExplored();
+        stays=seen===null;
+        await bringKnown(baseline,seen?.file??null);
+      }
+      const text=untold==='late'
+        ?'Сервер остановился раньше, чем диск принял разведанное персонажами после «Вернуть к началу». Сам возврат был закончен, но что они разведали после него, потеряно. Проверьте фигурки, хиты и журнал.'
+        :stays&&o.fog?.on()===true
+        ?'Сервер остановился во время «Вернуть к началу». Фигурки, хиты и журнал могли остаться как в конце сессии. Туман войны остался как в конце: разведанное не сохранено с её началом. Нажмите «Вернуть к началу» ещё раз, это безопасно.'
+        :'Сервер остановился во время «Вернуть к началу». Разведанное уже как в начале сессии, а фигурки, хиты и журнал могли остаться как в конце. Нажмите «Вернуть к началу» ещё раз, это безопасно.';
+      o.log(text);
+      return {level:'warn',code:'internal',text};
+    },
+    heard(){
+      if(!untold) return;
+      untold=false;
+      try {persist();} catch(e) {o.log(`Сессия: не записано, что ведущий знает о прерванном возврате: ${e instanceof Error?e.message:String(e)}`);}
+    },
     problems:()=>unread?[unread]:[],
     close(fell=false){
       // the file still says that the session is being recorded: that is how the next server knows of the fall
+      if(unmarked!==null) {
+        clearTimeout(unmarked);unmarked=null;round++;
+        returning=returning&&o.known?.stuck()===true;
+        try {persist();} catch(e) {o.log(`Сессия: конец возврата не записан: ${e instanceof Error?e.message:String(e)}`);}
+      }
       if(fell&&state.active){chronicle?.close(true);chronicle=null;state={...state,active:false};return;}
       if(state.active){pause();try{persist();}catch(e){o.log(`Сессия: состояние остановки не сохранено: ${String(e)}`);}}
     },

@@ -71,6 +71,7 @@ function fakeSight(w: World, opts: { geometry?: boolean } = {}) {
   refresh();
   return {
     current: () => (has ? scene : null),
+    held: () => scene,
     occluders: () => occ,
     onChange(fn: (what: 'geometry' | 'occluders') => void) {
       listeners.add(fn);
@@ -1102,7 +1103,7 @@ describe('the fog of war on the server: cost of a drag and robustness', () => {
     const known = new Uint8Array(r.fog.eyes('ilya')!.explored);
     // Akira is gone with all that came later, the shade stands where it stood
     r.w.dropToken('t-akira');
-    r.fog.putBack();
+    r.fog.putBack(-Infinity);
     r.fog.update({ ...emptyTouched(), tokens: new Set([...r.w.tokens()].map((t) => t.id)), settings: true }, r.clock.now());
     await r.fog.settled();
     for (const key of ['t:t-shade', 't:t-akira']) assert.equal(r.fog.verdict(MIO, key), 'none', key);
@@ -1113,6 +1114,133 @@ describe('the fog of war on the server: cost of a drag and robustness', () => {
     moveTo(r, 't-ilya', [5, 0, 2.5]);
     moveTo(r, 't-ilya', [1, 0, 1]);
     assert.equal(r.fog.verdict(MIO, 't:t-shade'), 'ghost');
+  });
+
+  test('what was seen before that time stays as it was seen; what was seen since goes, whoever is left', async () => {
+    const r = rig({ dir: scratch('fog-put-back-at') });
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    assert.deepEqual(['t:t-shade', 't:t-akira'].map((key) => r.fog.verdict(MIO, key)), ['ghost', 'ghost']);
+    const seen = r.fog.ghost(MIO, 't:t-shade')!.at;
+    r.clock.advance(1000);
+    const at = r.clock.now();
+    r.clock.advance(1000);
+    // later he sees Akira alone through the doorway, in another place, and walks back
+    moveTo(r, 't-akira', [7, 0, 0.6]);
+    moveTo(r, 't-ilya', [3.5, 0, 4]);
+    assert.deepEqual(['t:t-shade', 't:t-akira'].map((key) => r.fog.verdict(MIO, key)), ['ghost', 'live']);
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    assert.ok(r.fog.ghost(MIO, 't:t-akira')!.at > at);
+    r.fog.putBack(at);
+    r.fog.update({ ...emptyTouched(), tokens: new Set([...r.w.tokens()].map((t) => t.id)), settings: true }, r.clock.now());
+    await r.fog.settled();
+    assert.equal(r.fog.ghost(MIO, 't:t-shade')?.at, seen);
+    assert.equal(r.fog.verdict(MIO, 't:t-akira'), 'none');
+    await r.fog.close();
+  });
+
+  /** The table put back to `back`, as the session does it: the world first, then the fog with its memory of that time. */
+  async function putBack(r: Rig, memory: Uint8Array): Promise<void> {
+    r.sight.refresh();
+    r.fog.putBack(0, decodeFog(memory));
+    r.fog.update({ ...emptyTouched(), tokens: new Set([...r.w.tokens()].map((t) => t.id)), settings: true, env: true }, r.clock.now());
+    await r.fog.settled();
+  }
+  const about = (r: Rig) => ({ explored: new Uint8Array(r.fog.eyes('ilya')!.explored), met: r.fog.eyes('ilya')!.met, shade: r.fog.verdict(MIO, 't:t-shade'), akira: r.fog.verdict(MIO, 't:t-akira') });
+
+  for (const thread of [false, true]) {
+    test(`a table put back with the memory of that time: what was explored, met and seen since is forgotten${thread ? ', with the cells in their thread' : ''}`, async () => {
+      const r = rig({ dir: scratch('fog-memory'), thread });
+      await r.fog.settled();
+      const was = about(r);
+      const memory = (await r.fog.memory())!;
+      moveTo(r, 't-ilya', [5, 0, 2.5]);
+      await r.fog.settled();
+      moveTo(r, 't-ilya', [1, 0, 1]);
+      await r.fog.settled();
+      const later = about(r);
+      assert.deepEqual([was.met, later.met, later.shade], [['t-ilya'], ['t-akira', 't-ilya', 't-shade'], 'ghost']);
+      assert.ok(bitCount(later.explored) > bitCount(was.explored));
+      const memoryLater = (await r.fog.memory())!;
+
+      await putBack(r, memory);
+      assert.deepEqual(about(r), was);
+      await r.fog.flush();
+      const saved = decodeFog(new Uint8Array(fs.readFileSync(r.file)));
+      assert.deepEqual(saved.chars.find((c) => c.id === 'ilya')!.met, was.met, 'and on the disk');
+      assert.equal(saved.chars.find((c) => c.id === 'ilya')!.explored.length, bitCount(was.explored));
+
+      // the copy made before a return brings back what that return took
+      await putBack(r, memoryLater);
+      assert.deepEqual(about(r), later);
+      await r.fog.close();
+    });
+  }
+
+  test('a memory put back over another state of the doors is exact: the cells are counted for the doors as they were first', async () => {
+    const r = rig({ dir: scratch('fog-memory-door'), door: 'closed' });
+    await r.fog.settled();
+    const was = about(r);
+    const memory = (await r.fog.memory())!;
+    const door = (v: string) => {
+      r.w.setEnv({ ...r.w.env, objects: r.w.env.objects.map((x) => (x.id === 'door' ? withState(x, { v, from: v, since: 0 }) : x)) }, ['door']);
+      r.sight.refresh();
+    };
+    door('open');
+    r.fog.update({ ...emptyTouched(), objects: new Set(['door']) }, r.clock.now());
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    await r.fog.settled();
+    assert.ok(bitCount(about(r).explored) > bitCount(was.explored));
+    door('closed');
+    await putBack(r, memory);
+    assert.deepEqual(about(r), was);
+    await r.fog.close();
+  });
+
+  test('a memory put back while the fog is off, or is just being switched on, is what it opens with', async () => {
+    const r = rig({ dir: scratch('fog-memory-off') });
+    await r.fog.settled();
+    const was = about(r);
+    const memory = (await r.fog.memory())!;
+    moveTo(r, 't-ilya', [5, 0, 2.5]);
+    await r.fog.settled();
+    moveTo(r, 't-ilya', [1, 0, 1]);
+    await r.fog.settled();
+    const later = about(r);
+    const turn = (fog: boolean) => {
+      r.w.setCampaign({ ...r.w.campaign, fog });
+      r.fog.update({ ...emptyTouched(), campaign: true }, r.clock.now());
+    };
+    turn(false);
+    const kept = decodeFog((await r.fog.memory())!);
+    assert.equal(kept.chars.find((c) => c.id === 'ilya')!.explored.length, bitCount(later.explored), 'with the fog off: what it opens with next time');
+    r.fog.putBack(0, decodeFog(memory));
+    turn(true);
+    await r.fog.settled();
+    assert.deepEqual(about(r), was);
+
+    r.fog.putBack(0, kept);
+    await r.fog.settled();
+    turn(false);
+    turn(true);
+    r.fog.putBack(0, decodeFog(memory));
+    await r.fog.settled();
+    await r.fog.settled();
+    assert.deepEqual(about(r), was);
+    await r.fog.close();
+  });
+
+  test('a fog that never was has an empty memory; one whose file does not read has none', async () => {
+    const dir = scratch('fog-memory-none');
+    const r = rig({ dir, fog: false });
+    assert.deepEqual(decodeFog((await r.fog.memory())!), { cellsId: '', chars: [] });
+    fs.mkdirSync(path.dirname(r.file), { recursive: true });
+    fs.writeFileSync(r.file, 'broken');
+    assert.equal(await r.fog.memory(), null);
+    await r.fog.close();
   });
 
   test('removed figurines and things leave the memory, and the file, unless a character still holds their ghost', async () => {
