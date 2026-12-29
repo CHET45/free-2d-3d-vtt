@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { nameKey } from '../shared/ids.ts';
@@ -359,7 +360,7 @@ describe('object:lib through the table server', () => {
 });
 
 describe('a large library', () => {
-  test("nobody's request waits while the game master's list is read off the disk", async () => {
+  test("nobody's request waits while the game master's list is read off the disk", async (t0) => {
     const campaignDir = copyFixture('good');
     const dir = path.join(campaignDir, 'library');
     fs.mkdirSync(dir);
@@ -368,6 +369,28 @@ describe('a large library', () => {
     const t = await startTable({ campaignDir });
     try {
       const gm = await connectClient(t.url, { role: 'gm', protocol: PROTOCOL }, { cookie: GM_COOKIE });
+      // a quick disk reads the folder sooner than it writes the round: the library is held until the round is answered,
+      // and let go after ten seconds for a round that waits for it
+      let letGo = (): void => {};
+      const held = new Promise<void>((go) => (letGo = go));
+      const late = setTimeout(() => letGo(), 10_000);
+      const open = fs.promises.open;
+      const put = (value: typeof open): void => {
+        Object.defineProperty(fs.promises, 'open', { configurable: true, writable: true, value });
+        syncBuiltinESMExports();
+      };
+      t0.after(() => {
+        clearTimeout(late);
+        put(open);
+      });
+      let asked = 0;
+      put(async (...a) => {
+        if (path.dirname(String(a[0])) === dir) {
+          asked++;
+          await held;
+        }
+        return open(...a);
+      });
       try {
         const done: string[] = [];
         const list = gm.request('object:lib', { op: LIST }).then((r) => {
@@ -378,9 +401,11 @@ describe('a large library', () => {
         const turn = await gm.request('turn:set', { op: { kind: 'next' } });
         assert.ok(turn.ok, JSON.stringify(turn));
         assert.ok(!done.includes('list'), 'the round did not wait for the library');
+        letGo();
         const r = await list;
         await removed;
         assert.ok(r.ok && r.items.length === LIMITS.library);
+        assert.equal(asked, LIMITS.library, 'the files were read while they were held');
         // the list of removed things is no step of the game master's: Ctrl+Z takes back the round
         assert.equal((await gm.request('undo:step', { n: (gm.events.filter((e) => e.event === 'undo').at(-1)!.args[0] as UndoHead).back!.n })).ok, true);
         await gm.sync();
