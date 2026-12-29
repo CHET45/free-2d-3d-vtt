@@ -218,7 +218,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
     const at = card.at;
     return html`<div class="detail">
       <div class="detail-head">
-        <b class="detail-name">${drawnIcon(info.icon, 22) ?? (info.name.startsWith(info.glyph) ? nothing : info.glyph)} ${info.name}</b>
+        <b class="detail-name">${drawnIcon(info.icon, 22) ?? (info.name.startsWith(info.glyph.split('\n')[0]) ? nothing : info.glyph)} ${info.name}</b>
         <button class="sh-ib" type="button" aria-label=${t('Закрыть')} title=${t('Закрыть')} @click=${() => pop.close()}>${icon('x')}</button>
       </div>
       ${chips.length > 0 || mark ? html`<div class="detail-chips">
@@ -279,7 +279,7 @@ export function mountHotbar(host: HTMLElement, table: Table): View {
             // the row goes with the list: the card stands over «+N»
             if (list) openCard(at, list);
           }}>
-          <b class="more-glyph">${drawnIcon(item.info.icon, 26) ?? item.info.glyph}</b><span class="more-name">${item.info.name}</span>
+          <b class=${classMap({ 'more-glyph': true, t: item.info.long })}>${drawnIcon(item.info.icon, 26) ?? item.info.glyph}</b><span class="more-name">${item.info.name}</span>
           ${item.info.view?.cost ? html`<span class="more-cost">${item.info.view.cost}</span>` : nothing}${item.digit ? html`<small class="more-key">${item.digit}</small>` : nothing}
         </button>`;
       })}

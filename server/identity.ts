@@ -18,7 +18,7 @@ import { passOf } from './player-keys.ts';
 import type { Pass, PlayerKeys } from './player-keys.ts';
 import { addressOf, atHome, createConnectRate, unnamedProxy } from './rate.ts';
 import { RATES } from './request-spec.ts';
-import type { RateClass } from './request-spec.ts';
+import type { Bucket } from './request-spec.ts';
 import type { TableIo, TableOptions, TableSocket } from './table-types.ts';
 import type { World } from './world.ts';
 
@@ -418,7 +418,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       if (actor.role === 'player' && players().filter((s) => s.data.actor.role === 'player').length >= LIMITS.sockets) return next(new Error('full'));
     }
     const now = clock();
-    const bucket = (cls: RateClass | 'any') => ({ tokens: RATES[cls].burst, at: now });
+    const bucket = (cls: Bucket) => ({ tokens: RATES[cls].burst, at: now });
     socket.data = {
       actor,
       ...(pass !== undefined ? { pass } : {}),
@@ -429,7 +429,7 @@ export function createIdentity(o: Pick<TableOptions, 'isGmCookie' | 'cloudflare'
       since: now,
       heard: now,
       buckets: {
-        any: bucket('any'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), list: bucket('list'), rename: bucket('rename'), ticket: bucket('ticket'),
+        any: bucket('any'), again: bucket('again'), move: bucket('move'), drop: bucket('drop'), path: bucket('path'), edit: bucket('edit'), cast: bucket('cast'), list: bucket('list'), rename: bucket('rename'), ticket: bucket('ticket'),
         time: bucket('time'), roll: bucket('roll'), say: bucket('say'), give: bucket('give'),
       },
       drops: [],

@@ -174,7 +174,7 @@ export function createLocalTable(o: LocalTableOptions) {
         if (t) emit('token:move', { ...t, final: true });
         return refusal(r);
       }
-      fan.moved(r.data.token, req.final, req.path ? null : socket);
+      fan.moved(r.data.token, req.final, req.final || req.path ? null : socket);
       if (r.touched.objects !== undefined || r.touched.tokens.size > 0) deliver(r.touched);
       else if (r.touched.turn) sync(r.touched);
       o.onTouched?.(r.touched);

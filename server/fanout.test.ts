@@ -402,6 +402,58 @@ describe('visibility transitions', () => {
     assert.deepEqual(sent(katya), []);
   });
 
+  test('the fall of one figurine told by the GM: the players get that it lies and no hit of it, until it is up again', () => {
+    const { w, katya, env, run, clear } = table();
+    const hit = (hp: number) => run(tokenPatch(w, GM, { id: 't-curse', vitals: { hp } }, env));
+    const down = () => {
+      catchUp(katya);
+      const t = katya.replica.tokens.get('t-curse');
+      return [t?.down, t?.wounds, t?.hp];
+    };
+    run(tokenPatch(w, GM, { id: 't-curse', toldDown: true }, env));
+    assert.equal(w.token('t-curse')?.toldDown, undefined, 'one that stands has not fallen');
+    hit(0);
+    clear();
+    assert.equal(down()[0], undefined);
+    run(tokenPatch(w, GM, { id: 't-curse', toldDown: true }, env));
+    assert.deepEqual(down(), [true, undefined, undefined]);
+    hit(1);
+    assert.deepEqual(down(), [undefined, undefined, undefined]);
+    hit(0);
+    assert.equal(down()[0], undefined, 'another fall is told anew or not');
+    // hit points of a shared sheet
+    run(tokenPatch(w, GM, { id: 't-guard', hidden: false }, env));
+    run(charPatch(w, GM, { id: 'guard', set: { vitals: { hp: 0 } } }, env));
+    run(tokenPatch(w, GM, { id: 't-guard', toldDown: true }, env));
+    assert.equal(w.token('t-guard')?.toldDown, true);
+    run(charPatch(w, GM, { id: 'guard', set: { vitals: { hp: 2 } } }, env));
+    assert.equal(w.token('t-guard')?.toldDown, undefined);
+  });
+
+  test('a fall told of does not outlive the hit points that come back with the sheet: made unique, or a file edited by hand', () => {
+    const { w, katya, env, run, clear } = table();
+    const lies = () => {
+      catchUp(katya);
+      return katya.replica.tokens.get('t-curse')?.down;
+    };
+    const fall = () => {
+      run(tokenPatch(w, GM, { id: 't-curse', vitals: { hp: 0 } }, env));
+      run(tokenPatch(w, GM, { id: 't-curse', toldDown: true }, env));
+    };
+    clear();
+    fall();
+    assert.equal(lies(), true);
+    run(charPatch(w, GM, { id: 'curse', set: { vitals: { hp: 20 }, unique: true } }, env));
+    assert.deepEqual([w.token('t-curse')?.vitals, w.token('t-curse')?.toldDown, lies()], [null, undefined, undefined]);
+    run(charPatch(w, GM, { id: 'curse', set: { vitals: { hp: 0 } } }, env));
+    assert.equal(lies(), undefined, 'the next fall is not told by the word of the one before');
+    // the same mark on one that stands, as a hand may leave it in the file of the table
+    run(charPatch(w, GM, { id: 'curse', set: { vitals: { hp: 5 } } }, env));
+    w.putToken({ ...w.token('t-curse')!, toldDown: true });
+    const extra = normalize(w, { ...emptyTouched(), chars: new Set(['curse']) }, env);
+    assert.deepEqual([w.token('t-curse')?.toldDown, extra.tokens.has('t-curse')], [undefined, true]);
+  });
+
   test('a second figurine of one sheet: its numbers come and go with those of the first, whichever is closed', () => {
     const { w, katya, env, run, clear } = table();
     const { ids } = run(tokenAdd(w, GM, { char: 'guard', at: [[0, 0, 0]] }, env)) as { ids: Id[] };

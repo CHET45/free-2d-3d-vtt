@@ -1011,6 +1011,71 @@ test('a final move overtaken before its answer came is not kept for the next sna
   assert.deepEqual(b.resent, []);
 });
 
+test('the server tells a figurine put down to the page that did it too: the later of two hands stays, in either order', async () => {
+  const mine = { id: 't-yuli', p: [3, 0.25, 3], ry: 1, final: true };
+  const theirs = { id: 't-yuli', p: [9, 0, 9], ry: 2, final: true };
+  for (const [first, second, stays] of [[theirs, mine, [3, 0.25, 3]], [mine, theirs, [9, 0, 9]]]) {
+    const b = bench();
+    b.join(playerSnapshot());
+    b.store.drop('t-yuli', [3, 0, 3], 1);
+    b.server.send('token:move', first);
+    b.server.send('token:move', second);
+    b.requests()[0].answer({ ok: true });
+    await settled();
+    // its own spot comes back at the height the server gave it
+    assert.deepEqual(b.store.token('t-yuli').p, stays);
+  }
+});
+
+test('an older spot of this page told back while a newer one is on its way is not shown again', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.drop('t-yuli', [3, 0, 3], 1);
+  b.store.drop('t-yuli', [4, 0, 4], 1);
+  const seen = b.mark();
+  b.server.send('token:move', { id: 't-yuli', p: [3, 0, 3], ry: 1, final: true });
+  assert.deepEqual([b.store.token('t-yuli').p, seen().length], [[4, 0, 4], 0]);
+  // another hand between the two is shown, and gives way to the newer spot of this page when that is told
+  b.server.send('token:move', { id: 't-yuli', p: [9, 0, 9], ry: 2, final: true });
+  assert.deepEqual(b.store.token('t-yuli').p, [9, 0, 9]);
+  b.server.send('token:move', { id: 't-yuli', p: [4, 0, 4], ry: 1, final: true });
+  assert.deepEqual(b.store.token('t-yuli').p, [4, 0, 4]);
+  for (const r of b.requests('token:move')) r.answer({ ok: true });
+  await settled();
+  assert.deepEqual(b.store.token('t-yuli').p, [4, 0, 4]);
+});
+
+test('this page\'s spot comes back with the numbers the server rounded: it is known all the same', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  const heard = [];
+  b.store.onMove((m) => heard.push(m));
+  b.store.drop('t-yuli', [3.14159265, 0, 2.71828182], Math.PI / 4);
+  b.store.drop('t-yuli', [4.33333333, 0, 4.66666666], -Math.PI / 3);
+  b.server.send('token:move', { id: 't-yuli', p: [3.142, 0, 2.718], ry: 0.7854, final: true });
+  assert.deepEqual(b.store.token('t-yuli').p, [4.33333333, 0, 4.66666666]);
+  // a turn told as the same angle counted the other way round
+  b.server.send('token:move', { id: 't-yuli', p: [4.333, 0, 4.667], ry: 5.236, final: true });
+  assert.deepEqual([b.store.token('t-yuli').p, heard], [[4.333, 0, 4.667], []]);
+  // and the newer one still goes again when its answer is lost with the link
+  b.server.disconnect();
+  for (const r of b.requests('token:move')) r.answer({ ok: false, code: 'timeout' });
+  await settled();
+  assert.equal(b.store.pending('token', 't-yuli'), true);
+});
+
+test('once a final move is answered, the same spot told is the move of another hand', async () => {
+  const b = bench();
+  b.join(playerSnapshot());
+  b.store.drop('t-yuli', [3, 0, 3], 1);
+  // a server that tells the mover nothing
+  b.requests()[0].answer({ ok: true });
+  await settled();
+  b.store.drop('t-yuli', [4, 0, 4], 1);
+  b.server.send('token:move', { id: 't-yuli', p: [3, 0, 3], ry: 1, final: true });
+  assert.deepEqual(b.store.token('t-yuli').p, [3, 0, 3]);
+});
+
 test('a refused final move is reported also when the correction comes before the answer', async () => {
   const b = bench();
   b.join(playerSnapshot());

@@ -245,6 +245,46 @@ describe('the order of turns over real sockets', () => {
     }
   });
 
+  test('a ready character given to a player stands in the order as soon as it begins, one of the GM does not', async () => {
+    for (const begin of [{ kind: 'queue', on: true }, { kind: 'join', tokens: ['t-ambush'], roll: true }]) {
+      const r = await fight();
+      try {
+        const gm = await r.gm();
+        assert.equal(await send(r, gm, 'char:patch', { id: 'gob', set: { owner: 'Катя' } }), 'ok');
+        assert.equal(await op(r, gm, begin), 'ok');
+        await gm.sync();
+        const list = held(gm)!.queue!.list;
+        assert.deepEqual(list.map((s) => s.token).filter((id) => id !== 't-ambush').sort(), ['t-aoi', 't-gob', 't-rin'], begin.kind);
+        assert.equal(list.find((s) => s.token === 't-gob')?.init, undefined, 'her initiative is her own to roll');
+        assert.equal(list.some((s) => s.token === 't-ambush'), begin.kind === 'join');
+      } finally {
+        await r.done();
+      }
+    }
+  });
+
+  test('nobody but the GM tells of a fall: not a spectator, nor a television, nor the owner of the figurine', async () => {
+    const r = await fight();
+    try {
+      const gm = await r.gm();
+      assert.ok((await gm.request('tv:set', { op: { kind: 'new' } })).ok);
+      const { key } = gm.all('tv').at(-1)![0] as { key: string };
+      const others = [await r.player('Мио'), await connectClient(r.t.url, { role: 'spectator', protocol: PROTOCOL }), await connectClient(r.t.url, { tv: true, key, protocol: PROTOCOL })];
+      try {
+        for (const id of ['t-gob', 't-rin']) {
+          assert.equal(await send(r, gm, 'char:patch', { id: id.slice(2), set: { vitals: { hp: 0, hpMax: 10 } } }), 'ok');
+          for (const c of others) assert.notEqual(await send(r, c, 'token:patch', { id, toldDown: true }), 'ok');
+        }
+        await gm.sync();
+        assert.doesNotMatch(JSON.stringify(gm.events), /toldDown/);
+      } finally {
+        for (const c of others.slice(1)) c.close();
+      }
+    } finally {
+      await r.done();
+    }
+  });
+
   test('a player passes his own turn to the next; the end of the fight reaches every screen and the journal', async () => {
     const r = await fight();
     try {
@@ -305,6 +345,11 @@ describe('the order of turns over real sockets', () => {
       assert.equal(await send(r, gm, 'token:patch', { id: 't-gob', openHp: false }), 'ok');
       await op(r, gm, { kind: 'at', token: 't-ambush' });
       assert.equal(await pass(), '3 t-gob t-gob');
+      // so does the GM's word that this one fell
+      assert.equal(await send(r, gm, 'token:patch', { id: 't-gob', toldDown: true }), 'ok');
+      await op(r, gm, { kind: 'at', token: 't-ambush' });
+      assert.equal(await pass(), '3 t-aoi t-aoi');
+      assert.equal(await send(r, gm, 'token:patch', { id: 't-gob', toldDown: false }), 'ok');
       await op(r, gm, { kind: 'end' });
       // so does the word of the wounds, once the GM switched it on
       assert.equal(await send(r, gm, 'campaign:patch', { policy: { showWounds: true } }), 'ok');

@@ -501,7 +501,8 @@ test('a drag shows what it was led past, not only what is seen from its end', as
   const { mio, close } = await table();
   try {
     await shaded(mio, (s) => s.visible.length > 0);
-    for (const p of [[2, 0, 2.5], [4, 0, 2.5], [6, 0, 2.5], [7, 0, 2.5], [6, 0, 2.5], [4, 0, 2.5]] as Vec3[]) assert.equal((await go(mio, 't-ilya', p, { final: false })).ok, true);
+    // no round numbers, as from a hand
+    for (const p of [[2.0413, 0, 2.5271], [4.0387, 0, 2.5138], [6.0129, 0, 2.5046], [7.0051, 0, 2.5162], [6.0274, 0, 2.5093], [4.0318, 0, 2.5227]] as Vec3[]) assert.equal((await go(mio, 't-ilya', p, { final: false })).ok, true);
     await go(mio, 't-ilya', WEST);
     const s = await shaded(mio, (x) => past(x.explored) > 100);
     assert.ok(past(s.visible) < past(s.explored) / 2, 'he is back in his corner');

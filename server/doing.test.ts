@@ -247,7 +247,8 @@ test('the line of the journal reaches its file after the sheet it tells of', asy
     await new Promise<void>((done, fail) => {
       const until = Date.now() + 8_000;
       tick = setInterval(() => {
-        if (order.includes('journal.json')) done();
+        // named as the rename begins: the file is there a moment later
+        if (order.includes('journal.json') && fs.existsSync(path.join(campaignDir, 'journal.json'))) done();
         else if (Date.now() > until) fail(new Error(`the journal was not written: ${order.join(', ')}`));
       }, 20);
     });

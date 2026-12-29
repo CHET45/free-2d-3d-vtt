@@ -96,6 +96,8 @@ const ROLL: Shape<Extract<JournalRecord, { kind: 'roll' }>> = {
   kind: { read: exactly('roll') }, n: { read: place }, roller: { read: actor },
   knew: { read: listOf(text(64, { min: 1 }), { max: LIMITS.boundNames }), optional: true },
   saw: { read: listOf(text(64, { min: 1 }), { max: LIMITS.boundNames }), optional: true },
+  dealt: { read: int([1, 1e6]), optional: true },
+  alias: { read: mapOf((k) => k.length > 0 && k.length <= 64, said(400), LIMITS.boundNames, 'строка журнала'), optional: true },
   entry: { read: (v, p, out) => readObject(v, p, out, { ...head, kind: { read: exactly('roll') }, roll: { read: rollEvent } }, 'file') },
 };
 const CAST: Shape<Extract<JournalRecord, { kind: 'cast' }>> = {
@@ -174,9 +176,12 @@ export function withoutPrivate(f: JournalFile, guarded: (key: string) => boolean
   /** A roll shown to all is private to nobody: who read the names in it goes, not the line. */
   const known = (l: JournalRecord): JournalRecord => {
     if (l.kind !== 'roll') return l;
-    const { knew = [], saw = [], ...rest } = l;
-    const kept = { knew: knew.filter(guarded), saw: saw.filter(guarded) };
-    return { ...rest, ...(kept.knew.length > 0 ? { knew: kept.knew } : {}), ...(kept.saw.length > 0 ? { saw: kept.saw } : {}) };
+    const { knew = [], saw = [], alias = {}, ...rest } = l;
+    const kept = { knew: knew.filter(guarded), saw: saw.filter(guarded), alias: Object.fromEntries(Object.entries(alias).filter(([k]) => guarded(k))) };
+    return {
+      ...rest, ...(kept.knew.length > 0 ? { knew: kept.knew } : {}), ...(kept.saw.length > 0 ? { saw: kept.saw } : {}),
+      ...(Object.keys(kept.alias).length > 0 ? { alias: kept.alias } : {}),
+    };
   };
   const lines = f.lines.map(known).flatMap((l): JournalRecord[] => {
     if (privateTo(l).every(guarded)) return [l];

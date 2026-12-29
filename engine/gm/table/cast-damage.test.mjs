@@ -61,6 +61,33 @@ test('an ability that takes nobody offers no damage', async () => {
   assert.equal(o.button(), null);
 });
 
+test('the cast tells the GM of its button on the label, which waits, passes to the roll of the damage and goes once it is dealt', async () => {
+  const o = await open({ journal: [] });
+  const labels = () => o.b.hud.querySelectorAll('.roll-toast').map(text);
+  const line = (id, extra = {}, by = 'Аня') => cast(id, [figure('w1', 'Волк 1')], { by, gm: { audience: 'all', unseen: [], over: null, deals: 'dmg', ...extra } });
+  const heard = { id: 'k1', committed: true, by: 'Аня', name: 'Удар', caster: { token: 'boss' } };
+  o.b.socket.fire('cast', heard);
+  o.b.socket.fire('journal', { ...line('c-k1') });
+  assert.deepEqual(labels(), ['Босс: УдарУрон целям×'], 'one label, whichever came first');
+  o.b.socket.fire('journal', line('c-k2', { deals: undefined }, 'Мио'));
+  assert.equal(labels().length, 1, 'nothing to deal');
+  const said = (part) => ({ said: { kind: 'cast', of: 'Удар', part }, by: 'Аня', role: 'player' });
+  o.b.socket.fire('roll', roll('h', 15, { ...said('hit'), from: { kind: 'attack', ref: 'strike' }, label: 'Удар: попадание' }));
+  assert.deepEqual(labels()[0], 'Босс: УдарУрон целям×', 'the hit is not the damage');
+  o.b.socket.fire('roll', roll('d', 7, said('damage')));
+  assert.deepEqual(labels().filter((x) => /целям/.test(x)), ['Босс: Удар: урон 7Урон целям×']);
+  click(byText(o.b.hud.querySelector('.roll-toasts'), 'button', 'Урон целям'));
+  dom.flush();
+  assert.equal(o.window().querySelector('input').value, '7');
+  o.b.socket.fire('journal:line', line('c-k1', { dealt: 1 }));
+  assert.equal(labels().filter((x) => /целям/.test(x)).length, 0);
+
+  // the GM's own ability, which rolls nothing, and one that heals
+  o.b.socket.fire('journal', line('c-k3', { deals: 'heal' }, ''));
+  o.b.socket.fire('cast', { ...heard, id: 'k3', by: '' });
+  assert.ok(labels().includes('boss: УдарЛечение целям×'), labels().join('|'));
+});
+
 test('a half goes down; the hidden targets are among the figurines, each once', () => {
   assert.deepEqual(['whole', 'half', 'none'].map((s) => shareOf(7, s)), [7, 3, 0]);
   const c = cast('c1', [figure('a'), figure('b')], { gm: { audience: 'all', unseen: [figure('b'), figure('h')], over: null } }).cast;

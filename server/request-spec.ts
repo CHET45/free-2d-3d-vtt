@@ -6,8 +6,16 @@ import type { Actor } from '../shared/view.ts';
 
 export type RateClass = 'move' | 'drop' | 'path' | 'edit' | 'cast' | 'list' | 'rename' | 'ticket' | 'time' | 'roll' | 'say' | 'give';
 
-export const RATES: Record<RateClass | 'any', { perSec: number; burst: number }> = {
+/** A bucket of a page: one of each class, one of everything it sends, one of its repeats. */
+export type Bucket = RateClass | 'any' | 'again';
+
+export const RATES: Record<Bucket, { perSec: number; burst: number }> = {
   any: { perSec: 60, burst: 120 },
+  /**
+   * A request sent again under the id of one already taken (gate.ts): it costs an answer out of memory, and a page whose
+   * link came back sends all it had on its way at once. Past this bucket a repeat is counted as a new request is.
+   */
+  again: { perSec: 5, burst: 20 },
   move: { perSec: 25, burst: 25 },
   /** Ends of drags: each may move the eyes of a player on a map with walls. One over the bucket waits (`hold`). */
   drop: { perSec: 5, burst: 10 },

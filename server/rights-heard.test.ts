@@ -194,7 +194,8 @@ const OWN: Array<[event: Event, ask: unknown, heard: Heard]> = [
   ['char:patch', { id: 'rin', set: { vitals: { hp: 1 } } }, { all: 'delta' }],
   ['item:give', { from: 'rin', item: 'rope', to: 'kei', qty: 1 }, { мио: 'journal delta', тень: 'journal delta' }],
   ['token:move', { id: 't-rin', p: [3, 0, 6], ry: 0, final: false }, { tv: 'token:move' }],
-  ['token:move', { id: 't-rin', p: [3, 0, 6], ry: 0, final: true }, { tv: 'token:move' }],
+  // put down, it is told to the page that did it too: by the order of what it hears it knows whose place is the last
+  ['token:move', { id: 't-rin', p: [3, 0, 6], ry: 0, final: true }, { tv: 'token:move', мио: 'token:move' }],
   ['roll', { formula: '1d20', label: '', vis: 'me' }, { мио: 'roll:throw' }],
   ['roll', { formula: '1d20', label: '', vis: 'gm' }, { мио: 'roll:throw' }],
   ['roll', { formula: '1d20', label: '', vis: 'all' }, { мио: 'roll:throw' }],

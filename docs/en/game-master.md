@@ -46,7 +46,7 @@ caption or player, among the figures of the scene and the characters at once.
 one and press **Name it**. Everybody who sees the figure reads that name on its plate, in the order of turns, among the targets and
 in the new lines of the log; the old lines keep the old one. **Write down** in the menu of a renamed figure asks whether it is the one on an older card, which then takes the new
 name, or somebody new. An empty field brings the character's name back, with
-a number when others of its kind stand beside; the empty field shows which. For a figure in sight only those in sight count, so the number never tells of the hidden. Opponents of one
+a number when others of its kind stand beside; the empty field shows which. For a figure in sight only those in sight count, so the number never tells of the hidden. While a figure has a name of its own, the real name of its character is known to you and to its owner: the others, a watcher and the television get it neither with the card nor in the rolls. A number after the name (“Goblin 2”) hides no name, and a second figure of the same character without a name of its own opens it: the menu of the named figure warns you. Make a character of its own for somebody in disguise. Opponents of one
 kind are numbered by themselves (on a flat map the number stands on the figure itself while its name is not shown), and a number tells the players that there were others: “Goblin 3” beside two they see. Name an
 ambush before you show it; the name of a hidden figure never reaches the players. Ctrl+Z brings the old name back, a copy and a
 saved encounter keep the name. Only you have the field, for the players' characters too.
@@ -69,7 +69,7 @@ a figure, in the fog or behind a wall, does not see its aura. **Take the aura of
 **Height…** in the menu of a figure on a flat map: whole feet from 0 to 1000 over its floor, for one that flies or stands on a
 balcony. The figure shows “↑30”, and the difference of height counts for the ruler, by the same rule of the diagonal as a
 move, and for the range of abilities, in a straight line. Walls, doors and the fog do not change with it: a figure high up sees and is seen through the same
-walls. A player sets the height of his own figure as he moves it; whoever sees the figure sees its height. In the 3D view of
+walls. A player sets the height of their own figure as they move it; whoever sees the figure sees its height. In the 3D view of
 the map the figure is raised, with a line and a dark spot under it where it stands, and **Height…** is in its menu there too.
 A drag keeps the height; stairs and the GM's menu that sends it to a floor put the figure on the floor of the storey it comes to. A figure too
 high to be seen is picked by the spot under it.
@@ -132,10 +132,10 @@ Ctrl+Y or “↷” does it again. The hint of the button names the step, and a 
 - The turns of a helper (“Players”) stand in the same order, and the hint of the button says whose the step was.
 - A thing one player gave to another does not stand in this order: the button **Return the item** at the line of the gift in the
   log sends it back. It goes from the receiver to the giver, and both read of it in the log. When the receiver has used up a part, the
-  rest comes back; when he has none left, nothing does, and the line says why. When the giver has no room, the button stays: make room
+  rest comes back; when they have none left, nothing does, and the line says why. When the giver has no room, the button stays: make room
   and press again. What the receiver wrote on the thing is not shown to the giver.
-- You give things by the same button **Give** in “Notes”, between any two characters, but only what you see: a thing a player keeps to
-  himself he gives himself. Ctrl+Z takes your gift back. The ability and bonuses of a thing go with it, its slots leave the panel of the one who had it, and the new holder uses the ability
+- You give things by the same button **Give** in “Notes”, between any two characters, but only what you see: a thing a player keeps
+  private only that player can give. Ctrl+Z takes your gift back. The ability and bonuses of a thing go with it, its slots leave the panel of the one who had it, and the new holder uses the ability
   once the thing is in hand or worn; given back, it stands in its slots again. The counter of a thing stays on the sheet it was on. A thing you saw at one
   character you see at the next one too.
 - A gift is a matter of two sheets: neither distance nor walls nor floors stop it, and no figure has to stand on the scene, so it works
@@ -168,14 +168,23 @@ The player whose turn it is has the button **End my turn**, which passes it on a
 them reads “You are next”. If you both press at once, the turn passes once. While a hidden figure goes, the mark stays on the
 one before it, and a player who has just ended a turn may guess why: leave an ambush out of the list until it shows itself.
 
+**The damage of an attack.** After a hit press **Damage** on the label of the roll. The label stays until you press it, close it
+with “×”, attack again with the same figure or pass the turn. Then the label with the damage waits for a target: choose a figure
+on the scene or in the turn order, and the button names it, “Deal damage: Rin”, beside a number you may change. Hit points
+change only at that press, and Ctrl+Z gives them back. The damage a player rolled waits for you in the same way. At most two
+labels wait; when one is gone, **Deal damage** stands under the line of the damage in the log, with a ✓ once it was pressed.
+
+When somebody uses an ability that hurts or heals, the same button stands at once on the label at the bottom of your screen and
+waits there until you deal the damage or close it.
+
 **Damage the targets** stands under an ability in your log, **Heal the targets** under one that heals, and **Damage or healing**
 where the card does not say which. It opens a small window with the targets of that ability and the
 damage rolled after it, if there was a roll; type another number if you need to. For each target choose the whole, a half (rounded
 down) or nothing, then **Deal damage** or **Heal** (under an ability that heals, **Heal** stands first). The line then wears a ✓ on every page of yours, after a restart too;
 Ctrl+Z gives the hit points back and takes the mark off. The table works out no resistances: that is up to you. Whom the
 player did not see while the area covered them (an ogre in the dark, an ambush) is named to you apart and stands at nothing until
-you say otherwise; the player learns nothing of it. So does the caster when he stands in the area of his own ability. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
-damage and no saving throw until you give him a share, while healing raises him like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
+you say otherwise; the player learns nothing of it. So does the caster when they stand in the area of their own ability. Whoever lies at 0 hit points already stands apart at the bottom, at nothing too: no
+damage and no saving throw until you give them a share, while healing raises them like the rest. Somebody the ability did not name can be added in the same window. Players have no such button.
 
 **Saving throws of the targets.** When the ability asks for a save, the same window reminds you which: “DEX save, DC 14 · half on a
 success” (the DC from the caster's sheet), and **Ask for saving throws** stands under it. One press: for the enemies, and for characters
@@ -230,8 +239,8 @@ the recording, the button on top says “Session: not recorded” and the sectio
 
 **Replay** in the same section lists the recorded sessions; **Watch** opens one in a tab of its own, on a flat map and on a 3D
 scene alike. Figures walk, abilities play, hit points and rounds change as they did that evening. The bar at the bottom has the
-time, the rounds, the speed and **Through the eyes of**: a player's replay hides what the table hid from him, on a flat map also
-under the fog drawn by hand, and the hit points of what is not his: whether you had opened them the recording does not say. The recording does not keep walls: his replay also shows what was behind them, and the bar says so.
+time, the rounds, the speed and **Through the eyes of**: a player's replay hides what the table hid from them, on a flat map also
+under the fog drawn by hand, and the hit points of what is not theirs: whether you had opened them the recording does not say. The recording does not keep walls: their replay also shows what was behind them, and the bar says so.
 Things and zones of the scene are not shown, and the map is always that of the scene on the table now. Nothing changes on the
 table or in your browser, and the players see none of it.
 
@@ -333,7 +342,7 @@ their pages follow by themselves.
   wide, their steps no higher than 45 cm and a ramp no steeper than 40°; others, and those whose faces are turned inside out, open
   like a wall. A click takes what is drawn first, and the name of a figure lies over everything: take somebody behind the steps by
   the name. What is seen does not change: with the fog of war on, a player finds in the
-  window only what his character has seen.
+  window only what their character has seen.
 - **Floors**: when the table sees several floors in the file, the settings of a new level begin with **Split into
   floors**: until then the upper floor covers the figures on the lower one, on the players' screens too. One press splits
   the level and saves it for everybody. To have one floor again, remove the others here: **Undo** of the table does not do
@@ -345,7 +354,7 @@ their pages follow by themselves.
   and its name only if you tick **The players see the name**.
 - **Point at the entrance**, then click the floor: new figures of the players appear there.
 - **Places**: **Add a place**, click the floor, then type its name and what a character sees there. Places stand in the scene menu
-  and are labelled on the scene; with the fog of war on, a player learns of a place once his character has been there. With **For me
+  and are labelled on the scene; with the fog of war on, a player learns of a place once their character has been there. With **For me
   only** ticked the place is yours alone. **Make it the entrance** lets new figures appear there.
 - **Light** is day, dusk or night in this scene. **Time of day** in the section **Scene** still goes before it.
 - **Doors** are found by the names of the parts, such as “Door”. The scene shows which way each one opens: the players open the

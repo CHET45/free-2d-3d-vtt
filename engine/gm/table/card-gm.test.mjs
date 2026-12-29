@@ -307,3 +307,21 @@ test('the menu of a figurine opens its sheet, hides it, and takes it off the sce
   await settle();
   assert.deepEqual(b.socket.requests('token:remove'), [{ ids: ['g1'] }]);
 });
+
+test('a figurine under a name of its own says when another one of its character gives the real name away', () => {
+  const warned = (tokens, id) => {
+    const b = tableBench({ role: 'gm', name: '' });
+    b.connect(snapshot({ you: { role: 'gm', name: '' }, chars: [gm('goblin', 'Гоблин', { unique: false }), gm('rin', 'Рин', { kind: 'pc', owner: 'Мио' })], tokens }));
+    b.table.slots.figurineRows = gmFigurineRows(b.table);
+    b.table.records.figurineMenu(id, 300, 200);
+    dom.flush();
+    return b.hud.querySelector('.sh-pop').querySelector('.gm-name-open')?.textContent ?? null;
+  };
+  const TEXT = 'У этого персонажа есть фигурка без подписи: игроки видят настоящее имя';
+  assert.equal(warned([token('g1', 'goblin'), token('g3', 'goblin', { label: 'Главарь' })], 'g3'), TEXT);
+  assert.equal(warned([token('g2', 'goblin', { label: 'Гоблин 2' }), token('g3', 'goblin', { label: 'Главарь' })], 'g3'), TEXT, 'a number after the name tells it too');
+  assert.equal(warned([token('g1', 'goblin'), token('g3', 'goblin', { label: 'Главарь' })], 'g1'), null, 'only under the name that hides');
+  assert.equal(warned([token('g1', 'goblin', { hidden: true }), token('g3', 'goblin', { label: 'Главарь' })], 'g3'), null, 'a hidden one tells the players nothing');
+  assert.equal(warned([token('g3', 'goblin', { label: 'Главарь' }), token('g4', 'goblin', { label: 'Тень' })], 'g3'), null);
+  assert.equal(warned([token('r1', 'rin'), token('r2', 'rin', { label: 'Тень' })], 'r2'), null, 'the card of a player\u2019s character is public anyway');
+});

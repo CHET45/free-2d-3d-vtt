@@ -15,9 +15,9 @@ own.
 - **End the fight.** The button comes to the round bar from the second round on, or when the order of turns is switched
   on. It asks before it does anything: the counter goes back to the first round, the order of turns is cleared and
   switched off, everybody's log says “The fight is over”, and “Round N” leaves the screens until the next round or an
-  order of turns. The same window names what still lasts with a time limit:
+  order of turns. Your bar keeps one button, **New fight**: by turns or by rounds. The same window names what still lasts with a time limit:
   conditions with effects, and zones. Tick what should go; without a tick it stays with the same term. If you forgot to
-  tick, the button does not go away while something with a time limit lasts: press it again. “‹” does not bring a finished
+  tick, **Still lasts** stands beside **New fight** while there is something with a time limit: take it off from there. “‹” does not bring a finished
   fight back. Ctrl+Z or the button “↶” at the top does, all at once: the round, the order of turns, the conditions and
   the zones. Without an order of turns you end the fight with the same button.
 - **Keys.** `T` is **Next turn** while the order of turns is on, `Shift + T` is **Next round**, on any keyboard layout.
@@ -67,13 +67,15 @@ one kind have their number on the portrait: “3” of “Goblin 3”. On the ma
 wedges point at that figure, for everybody who sees it. The order only shows. Moving, rolling and using abilities is
 possible out of turn as well.
 
-- **Who is in the list.** At first the figures of the players' characters that are not hidden. Add the others from the
+- **Who is in the list.** At first the figures of the players' characters that are not hidden, a ready character you gave to a player among them. Add the others from the
   menu of the figure (right click → **Add to the order of turns**) or with the buttons in **List** on the round bar.
   There you also take a figure out and type its number, and under each name stand its hit points (the list is yours alone). A fraction decides a tie: 14.5 goes before 14.
-  A player who comes in the middle of the fight is not put in by himself: a button “Add” with the name appears on the
-  round bar, in **List** and in the **Party** tab, and the player reads that he is not in the order yet.
-  Before the first turn the round bar has **Add the visible and roll initiative**: every figure in sight but the fallen joins,
-  and the table rolls at once for all who have no player. The hidden ones never join by themselves; **List** says how many are left.
+  A player who comes in the middle of the fight is not put in automatically: a button “Add” with the name appears on the
+  round bar, in **List** and in the **Party** tab, and the player reads that they are not in the order yet.
+  Before the first turn the round bar has **Add all not hidden and roll initiative**: every figure of the scene but the
+  hidden and the fallen joins, also those the players do not see yet in the dark or behind a wall (their strip does not show
+  such ones), and the table rolls at once for all who have no player. While somebody has no number, **Roll for the others**
+  stands beside **Begin**; you can begin without it, and such figures go last. The hidden ones never join by themselves; **List** says how many are left.
   Or take a group: choose several figures, right click → **Into the order of turns**. All the chosen go in, and the
   table rolls initiative for each of yours that has no number; if there is no order yet, it is switched on, with the players'
   characters in sight in it. A player's character comes in without a number, chosen or not: the player rolls, and **Roll for
@@ -93,9 +95,12 @@ possible out of turn as well.
   its turn, nobody goes, and **Next turn** begins a new round with the first one. **Turn** in **List** gives the turn
   to any figure, and **Next round** there begins a round without waiting for the end of the list.
 - **The fallen.** A figure at zero hit points lies on its side in the list too. **Next turn** and “‹” step over a fallen
-  opponent when everybody who sees it knows already that it has fallen: “See how wounded an enemy is” is on, or you
-  opened its hit points. They step over one nobody sees as well. That setting is off at first, and then the turn stops at
-  a fallen one as at one alive, for the skip would tell the players what the table does not. You see that it lies, and
+  opponent when everybody who sees it knows already that it has fallen: “See how wounded an enemy is” is on, you
+  opened its hit points or pressed **Show the players that it has fallen**. They step over one nobody sees as well. That setting is off at first, and then the turn stops at
+  a fallen one as at one alive, for the skip would tell the players what the table does not. When your damage takes
+  the last hit point, a label over the bottom panel names the figure with the button **Show the players that it has fallen**:
+  it lies down on their screens, and they see no hit points. The menu of the figure has the same row and takes it back; after
+  healing, another fall is told anew. If you would rather not say, you see that it lies and
   press once more, or remove the fallen at once. Nor does the table skip one that fell out of sight of a player who has
   met it. A player's character at zero hit points is never stepped over: it has a death save to roll. **Turn** in
   **List** gives the turn to anybody, to a fallen one too.

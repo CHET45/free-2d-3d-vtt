@@ -11,7 +11,7 @@ export const HELP_WORKSHOP_EN: Partial<Record<HelpKey, Help>> = {
   'wk.file': {
     title: 'Character file',
     what: 'The workshop works on one character file, an archive .character.zip: it holds the sheet, the abilities, the portrait, the model and a guide for an AI. An old character file .json opens too.',
-    affects: 'Every change is saved in this browser at once (“Saved in this browser”), but nothing changes for the GM until you give him the file.',
+    affects: 'Every change is saved in this browser at once (“Saved in this browser”), but nothing changes for the GM until you hand the file over.',
     where: 'The names of the character and the file are above the buttons.',
     change: '“Open a file” loads another file instead of this one. “Download the character” saves an archive with all your changes: give that to the GM. There is no need to unpack it.',
   },

@@ -49,7 +49,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A link as a QR code.** “Show the code” beside the players' link, a personal link and the link of the television: point the
   phone's camera at it, nothing to type. “Copy all personal links” gives a list of names with their links.
 - **Coming in is clearer for a player.** The first windows have the button “English” / “Русский”. After a refusal there is a
-  button to ask once more, and whoever finds no character of his own is told to check the spelling of his name.
+  button to ask once more, and whoever finds no character of their own is told to check the spelling of their name.
 - The abilities that come with the table arrive approved, not as drafts for the game master to check.
 - When the program that makes a link for the internet is not on the computer, “Players” names the command that installs it. How
   to keep one address for good: [docs/en/permanent-address.md](docs/en/permanent-address.md).
@@ -99,7 +99,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A scene from a GLB file, right in the browser.** “Scenes” → “New scene from a GLB file” takes a level made in Blender or
   downloaded from Sketchfab, up to 100 MB. The table guesses its size, the entrance, the roof, the floors and the doors, and
   “Set up the level” corrects them on the scene itself. With the fog of war on, walls and closed doors hide what lies behind
-  them. The floor looked at hides those above it, and a player's screen follows his figure up the stairs. A wall that stands
+  them. The floor looked at hides those above it, and a player's screen follows their figure up the stairs. A wall that stands
   before the chosen figure opens in a round window, which shows no more than the character has seen. No code and no restart.
 - **Fog of war** (“Settings” → “Fog of war”) now works for the players: a figure or a thing behind a wall is not sent to a
   player until one of their characters sees it. Rooms nobody has been to are dark, what was seen before is dim, and a pale
@@ -143,16 +143,27 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 **A fight**
 
+- **The damage of an attack in two presses.** The label of a hit keeps its button “Damage” until it is pressed, closed or over;
+  it used to go in nine seconds. The label with the damage then waits before the game master for the figure chosen on the
+  scene, “Deal damage: Rin”, with the number filled in. What a player rolled waits there too. Hit points still change only at
+  the game master's press.
+- **“Damage the targets” is on the screen.** After an ability that hurts or heals the button stands on the label over the
+  bottom panel and waits there; before, it was only a small link in the log.
+- **“Show the players that it has fallen”.** When your damage takes the last hit point of an opponent and the players are not told of
+  wounds, a label offers it: the figure lies down on their screens, without its hit points, and the order of turns skips it.
+- **Attacks on the bottom panel can be told apart.** A cell shows two words of the name, “Fire / breath” and “Fire / bolt”; it was
+  four letters, the same “Fire” twice.
 - **Fewer clicks** for the game master: `T` is the next turn and `Shift + T` the next round, “Condition…” in the menu of a
   figure or of several puts a condition on for as many rounds as you press, and 17 of damage go in as one number, in “Party”
   and in the menu of a figure. All the keys are in “⋯” → “Controls” → “The game master’s keys”.
-- **Into the order of turns with one press**: “Add the visible and roll initiative” on the round bar, “Into the order of
+- **Into the order of turns with one press**: “Add all not hidden and roll initiative” on the round bar, “Into the order of
   turns” in the menu of several figures. The table rolls for yours, the players roll for themselves. For somebody who comes in
   the middle of the fight the game master gets a button “Add” with the name.
 - A fight that begins while no session is being recorded offers to start one, once a day. “Break for the players” also stands
   beside the session in the section “Scene”.
 - **The end of a fight.** “End the fight” brings the round counter back to the first and clears the order of turns; it asks
-  first and offers to take off the conditions, effects and zones that still have a term. “Remove the fallen” takes your
+  first and offers to take off the conditions, effects and zones that still have a term. Then the round bar keeps the button
+  “New fight” alone. “Remove the fallen” takes your
   figures at zero hit points off the scene.
 - In an order of turns a player reads “You are next” and passes their own turn with “End my turn”. An enemy the players have
   met and lost from sight stays there in grey, as they last saw it. The view of a flat map keeps your own figure together with
@@ -192,7 +203,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   writes with `--whole` (`node tools/portable.mjs export <id> --whole`).
 - **The table says why and what ended.** A new round names the conditions and effects that have run out, and a cell of the
   bottom panel that cannot be used says why. Without a save DC on the sheet the table says where to set it. Whoever casts an
-  area over himself is told so while he aims.
+  area over themselves is told so while they aim.
 
 **The game master**
 
@@ -235,11 +246,11 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A large campaign no longer gets in the way.** With hundreds of characters, things and pictures a move of a figure could
   stop for a moment on every screen while the table looked through its folders. “Download the campaign” takes a few seconds
   where it took half a minute, and “Disk space” shows the sizes at once and looks for unneeded pictures after that. When a
-  page of the game master opened, everybody's moves waited, for seconds at times, until his library was read; they no longer do.
+  page of the game master opened, everybody's moves waited, for seconds at times, until their library was read; they no longer do.
 - “Back” pressed on two pages of the game master at once takes one round back, not two.
 - **Deleted characters and things of the library come back**: “Deleted” at the bottom of “Figures” and of the library lists
   them, “Restore” returns a character with the same sheet and the same owner.
-- **The replay works on a flat map too**, and through the eyes of a player it hides what the fog hid from him.
+- **The replay works on a flat map too**, and through the eyes of a player it hides what the fog hid from them.
 - **On a tablet, without a keyboard**: “Several figures” in “Tools”, a held finger for the menu of a figure, and buttons for
   the fog, the ruler, things and placing. The console steps aside while you place or aim.
 - **From a phone** too: every section of the console and the same buttons, so a game begun at the computer can go on from
@@ -252,9 +263,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 
 - **A player can hand a thing to another player.** An opened thing of the inventory has a button “Give”: to whom, how many, and it lies in
   the other's bag at once, with its note, bonuses and attack. Only the two and the game master read of it in the log. It works with
-  locked sheets too; a thing with an ability or a counter is given by the game master, who gives anything he sees between any two characters. “Return
+  locked sheets too; a thing with an ability or a counter is given by the game master, who gives anything they see between any two characters. “Return
   the item” at the line of the gift in the game master's log takes it from one and gives it back to the other, as far as the receiver still
-  has it; the game master's own gifts go back by Ctrl+Z. What he saw in one inventory he sees in the next. The same thing joins the pile the
+  has it; the game master's own gifts go back by Ctrl+Z. What they saw in one inventory they see in the next. The same thing joins the pile the
   receiver has of it, and the window says when the receiver's inventory is open to the party. Distance and walls do not count.
 - **A phone** takes damage and healing as one number, lists the party with its hit points, has a button for death saves,
   slides the map while a finger carries a figure near the edge of the screen, and works held sideways: the sheet
@@ -269,9 +280,9 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   can be saved as text.
 - **Players write to each other** in the log; the game master always reads such messages and may switch them off.
 - **Two languages at one table.** Rolls, reveals of a scene and the reasons of a refusal are read by each in the language of
-  his own page.
+  their own page.
 - **A thing in hand** stands in the menu of its figure. A player allowed only to take it can also put it down and hand it to
-  another figure, within 10 feet and not through a wall; before, he could only throw it. Whoever is given a thing reads what
+  another figure, within 10 feet and not through a wall; before, they could only throw it. Whoever is given a thing reads what
   it is and from whom.
 - **Taking a thing needs a figure beside it**: within 10 feet, not through a wall and not from another floor; over a low wall
   the arm does reach. Before, such a player took or threw it from anywhere on the map, even out of another hand. If your
@@ -311,7 +322,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
   action it tells of, so the journal does not tell of what did not happen. A computer that lost its power may not say it.
 - **Typed text is kept** when a page is closed, reloaded or put away. What could not be saved, because the sheets were closed
   or the character went to somebody else, is shown to be copied. A new personal link or another name on the same page does not
-  mix up what was typed: what one player began waits in this tab for his name, and a line not sent because of it is told of.
+  mix up what was typed: what one player began waits in this tab for their name, and a line not sent because of it is told of.
 - **A recording outlives a fall of the server**: the session goes on by itself when its last event is not older than two
   hours. A recording that stopped reaching the disk is said to the game master at once.
 - **A server that falls** in the middle of a game starts again by itself on the same scene and tells the game master. What its
@@ -336,12 +347,23 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - A figure's model or picture on a slow link is no longer cut off after 20 seconds, and one that did not load is asked for
   again.
 - “Settings” → “Disk space” clears old session records as well; they wait 30 days in `backups` before they go for good.
+- A request sent again after a lost answer gets the answer of the first one also when the page has sent a lot in that
+  second; it used to be told “too often” about a thing that was done.
+- Two people who put the same figure down in the same moment both see it where the table kept it. The page whose move
+  came last used to show the place of the other until it was loaded anew.
+- A figure dragged by a player whose link broke in the middle stands on every page where the table left it.
+- A figure dragged on a 3D scene leaves its whole way: the recording of the evening has the move from where it began, and
+  under the fog of war the rooms it was led through are explored. The table used to forget the drag at every moment of it.
 
 **Secrets**
 
+- **A figure you named otherwise keeps its real name.** With “Stranger” on the figure of a character, the players, a watcher and
+  the television no longer get the character's name with its card or in the line of its rolls, also in the log of a page that
+  opens later: they read the label. You and the player who owns the character read the name. Take the label off and the
+  name opens. A number after the name (“Goblin 2”) and a figure without a name of its own show what they showed before.
 - **A player learns less of what is not theirs.** A sheet, a panel, an item and a thing no longer name abilities only the game
   master casts, nor characters of others, and the numbers that come with each change no longer let a player count the changes
-  he did not see. While an effect makes a figure invisible, nothing of it stands at its place. An ability that moves a figure
+  they did not see. While an effect makes a figure invisible, nothing of it stands at its place. An ability that moves a figure
   does not take a player past a wall into a room they have not seen.
 - A picture shown to one player and taken off again is no news on the pages of the others. A personal link taken off takes with
   it the leave to send a picture, also when the player's page is closed by then: a file on its way stops, and what the page
@@ -354,7 +376,7 @@ files it could not read, and `node tools/campaign.mjs migrate` rewrites the old 
 - **A device that waits for “Let in” hears nothing of the game**: no names, no order of turns, no rolls, messages or pictures
   shown, until the game master lets it in. The picture of the map itself can still be fetched by anyone who has the address
   of a table without personal links. “Watch without a character” on that page still shows what any watcher without a name
-  sees. Such a watcher is no longer told the spot of “Look here” where the fog or a wall hides the scene from him.
+  sees. Such a watcher is no longer told the spot of “Look here” where the fog or a wall hides the scene from them.
 - **Personal links without sending people away.** Before the first one the table asks and says who plays without a link now.
   In a home network the open pages get theirs by themselves; on a table open to the internet the game master sends every link.
 - The game master's link holds the key after `#`, so it stays in no log of a tunnel or a proxy. The old link works too.

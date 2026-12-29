@@ -7,7 +7,7 @@ import type { BarCell, Character } from '../../../shared/model.ts';
 import { defaultCharacter } from '../../../shared/model.ts';
 import { sheetCalc } from '../../../shared/sheet-calc.ts';
 import type { AbilityView, CharSheet } from '../../../shared/view.ts';
-import { barCells, cellInfo, pickerGroups } from './cells.ts';
+import { barCells, cellInfo, pickerGroups, short } from './cells.ts';
 import { ENERGY_WORDS } from './magic.ts';
 
 const LOOK = { color: '#3a86c8', image: null, model: null, scale: 1, outfit: null } as unknown as Character['look'];
@@ -86,6 +86,22 @@ test('an attack rolls its hit, from the table of attacks or from an item; the ca
   assert.ok(cellInfo(ilya(), { kind: 'attack', id: 'gone' }, deps).missing);
 });
 
+test('a cell tells one name from another: two words of it, and where two names begin alike, the word that differs', () => {
+  assert.equal(short('Длинный меч'), 'Длинн\nмеч');
+  assert.equal(short('Длинный лук', ['Длинный меч']), 'Длинн\nлук');
+  assert.equal(short('Длинный меч', ['Длинный меч (двумя руками)']), 'Длинн\nмеч');
+  assert.equal(short('Длинный меч (двумя руками)', ['Длинный меч']), 'Длинн\nдвумя');
+  assert.equal(short('Скимитар'), 'Скими');
+  assert.equal(short('Удар в спину'), 'Удар\nспину', 'a preposition says nothing');
+  assert.equal(short('Меч +1', ['Меч']), 'Меч\n+1');
+  assert.equal(short('1d6+2'), '1d6+2');
+  assert.equal(short('«»'), '«»');
+  const c = ilya();
+  c.attacks = ['Длинный меч', 'Длинный меч двумя руками'].map((name, i) => ({ ...c.attacks[0], id: `a${i}`, name }));
+  c.calc = sheetCalc(c as unknown as Character, () => true);
+  assert.deepEqual(c.attacks.map((a) => cellInfo(c, { kind: 'attack', id: a.id }, deps).glyph), ['Длинн\nмеч', 'Длинн\nдвумя']);
+});
+
 test('a feature is «применено» and rolls nothing; its card names its source and when it is used', () => {
   const f = cellInfo(ilya(), { kind: 'feature', id: 'make' }, deps);
   assert.equal(f.feature, true);
@@ -98,7 +114,7 @@ test('a feature is «применено» and rolls nothing; its card names its 
 test('a roll cell rolls its row of the sheet under a short glyph; a formula its dice', () => {
   const stealth = cellInfo(ilya(), { kind: 'roll', roll: 'skill.stealth' }, deps);
   assert.equal(stealth.name, 'Скрытность');
-  assert.equal(stealth.glyph, 'Скры');
+  assert.equal(stealth.glyph, 'Скрыт');
   assert.equal(stealth.long, true);
   assert.deepEqual(stealth.chips, ['d20 +4', 'навык']);
   assert.equal(cellInfo(ilya(), { kind: 'roll', roll: 'save.1' }, deps).glyph, 'СпЛОВ');

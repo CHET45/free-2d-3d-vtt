@@ -9,10 +9,12 @@ import { errorText } from '../../table/ui/errors.ts';
 import { changeHp, readAmount } from '../../table/ui/hp-pop.ts';
 import { plainLabel } from '../../../shared/encounter.ts';
 import { LIMITS } from '../../../shared/limits.ts';
+import { labelTells } from '../../../shared/view.ts';
 import type { TokenView } from '../../../shared/view.ts';
 import type { Table, TableSlots } from '../../table/table.ts';
 import type { Tpl } from '../../table/ui/view.ts';
 import { auraRow } from './aura.ts';
+import { fallRow } from './fall-told.ts';
 import { chosenOf } from './figure-group.ts';
 import { queueRow } from './turn-queue.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -84,7 +86,9 @@ function nameRow(table: Table, id: string, off: boolean, close: () => void): Tpl
     if (label !== store.token(id)?.label) store.patchToken(id, { label });
     close();
   };
-  return html`<div class="hpop-row gm-name-row"><input class="inp gm-name-in" type="text" autocomplete="off" enterkeyhint="done" aria-label=${t('Имя этой фигурки')}
+  // a name of its own hides the character's only while every figurine the players see has one (shared/view.ts `nameFor`)
+  const open = c.kind !== 'pc' && tok.label !== null && !labelTells(tok.label, own) && others.some((x) => !x.hidden && (x.label === null || labelTells(x.label, own)));
+  return html`${open ? html`<p class="gm-note gm-name-open" role="note">${t('У этого персонажа есть фигурка без подписи: игроки видят настоящее имя')}</p>` : nothing}<div class="hpop-row gm-name-row"><input class="inp gm-name-in" type="text" autocomplete="off" enterkeyhint="done" aria-label=${t('Имя этой фигурки')}
       placeholder=${plain ?? own} title=${t`Имя этой фигурки: на табличке, в порядке ходов и в журнале у всех, кто её видит. Пустое поле вернёт «${plain ?? own}».`} .value=${tok.label ?? ''}
       @input=${(e: InputEvent) => {
         // not `maxlength`: the browser cuts through the middle of an emoji
@@ -141,6 +145,7 @@ export function gmFigurineRows(table: Table): NonNullable<TableSlots['figurineRo
         @click=${() => openFigureConditions(table, menu.at, held)}>${icon('figure')}${t('Состояние…')}</button>`}
       ${queueRow(table, id, () => menu.close())}
       ${openHpRow(table, id, off, () => menu.close())}
+      ${fallRow(table, id, off, () => menu.close())}
       ${auraRow(table, [id], menu)}
       ${chosenOf(table).copyRows?.([id], menu) ?? nothing}
       <button type="button" class="sh-row" role="menuitem" ?disabled=${off} title=${t('Лист персонажа остаётся')} @click=${() => {

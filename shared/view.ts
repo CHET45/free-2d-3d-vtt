@@ -62,7 +62,7 @@ export type TokenLevel = 'public' | 'owner' | 'gm';
  */
 export const TOKEN_FIELDS: Record<Exclude<keyof Token, 'up' | 'path' | 'carrier' | 'states' | 'act' | 'effects' | 'aura'>, TokenLevel> = {
   id: 'public', char: 'public', p: 'public', ry: 'public', label: 'public', vitals: 'owner', hidden: 'gm',
-  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm', height: 'public', openHp: 'gm',
+  conditions: 'owner', deathSaves: 'owner', summon: 'public', encounter: 'gm', height: 'public', openHp: 'gm', toldDown: 'gm',
 };
 export type AbilityLevel = 'public' | 'gm';
 export const ABILITY_FIELDS: Record<keyof Ability, AbilityLevel> = {
@@ -147,9 +147,14 @@ export interface TokenView {
   aura?: TokenAura;
   /** The GM's own switch «Показать хиты игрокам» of this figurine, for the GM alone; the players get `hp`. */
   openHp?: true;
+  /** The GM told the players that it has fallen, for the GM alone; the players get `down`. */
+  toldDown?: true;
   /** Below its owner: how wounded it is, while the GM lets the players see it (`Policy.showWounds`). Never with `hp`. */
   wounds?: Wounds;
-  /** With `wounds`: it has fallen, no hit point is left. A mark of its own, the step stays 'low' for a page of a version before. */
+  /**
+   * It has fallen, no hit point is left. With `wounds`, where the step stays 'low' for a page of a version before; alone,
+   * where the GM told of this one while the table keeps the wounds back (`Token.toldDown`).
+   */
   down?: true;
   /** Below its owner: its hit points, once the GM opened them for this figurine (`Token.openHp`). */
   hp?: Hp;
@@ -568,7 +573,7 @@ const TOKEN_COPY: Copy<Omit<Token, 'up' | 'path' | 'carrier' | 'states' | 'act' 
   vitals: (v) => (v === null ? null : vitalsOf(v)), hidden: scalar,
   // absent members never reach a copy (rebuilt skips them)
   conditions: (list) => list?.map((x) => rebuilt(x, CONDITION_COPY)), deathSaves: (d) => (d === undefined ? d : rebuilt(d, DEATH_COPY)),
-  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar, openHp: scalar,
+  summon: (s) => (s === undefined ? s : { by: s.by, since: s.since }), encounter: scalar, height: scalar, openHp: scalar, toldDown: scalar,
 };
 const LOOK_COPY: Copy<ZoneLook> = { body: scalar, pattern: scalar, fill: scalar, edge: scalar, motion: scalar };
 const SAVE_COPY: Copy<NonNullable<AbilityRoll['save']>> = { stat: scalar, half: scalar };
@@ -685,7 +690,7 @@ export function hpOpened(t: Pick<Token, 'vitals' | 'openHp'>, same: () => Iterab
 
 /**
  * What a viewer of a figurine is told of its hit points: the numbers where the GM opened them, else the step while the
- * table shows it. Nothing for its owner and the GM, who have the sheet, nor of a player's character, whose numbers are
+ * table shows it, else that it has fallen where the GM said so. Nothing for its owner and the GM, who have the sheet, nor of a player's character, whose numbers are
  * on its card. The one place that decides it: the snapshot, the deltas and the tag that tells when to send one read it.
  */
 export function toldHp(w: Pick<WorldRead, 'campaign' | 'char' | 'tokensOf'>, t: Token, level: TokenLevel): ToldHp {
@@ -694,16 +699,46 @@ export function toldHp(w: Pick<WorldRead, 'campaign' | 'char' | 'tokensOf'>, t: 
   const v = t.vitals ?? c.vitals;
   if (v.hpMax <= 0) return {};
   if (hpOpened(t, () => w.tokensOf(t.char))) return { hp: { hp: v.hp, hpMax: v.hpMax, hpTemp: v.hpTemp } };
-  return w.campaign.policy.showWounds ? { wounds: woundsOf(v), ...(v.hp <= 0 ? { down: true } : {}) } : {};
+  const down = v.hp <= 0 ? { down: true as const } : {};
+  if (w.campaign.policy.showWounds) return { wounds: woundsOf(v), ...down };
+  return t.toldDown ? down : {};
+}
+
+/** Whether a figurine's label says the character's name itself: «Гоблин 2» of «Гоблин», or the name as it is. */
+export const labelTells = (label: string, name: string): boolean => {
+  const [l, n] = [nameKey(label), nameKey(name)];
+  return n !== '' && (l === n || l.startsWith(`${n} `));
+};
+
+/**
+ * The name a viewer knows a character by. Who sees it only as figurines the GM gave another label knows it under that
+ * label: the first of those he gets, each figurine still under its own. The GM and the owner read the real name, and so
+ * does everybody of a player's character (its card is public), of a figurine without a label, and of a label that says
+ * the name («Гоблин 2»). One place for the card, the roll and the journal.
+ */
+export function nameFor(w: TokenWorld, a: Actor, c: Pick<Character, 'id' | 'kind' | 'owner' | 'name'>): string {
+  if (a.role === 'gm' || c.kind === 'pc' || owns(a, c as Character)) return c.name;
+  let first: string | null = null;
+  for (const t of w.tokensOf(c.id)) {
+    if (tokenHidden(w, a, t)) continue;
+    if (t.label === null || labelTells(t.label, c.name)) return c.name;
+    first ??= t.label;
+  }
+  return first ?? c.name;
 }
 
 /** Whether a sheet names the ability anywhere `viewChar` leaves one of the GM's out. */
 export const namesAbility = (c: Character, id: Id): boolean => usesAbility(c, id)
   || c.bar?.cells.some((x) => x?.kind === 'technique' && x.id === id) === true;
 
-/** `gmOnly`: the ids a level below the GM's leaves out of `abilities`, `bar` and the items (`gmOnlyIn`); without it they go whole. */
-export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (id: Id) => boolean): CharView {
+/**
+ * `gmOnly`: the ids a level below the GM's leaves out of `abilities`, `bar` and the items (`gmOnlyIn`); without it they go whole.
+ * `known`: the name on a card, when the viewer knows the character by another one (`nameFor`).
+ */
+export function viewChar(c: Character, rev: number, level: CharLevel, gmOnly?: (id: Id) => boolean, known?: string): CharView {
   const fields = project(c, CHAR_FIELDS, CHAR_COPY, CHAR_ORDER, level);
+  // a card of a character seen only under a label carries that label (`nameFor`)
+  if (level === 'card' && known !== undefined) fields.name = known;
   if (level !== 'gm' && gmOnly !== undefined && fields.abilities !== undefined) fields.abilities = fields.abilities.filter((id) => !gmOnly(id));
   if (level !== 'gm' && gmOnly !== undefined && fields.bar !== undefined) fields.bar = barBelowGm(fields.bar, gmOnly);
   // a world written by hand in an old test may lack them; a parsed file never does
@@ -1039,7 +1074,7 @@ function lastTold(w: WorldRead, who: readonly Actor[], got: ReadonlySet<Id>): Id
 /**
  * The fallen a turn is not given to: an opponent at zero hit points, never a player's character, which rolls its death
  * saves, nor a companion of one. Not where the step would tell a player what he is not told: that one he sees has fallen,
- * which the table may keep back (`toldHp`: `Policy.showWounds`, off by default), or that one he met and sees no more has,
+ * which the table may keep back (`toldHp`: `Policy.showWounds`, off by default, unless the GM told of this one), or that one he met and sees no more has,
  * who stands in his order as he saw it last (`viewTurn`). And the turn that ends at his own press waits at one he does not
  * see, as it would at one alive.
  */
@@ -1363,7 +1398,7 @@ export function viewOf(w: WorldRead, a: Actor): TableView {
   for (const c of w.chars()) {
     const level = charLevel(a, c, a.role === 'gm' || charSeen(w, a, c.id));
     if (level === null) continue;
-    chars.push(viewChar(c, w.rev('char', c.id, level), level, gmOnlyIn(w)));
+    chars.push(viewChar(c, w.rev('char', c.id, level), level, gmOnlyIn(w), nameFor(w, a, c)));
     if (owns(a, c)) for (const id of knownAbilities(c)) assigned.add(id);
   }
   const abilities: AbilityView[] = [];

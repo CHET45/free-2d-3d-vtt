@@ -246,7 +246,8 @@ for (const kind of Object.keys(pages)) {
       assert.ok((await gm.request('token:move', { id: 't-rin', p: [3, 0, 3], final: true })).ok);
       await until('a snapshot after the cut', () => page.snapshots > seen);
       await online();
-      assert.equal(page.table.store.char('rin').name, 'Рин Ито');
+      // the link may be back between the two edits: the later one then comes after the snapshot
+      await until('what the page missed', () => page.table.store.char('rin').name === 'Рин Ито' && place()?.[0] === 3);
       assert.deepEqual(place(), [3, 0, 3]);
     } finally {
       gm.close();

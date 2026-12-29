@@ -62,6 +62,7 @@ export const EN_CHECKS: Readonly<Record<string, string>> = {
   'аура убрана': 'the aura is removed',
   'высота убрана': 'the height is removed',
   'показ хитов убран': 'the mark that shows its hit points is removed',
+  'отметка о павшем убрана': 'the mark that the players know of its fall is removed',
   'ожидалось true; без звука строки «sound» нет': 'expected true; with no sound there is no line “sound”',
   'этот ключ уже есть у игрока': 'a player has this key already',
   'счётчик раундов не читается и сброшен на первый раунд': 'the count of rounds cannot be read and starts from the first round',

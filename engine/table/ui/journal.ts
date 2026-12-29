@@ -160,7 +160,7 @@ export function mountJournal(host: HTMLElement, table: Table, tab: DockTab, news
     const b = l.body;
     if (b.type === 'roll') {
       return html`<div class=${b.critical ? 'rl rl-critical' : 'rl'}><span class="tot">${b.total}</span><div>${b.critical
-        ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small>${damageButton(roll)}</div></div>`;
+        ? html`<strong class="jr-critical">${t('Критическое попадание · d20: 20')}</strong>` : nothing}<b>${b.label}</b><small>${b.how}</small>${damageButton(roll)}${table.slots.rollLine?.(l.id) ?? nothing}</div></div>`;
     }
     if (b.type === 'cast') {
       return html`<span class="txt"><span class="glyph" style=${`color:${b.glyphColor}`}>${b.glyph}</span> ${b.text}</span>${b.note ? html`<small class="mut">${b.note}</small>` : nothing}${table.slots.castLine?.(l.id) ?? nothing}`;

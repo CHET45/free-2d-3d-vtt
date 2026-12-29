@@ -355,6 +355,8 @@ describe('walls on the table', () => {
     try {
       const [gm, mio] = [await joinGm(t), await join(t, 'Мио')];
       await gm.request('token:move', { id: 't-rin', p: [8, 0, 5], ry: 0, final: true });
+      // what the move showed him has come before the fog is drawn
+      await mio.sync();
       const fogged = mio.next('walls');
       await gm.request('mask:set', { op: { kind: 'add', action: { kind: 'poly', mode: 'close', points: [[9, 3], [11, 3], [11, 7], [9, 7]] } } });
       assert.deepEqual(((await fogged)[0] as WallsView).doors.map((d) => d.id), ['cell']);

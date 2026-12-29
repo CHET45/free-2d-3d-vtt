@@ -107,7 +107,9 @@ const fell = (r: Row): boolean => r.hp !== null && r.hp.hpMax > 0 && r.hp.hp <= 
 /** What the button at a line of a cast says: what the ability does to its targets, as far as that is known. */
 const wordOf = (c: JournalCast | null): string => (c?.gm?.deals === 'dmg' ? t('Урон целям') : c?.gm?.deals === 'heal' ? t('Лечение целям') : t('Урон или лечение'));
 
-/** Fills `slots.castLine`. */
+const titleOf = (c: JournalCast | null): string => (c?.gm?.save ? t('Спасброски, урон или лечение целям этого приёма') : t('Урон или лечение целям этого приёма'));
+
+/** Fills `slots.castLine`, `slots.castAct` and `slots.castOfRoll`. */
 export function mountCastDamage(table: Table): void {
   const { store, journal } = table;
   const { pop } = table.ctx.ui.shell;
@@ -288,9 +290,36 @@ export function mountCastDamage(table: Table): void {
     else open = null;
   };
   store.on(['tokens', 'chars', 'phase'], follow);
-  journal.onChange(follow);
+  const labels = new Set<() => void>();
+  journal.onChange(() => {
+    follow();
+    for (const fn of [...labels]) fn();
+  });
+
+  /** The same button on a label over the bottom panel, until the hit points were changed at this line. */
+  table.slots.castAct = (id, close) => {
+    const c = castOf(id);
+    if (!c?.gm?.deals || c.gm.alone || c.gm.dealt) return null;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'sh-btn';
+    el.textContent = wordOf(c);
+    el.title = titleOf(c);
+    el.addEventListener('click', () => toggle(id, el));
+    const watch = (): void => {
+      if (castOf(id)?.gm?.dealt) close();
+    };
+    labels.add(watch);
+    return { el, dispose: () => labels.delete(watch) };
+  };
+  /** The roll of its damage or healing takes the place of the label of the cast, with the button. */
+  table.slots.castOfRoll = (e) => {
+    const said = e.said;
+    if (said?.kind !== 'cast' || (said.part !== 'damage' && said.part !== 'heal')) return null;
+    return journal.entries().filter((x) => x.kind === 'cast' && x.cast.ability === said.of && nameKey(x.cast.by) === nameKey(e.by)).at(-1)?.id ?? null;
+  };
 
   // an ability that takes nobody (a dash, a summons) has no damage to give out
-  table.slots.castLine = (id) => (castOf(id)?.gm?.alone ? html`` : html`<button type="button" class="jr-reply gm-hits-open" title=${castOf(id)?.gm?.save ? t('Спасброски, урон или лечение целям этого приёма') : t('Урон или лечение целям этого приёма')}
+  table.slots.castLine = (id) => (castOf(id)?.gm?.alone ? html`` : html`<button type="button" class="jr-reply gm-hits-open" title=${titleOf(castOf(id))}
     @click=${(e: Event) => toggle(id, e.currentTarget as Element)}>${wordOf(castOf(id))}${castOf(id)?.gm?.dealt ? ' ✓' : ''}</button>`);
 }

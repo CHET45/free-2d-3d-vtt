@@ -254,6 +254,12 @@ export interface Character {
   records: Records;
 }
 
+/**
+ * A character of the players: one made for a player, with or without one yet, and a ready one (a template, a figure of an
+ * example) the GM gave to a player. The party, its strip and the GM's lists read this, not the kind alone.
+ */
+export const ofPlayers = (c: Pick<Character, 'kind' | 'owner'>): boolean => c.kind === 'pc' || c.owner !== null;
+
 /** A circle on the floor round a figurine: a light, a blessing, a reach. `r`: feet from its middle; `gm`: only the GM sees it. */
 export interface TokenAura { r: number; color: string; gm?: true }
 
@@ -325,6 +331,11 @@ export interface Token {
   height?: number;
   /** The GM lets the players see the hit points of this one figurine. Absent: they do not. The GM's alone: a player gets the numbers. */
   openHp?: true;
+  /**
+   * The GM told the players that this figurine has fallen, whatever the table keeps back of wounds. The GM's alone: a player
+   * gets `down`. It goes as soon as a hit point is back, so the next fall is told anew or not.
+   */
+  toldDown?: true;
 }
 
 /**

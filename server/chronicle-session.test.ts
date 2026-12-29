@@ -80,8 +80,8 @@ describe('the chronicle of a session', () => {
     const mio = await join(r, 'Мио');
     await ok(r, gm, 'chronicle:places', PLACES);
 
-    // a drag of three frames is one line, from where the drag began
-    for (const p of [[1, 0, 0], [2, 0, 0]]) mio.emit('token:move', { id: 't-rin', p, final: false });
+    // a drag of three frames is one line, from where the drag began; a hand gives no round numbers
+    for (const p of [[1.0413, 0, 0.0271], [2.4387, 0, 0.0138]]) mio.emit('token:move', { id: 't-rin', p, final: false });
     await mio.sync();
     await ok(r, mio, 'token:move', { id: 't-rin', p: [3.1, 0, 0], final: true });
     // a turn on the spot is no line

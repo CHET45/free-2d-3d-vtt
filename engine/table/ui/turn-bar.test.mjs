@@ -426,9 +426,40 @@ test('the GM switches it on in «Инструменты», passes turns, writes 
   click(byText(box(), 'button', 'Бросить за остальных'));
   await settle();
   assert.deepEqual(ops().at(-1), { kind: 'roll' });
-  click(byText(box(), 'button', 'Добавить всех видимых (1)'));
+  click(byText(box(), 'button', 'Добавить всех нескрытых (1)'));
   await settle();
   assert.deepEqual(ops().at(-1), { kind: 'join', tokens: ['x1'] });
+});
+
+test('«Бросить за остальных» stands beside «Начать» while somebody has no number, and nothing waits for it', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  mountTurnQueue(b.table);
+  const chars = [gm('hero', 'Рин', { kind: 'pc', owner: 'Аня' }), gm('goblin', 'Гоблин', { kind: 'npc', unique: false })];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars, tokens: [token('h1', 'hero'), token('g1', 'goblin'), token('g2', 'goblin')] }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  const roll = () => b.hud.querySelector('.turn-rest');
+  const queue = async (list, at = null) => {
+    b.socket.fire('delta', { turn: { round: 1, queue: { at, list } } });
+    await settle();
+    dom.flush();
+  };
+  await queue([{ token: 'h1' }]);
+  assert.ok(b.hud.querySelector('.turn-join'));
+  assert.equal(roll(), null, 'the button for everybody comes first');
+  await queue([{ token: 'g1', init: 4 }, { token: 'h1' }]);
+  assert.equal(text(roll()), 'Бросить за остальных (1)', 'the GM fills the list by hand');
+  await queue([{ token: 'g1', init: 4 }, { token: 'g2', init: 3 }, { token: 'h1' }]);
+  assert.equal(text(roll()), 'Бросить за остальных (1)');
+  assert.match(roll().getAttribute('title'), /Рин/);
+  assert.equal(b.hud.querySelector('.turn-pass').disabled, false, '«Начать» works as it is');
+  click(roll());
+  await settle();
+  assert.deepEqual(b.socket.requests('turn:set').at(-1).op, { kind: 'roll' });
+  await queue([{ token: 'h1', init: 12 }, { token: 'g1', init: 4 }, { token: 'g2', init: 3 }]);
+  assert.equal(roll(), null);
+  await queue([{ token: 'g1', init: 4 }, { token: 'h1' }], 'g1');
+  assert.equal(roll(), null, 'the fight goes on: it is in «Список»');
 });
 
 test('before the first turn one press brings in everyone in sight and rolls for the opponents; the hidden are counted, never added', async () => {
@@ -451,8 +482,8 @@ test('before the first turn one press brings in everyone in sight and rolls for 
   };
   assert.equal(offer(), null, 'no order, nothing to offer');
   await queue({});
-  assert.equal(text(offer()), 'Добавить видимых и бросить инициативу');
-  assert.match(offer().getAttribute('title'), /их 2,/);
+  assert.equal(text(offer()), 'Добавить нескрытых и бросить инициативу');
+  assert.match(offer().getAttribute('title'), /их 2: /);
   assert.match(offer().getAttribute('title'), /Скрытых фигурок не в списке: 1/);
   click(offer());
   await settle();
@@ -709,6 +740,38 @@ test('«Закончить бой» asks first, by rounds alone too, and takes o
   b.socket.fire('delta', { chars: [gm('mirra', 'Мирра', { rev: 9 })] });
   dom.flush();
   assert.equal(button(), null);
+});
+
+test('after the fight the bar of the GM keeps «Новый бой» alone, by turns or by rounds, and what still lasts', async () => {
+  const b = tableBench({ role: 'gm', name: '' });
+  attachRound(b.table, { extra: turnActions(b.table) });
+  const chars = [gm('mirra', 'Мио'), gm('yuli', 'Рин'), gm('mahito', 'Гоблин', { kind: 'npc' })];
+  b.connect(snapshot({ you: { role: 'gm', name: '' }, chars, tokens }));
+  b.socket.answer('turn:set', () => ({ ok: true }));
+  const ops = () => b.socket.requests('turn:set').map((q) => q.op);
+  const turn = (t, more = {}) => {
+    b.socket.fire('delta', { turn: t, ...more });
+    dom.flush();
+  };
+  const bar = () => b.hud.querySelector('.turn-bar').querySelectorAll('button').map((x) => text(x));
+  turn({ round: 3 });
+  assert.ok(bar().includes('Следующий раунд'));
+  turn({ round: 1, over: true });
+  assert.deepEqual(bar(), ['Новый бой'], 'no round, no «Следующий раунд»');
+  const pick = async (label) => {
+    click(b.hud.querySelector('.turn-new'));
+    dom.flush();
+    click(byText(document.querySelector('.turn-kinds'), 'button', label));
+    await settle();
+  };
+  await pick('По порядку ходов');
+  assert.deepEqual(ops().at(-1), { kind: 'queue', on: true });
+  await pick('По раундам');
+  assert.deepEqual(ops().at(-1), { kind: 'next', round: 1 });
+  turn({ round: 1, over: true }, { chars: [gm('mirra', 'Мио', { rev: 5, conditions: [{ id: 'poisoned', n: null, rounds: { left: 2, of: 3 } }] })] });
+  assert.deepEqual(bar(), ['Новый бой', 'Ещё длится (1)']);
+  turn({ round: 2 });
+  assert.ok(bar().includes('Следующий раунд') && bar().includes('Закончить бой'));
 });
 
 test('on a phone held sideways the fight is one row: who goes, the next and the buttons of the turn; a press opens the rest', (t) => {

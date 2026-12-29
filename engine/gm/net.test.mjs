@@ -123,7 +123,20 @@ function fakeSocket() {
 const page = (globalThis.__gmPage = {});
 let socket;
 
-afterEach(() => page.table?.clock.dispose());
+/** What the page repeats. A page that failed halfway is held by nobody, and its clock would keep this file from ending. */
+const ticking = new Set();
+const every = globalThis.setInterval;
+globalThis.setInterval = (...args) => {
+  const timer = every(...args);
+  ticking.add(timer);
+  return timer;
+};
+
+afterEach(() => {
+  page.table?.clock.dispose();
+  for (const timer of ticking) clearInterval(timer);
+  ticking.clear();
+});
 
 beforeEach(() => {
   dom.reset();

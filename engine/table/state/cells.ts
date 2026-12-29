@@ -57,8 +57,26 @@ const WHEN: Readonly<Record<FeatureWhen, string>> = { passive: t('пассив')
 /** A modifier as the mockup writes it: «+2», «−1», «+0». */
 const sg = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
 const isLong = (g: string): boolean => Array.from(g).length > 1;
-/** The first letters of a name, as the mockup's glyph of a roll (`x.slice(0,4)`). */
-const short = (s: string): string => Array.from(s.trim()).slice(0, 4).join('');
+/** Letters of a line of a cell's name; a cell takes two lines of them. */
+const LINE = 5;
+const cut = (word: string): string => Array.from(word).slice(0, LINE).join('');
+const wordsOf = (name: string): string[] => name.split(/[\s()«»"„“”.,:;/—–]+/u).filter(Boolean);
+/** The words after the first that say something: «в», «и», «of» do not, «+1» does. */
+const telling = (words: readonly string[]): string[] => words.slice(1).filter((w) => w.length > 2 || /\d/.test(w));
+const face = (first: string, second: string | undefined): string => (second === undefined ? cut(first) : `${cut(first)}\n${cut(second)}`);
+
+/**
+ * A name in a cell: the beginning of its first word and, on the line under it, of the next («Длинн / меч»). Where another
+ * name of the sheet would read the same, the second line is the first word that other one has not.
+ */
+export function short(name: string, others: readonly string[] = []): string {
+  const words = wordsOf(name);
+  if (words.length === 0) return cut(name.trim());
+  const rest = telling(words);
+  const plain = face(words[0], rest[0]);
+  const rival = others.filter((x) => x !== name).map(wordsOf).find((x) => x.length > 0 && face(x[0], telling(x)[0]) === plain);
+  return rival === undefined ? plain : face(words[0], rest.find((w) => !rival.some((x) => cut(x) === cut(w))) ?? rest[0]);
+}
 
 /** The sheet as a roll reads it: its items too, so an attack cell may name one. */
 export const rollChar = (c: Sheet): RollChar => c as unknown as RollChar;
@@ -77,6 +95,12 @@ const v2 = (c: Sheet) => ({
   /** No numbers, no rolls. */
   calc: c.calc !== undefined,
 });
+
+/** What a cell with letters may stand beside: the names of the attacks, features and written dice of the sheet. */
+const namesOf = (c: Sheet): string[] => [
+  ...v2(c).attacks.map((a) => a.name), ...items(c).filter((i) => i.attack).map((i) => i.name), ...v2(c).features.map((f) => f.name),
+  ...barCells(c).flatMap((x) => (x?.kind === 'formula' ? [x.label || x.formula] : [])),
+];
 
 function base(name: string, glyph: string): CellInfo {
   return { glyph, long: isLong(glyph), icon: null, name, cast: null, view: null, roll: null, damage: null, feature: false, chips: [], desc: '', missing: null };
@@ -120,12 +144,12 @@ export function cellInfo(c: Sheet, cell: BarCell, d: CellDeps): CellInfo {
       const name = item ? item.name : at.name;
       const chips = [t`попадание ${sg(roll.mod)}`, t('атака'), ...(at.range ? [at.range] : []), ...(item ? [t('из инвентаря')] : [])];
       const desc = [at.damage ? t`Урон ${at.damage}${at.damage.endsWith('.') ? '' : '.'}` : '', at.note].filter(Boolean).join(' ');
-      return { ...base(name, short(name)), roll, damage: attackRoll(rollChar(c), cell.id, 'damage'), chips, desc };
+      return { ...base(name, short(name, namesOf(c))), roll, damage: attackRoll(rollChar(c), cell.id, 'damage'), chips, desc };
     }
     case 'feature': {
       const f = v2(c).features.find((x) => x.id === cell.id);
       if (!f) return missing(t('Особенность не найдена'), t('Особенности нет в листе'));
-      return { ...base(f.name, short(f.name)), feature: true, chips: [SOURCE[f.source], WHEN[f.when]], desc: f.text };
+      return { ...base(f.name, short(f.name, namesOf(c))), feature: true, chips: [SOURCE[f.source], WHEN[f.when]], desc: f.text };
     }
     case 'roll': {
       const roll = v2(c).calc ? cellRoll(rollChar(c), cell, d.magic) : null;
@@ -136,7 +160,7 @@ export function cellInfo(c: Sheet, cell: BarCell, d: CellDeps): CellInfo {
     case 'formula': {
       const roll = cellRoll(rollChar(c), cell, d.magic);
       const name = cell.label || cell.formula;
-      return { ...base(name, short(name)), roll, chips: [cell.formula, t('формула')], desc: t('Бросает записанные кубики.') };
+      return { ...base(name, short(name, namesOf(c))), roll, chips: [cell.formula, t('формула')], desc: t('Бросает записанные кубики.') };
     }
   }
 }

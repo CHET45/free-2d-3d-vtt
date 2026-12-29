@@ -106,7 +106,7 @@ The console names the reason of most troubles itself: **Settings** → **Server 
 
 ## The table is not being saved
 
-The table tells the game master at once, on any of his pages. You can play on: the changes are in memory, and the table writes
+The table tells the game master at once, on any of their pages. You can play on: the changes are in memory, and the table writes
 them by itself as soon as it can. Then it says “The table is being saved again”. Until then do not stop it and do not turn the
 computer off. The table does not move to another scene meanwhile, so that nothing is lost. When a single file is not written,
 **Go all the same** stands under the refusal: the last changes of that file then stay in the folder `backups`.

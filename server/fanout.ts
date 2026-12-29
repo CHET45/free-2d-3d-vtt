@@ -2,14 +2,14 @@
 // revision it was last sent; a change is sent to a socket exactly when that tag changes for it, as one delta
 // per socket. The snapshot is `viewOf`, so the snapshot and the stream of deltas can never disagree.
 
-import type { Carrier, Id, SceneObject, Token } from '../shared/model.ts';
+import type { Carrier, Character, Id, SceneObject, Token } from '../shared/model.ts';
 import { knownAbilities } from '../shared/item-abilities.ts';
 import { maskActive } from '../shared/mask.ts';
 import type { MaskChange } from '../shared/mask.ts';
 import { copyPath, pathRuns } from '../shared/path.ts';
 import type { Delta, TokenMove } from '../shared/protocol.ts';
 import {
-  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, tokenLevelIn, tokensOf, toldHp, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
+  abilityLevel, actTargetShown, callerShown, carrierShown, charLevel, charSeen, effectNamer, flightShown, gmOnlyIn, nameFor, namesAbility, objectLevelIn, objectReached, ownChars, owns, pathShown, tokenLevelIn, tokensOf, toldHp, viewAbility, viewCampaign, viewChar, viewObject, viewOf, viewToken,
   viewTurn,
 } from '../shared/view.ts';
 import type { AbilityLevel, Actor, CharLevel, EnvHead, ObjectLevel, TableView, TokenLevel, WorldRead } from '../shared/view.ts';
@@ -26,7 +26,7 @@ export interface Fanout {
   sync(t: Touched): void;
   /** Full recompute for one socket after its identity changed. */
   resync(socket: TableSocket, actor: Actor): void;
-  /** Position to every socket that holds the figurine, except `from`. Frames that are not final are volatile. */
+  /** Position to every socket that holds the figurine, except `from` (the hand that drags it). Frames that are not final are volatile. */
   moved(t: Token, final: boolean, from: TableSocket | null): void;
   /** The cast to its audience; `moved`, the caster after a commit, to the holders the cast does not reach. */
   cast(c: LiveCast, moved?: Token | null): void;
@@ -101,7 +101,16 @@ const known = (w: WorldRead, a: Actor, t: Token): string => {
  */
 const told = (w: WorldRead, level: TokenLevel, t: Token): string => {
   const { hp, wounds, down } = toldHp(w, t, level);
-  return hp ? `:n${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : wounds ? `:w${down ? 'down' : wounds}` : '';
+  return hp ? `:n${hp.hp}/${hp.hpMax}/${hp.hpTemp}` : down ? ':wdown' : wounds ? `:w${wounds}` : '';
+};
+
+/**
+ * The part of a card's tag that holds the label the actor knows the character by (`nameFor`): a label put on, taken off
+ * or changed, a figurine shown or hidden sends the card anew. '' when he reads the real name.
+ */
+const alias = (w: WorldRead, a: Actor, c: Character, level: CharLevel): string => {
+  const name = level === 'card' ? nameFor(w, a, c) : c.name;
+  return name === c.name ? '' : `:${name}`;
 };
 
 /** `<level>:<rev>[:c|:-]` of one entity for this actor; null when the actor may not know it, or it is gone. */
@@ -111,7 +120,7 @@ function tagOf(w: WorldRead, a: Actor, key: string, own: () => Set<Id>): string 
     case 'c:': {
       const c = w.char(id);
       const level = c ? charLevel(a, c, hasVisibleToken(w, a, id)) : null;
-      return level ? `${level}:${w.rev('char', id, level)}` : null;
+      return c && level ? `${level}:${w.rev('char', id, level)}${alias(w, a, c, level)}` : null;
     }
     case 't:': {
       const t = w.token(id);
@@ -175,7 +184,7 @@ function allTags(w: WorldRead, a: Actor): Map<string, string> {
   }
   for (const c of w.chars()) {
     const level = charLevel(a, c, hasVisibleToken(w, a, c.id));
-    if (level) tags.set(`c:${c.id}`, `${level}:${w.rev('char', c.id, level)}`);
+    if (level) tags.set(`c:${c.id}`, `${level}:${w.rev('char', c.id, level)}${alias(w, a, c, level)}`);
   }
   for (const ab of w.abilities()) {
     const level = abilityLevel(a, ab, own.has(ab.id));
@@ -196,7 +205,7 @@ function upsert(w: WorldRead, actor: Actor, delta: Delta, key: string, tag: stri
   switch (key.slice(0, 2)) {
     case 'c:': {
       const c = w.char(id);
-      if (c) (delta.chars ??= []).push(viewChar(c, rev, level as CharLevel, gmOnlyIn(w)));
+      if (c) (delta.chars ??= []).push(viewChar(c, rev, level as CharLevel, gmOnlyIn(w), nameFor(w, actor, c)));
       return;
     }
     case 't:': {

@@ -21,7 +21,7 @@ const WORDS = {
   },
   en: {
     title: 'Screen for a television',
-    how: 'The game master types the code from this screen at his console: “Players” → “Screen for a television” → “Connect a television”. The code changes by itself: the one seen now is the right one.',
+    how: 'The game master types the code from this screen at the console: “Players” → “Screen for a television” → “Connect a television”. The code changes by itself: the one seen now is the right one.',
     wait: 'Waiting for the game master…',
     full: 'Other screens are waiting for their codes now. The page will soon try again by itself.',
     failed: 'The table does not answer. The page keeps trying by itself.',

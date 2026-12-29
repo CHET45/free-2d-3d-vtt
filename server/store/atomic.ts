@@ -20,7 +20,7 @@ export type ReadResult =
 
 /** A replace on its way, for the last write of a process that is exiting (`settleFlight`). */
 export interface Flight {
-  /** The temp file whose rename is with the system right now; null at any other moment. */
+  /** The temp file whose rename, or the file whose removal, is with the system right now; null at any other moment. */
   moving: string | null;
   /** Newer bytes are in place: the replace goes no further than the step it is at. */
   stopped: boolean;
@@ -461,18 +461,29 @@ function syncDirSync(dir: string): void {
   }
 }
 
-const atFile = new Map<string, Promise<unknown>>();
+/** What is being done to a file now. `over`: resolves with its end. `stopped`: a last write (`replaceGuardedSync`) came first. */
+interface UnderWay { over: Promise<void>; flight: Flight; stopped: boolean }
+const atFile = new Map<string, UnderWay>();
+/** One file, however its path is spelled: Windows does not tell letters of two cases apart. */
+const fileKey = (file: string): string => (process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file));
 
 /**
  * One at a time for a file, from the look at its bytes to the rename: two that both found it as they expected would both
- * write it, and what the first one wrote would be gone without a word. `step` waits for nothing but the disk.
+ * write it, and what the first one wrote would be gone without a word. `step` waits for nothing but the disk, and asks
+ * `mine.stopped` right before it changes the file: the last write of a table waits for nobody.
  */
-async function alone<V>(file: string, step: () => Promise<V>): Promise<V> {
-  while (atFile.has(file)) await atFile.get(file);
-  const mine = step();
-  const over = mine.then(() => {}, () => {}).then(() => void atFile.delete(file));
-  atFile.set(file, over);
-  return mine;
+async function alone<V>(file: string, flight: Flight, step: (mine: UnderWay) => Promise<V>): Promise<V> {
+  const key = fileKey(file);
+  for (let before = atFile.get(key); before; before = atFile.get(key)) await before.over;
+  let end = (): void => {};
+  const mine: UnderWay = { over: new Promise<void>((done) => (end = done)), flight, stopped: false };
+  atFile.set(key, mine);
+  try {
+    return await step(mine);
+  } finally {
+    atFile.delete(key);
+    end();
+  }
 }
 
 /**
@@ -498,6 +509,7 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
     }
   };
 
+  const flight: Flight = o.flight ?? { moving: null, stopped: false };
   let tmp: string | null = null;
   try {
     mayWrite(file);
@@ -509,16 +521,16 @@ export async function replaceGuarded(file: string, bytes: Buffer, expect: string
     let temp = await writeTemp(o.tmpDir, file, bytes);
     tmp = temp.tmp;
 
-    const move = () => patiently(() => alone(file, async () => {
+    const move = () => patiently(() => alone(file, flight, async (mine) => {
       o.fault?.('guard', file);
-      if (tagOrNull(await currentBytes(file)) !== expect || o.flight?.stopped) return false;
+      if (tagOrNull(await currentBytes(file)) !== expect || flight.stopped || mine.stopped) return false;
       o.fault?.('rename', file);
       mayWrite(file);
-      if (o.flight) o.flight.moving = temp.tmp;
+      flight.moving = temp.tmp;
       try {
         await moveInto(temp.tmp, file);
       } finally {
-        if (o.flight) o.flight.moving = null;
+        flight.moving = null;
       }
       return true;
     }));
@@ -562,16 +574,23 @@ export type RemoveResult =
  */
 export async function removeGuarded(file: string, expect: string, o: RemoveOptions = {}): Promise<RemoveResult> {
   const delays = o.delaysMs ?? DELAYS_MS;
+  const flight: Flight = { moving: null, stopped: false };
   for (let waits = 0; ; ) {
     try {
-      return await alone<RemoveResult>(file, async () => {
+      return await alone<RemoveResult>(file, flight, async (mine) => {
         o.fault?.('guard');
         const now = await currentBytes(file);
         if (now === null) return { state: 'removed' };
-        if (sha256(now) !== expect) return { state: 'changed' };
+        if (sha256(now) !== expect || mine.stopped) return { state: 'changed' };
         o.fault?.('unlink');
         mayWrite(file);
-        await unlink(file);
+        // gone from its place, as a temp file is after its rename
+        flight.moving = file;
+        try {
+          await unlink(file);
+        } finally {
+          flight.moving = null;
+        }
         await syncDir(path.dirname(file));
         return { state: 'removed' };
       });
@@ -596,11 +615,20 @@ export function settleFlight(flight: Flight): void {
   for (let i = 0; i < 60 && flight.moving !== null && fs.existsSync(flight.moving); i++) pause(5);
 }
 
-/** The same guard without backups and with three short retries, for the moment the process exits. */
+/**
+ * The same guard without backups and with three short retries, for the moment the process exits. Whatever else this process
+ * is doing to the file ends first or not at all: 'written' is what the file holds from then on. 'busy' too when it takes longer.
+ */
 export function replaceGuardedSync(file: string, bytes: Buffer, expect: string | null, tmpDir: string): 'written' | 'changed' | 'busy' {
+  const other = atFile.get(fileKey(file));
   let tmp: string | null = null;
   try {
     mayWrite(file);
+    if (other) {
+      // who stopped it has waited for it (`settleFlight`)
+      if (!other.flight.stopped) settleFlight(other.flight);
+      if (other.flight.moving !== null && fs.existsSync(other.flight.moving)) return 'busy';
+    }
     if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
     let temp = writeTempSync(tmpDir, file, bytes);
     tmp = temp;
@@ -610,6 +638,7 @@ export function replaceGuardedSync(file: string, bytes: Buffer, expect: string |
         if (tagOrNull(currentBytesSync(file)) !== expect) return 'changed';
         moveIntoSync(temp, file);
         tmp = null;
+        if (other) other.stopped = true;
         syncDirSync(path.dirname(file));
         return 'written';
       } catch (e) {

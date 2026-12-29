@@ -341,6 +341,20 @@ describe('a step of the GM taken back', () => {
     await close();
   });
 
+  test('the fall of a figurine told to the players: a step there and back', async () => {
+    const { t, gm, close } = await room('undo-told-down');
+    const told = async () => (await look(t)).tokens.get('t-a')?.toldDown;
+    await ok(gm, 'token:patch', { id: 't-a', vitals: { hp: 0 } }, 's1');
+    await ok(gm, 'token:patch', { id: 't-a', toldDown: true }, 's2');
+    assert.equal(await told(), true);
+    assert.equal((await head(gm)).back?.label.startsWith('что пал, для игроков'), true);
+    await press(gm);
+    assert.equal(await told(), undefined);
+    await press(gm, true);
+    assert.equal(await told(), true);
+    await close();
+  });
+
   test('figurines of one sheet: the one that kept the numbers open goes, they stay open; a step back gives it its own', async () => {
     const { t, gm, close } = await room('undo-open-twin');
     const char = await ok(gm, 'char:create', { kind: 'npc', name: 'Вожак', init: { unique: true } });

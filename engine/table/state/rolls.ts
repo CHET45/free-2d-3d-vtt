@@ -328,6 +328,9 @@ export function dealtHits(lines: readonly JournalEntry[]): Set<Id> {
   return dealt;
 }
 
+/** Whose hand and whose figurine a roll is: the next attack of the same one ends the wait of the one before. */
+export const attackerOf = (e: Pick<RollEvent, 'role' | 'by' | 'char' | 'figure'>): string => JSON.stringify([e.role, e.by, e.char?.id, e.figure?.token]);
+
 /** Who a roll is signed by: the figurine, the character, else who rolled. The server leaves out a name the viewer may not read. */
 export const rollerOf = (e: Pick<RollEvent, 'figure' | 'char' | 'role' | 'by'>): string =>
   e.figure?.name ?? e.char?.name ?? (e.role === 'gm' ? t('Ведущий') : e.by);

@@ -13,7 +13,7 @@ import type { Character, Id, Token, Vec3 } from '../shared/model.ts';
 import type { FileProblem, Notice, PlayersLink } from '../shared/protocol.ts';
 import { printCharacter } from '../shared/stable-json.ts';
 import { createReaders } from '../shared/validate.ts';
-import { isTv, knowsChar, tokenHidden } from '../shared/view.ts';
+import { isTv, knowsChar, nameFor, tokenHidden } from '../shared/view.ts';
 import { mayMoveToken } from '../shared/permissions.ts';
 import type { Actor } from '../shared/view.ts';
 import { openAssets } from './assets.ts';
@@ -317,6 +317,11 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     const t = w.token(id);
     return t === undefined || tokenHidden(w, a, t) ? null : { char: t.char, name: tokenName(t, (c) => w.char(c)) };
   };
+  /** The name an actor knows a character by: a label, where he sees it only as figurines under one; null when he knows nothing of it. */
+  const namedFor = (a: Actor, id: Id): string | null => {
+    const c = w.char(id);
+    return c !== undefined && knowsChar(w, a, id) ? nameFor(w, a, c) : null;
+  };
   /**
    * The lines of the journal go to its file after the files of what they tell of: a server that fell in between leaves
    * an action without its line, never a line of what did not happen. The table hears every line at once, as before; only
@@ -351,7 +356,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     if (!lines.waiting) linesWait();
   };
   const journal = createJournal({
-    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: linesLater, written: () => (linesNow(), kept.flush()) },
+    clock, sockets, log: o.log, knows: (a, id) => knowsChar(w, a, id), figure: (a, id) => figureFor(a, id)?.name ?? null, named: namedFor, shown, upNow: (on) => void io.to('gm').emit('picture:up', on), kept: { first: () => kept.journal(), keep: linesLater, written: () => (linesNow(), kept.flush()) },
   });
   const { record, safely, placeOf } = createRecorder({ play: () => play, journal, log: o.log, probe: o.probe });
   /** Whether the actor knows of the floor a height is on. */
@@ -430,12 +435,12 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
   const fogHides = () => o.sceneKind !== '2d' && fog.on();
   /** Figurines led through a wall, till the GM answers. */
   const crossings = createCrossings({ fog, world: w, name: (id) => figureName(id), tell: (list) => io.to('gm').emit('fog:crossed', list) });
-  const { dragFrom, went, endDrag, moveLine } = createDrags({ world: w, crossings, fogHides, record, safely, placeOf });
+  const { dragFrom, went, endDrag, moveLine } = createDrags({ world: w, crossings, fogHides, record, safely, placeOf, left: (t) => fan.moved(t, true, null) });
   const follow = createFollow({ io, sockets, world: w, fan, fog, fogHides, walls, sketch, crossings, dragFrom, went, flat: o.sceneKind === '2d' });
   const { tellSketch, tellWalls, followWalls, followFog, pushEyes, fogTell, eyesOf, wallsAs } = follow;
   wallsMoved = followWalls;
   const casts = createLiveCasts();
-  const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id), figure: figureFor });
+  const rolls = createRolls({ clock, sockets, timers: o.timers, log: o.log, char: (id) => w.char(id), knows: (a, id) => knowsChar(w, a, id), figure: figureFor, named: namedFor });
   rolls.onRoll((e) => record(
     { kind: 'roll', id: e.id, formula: e.formula, label: e.label, ...(e.said ? { said: e.said } : {}), vis: e.vis, from: e.from, char: e.char, ...(e.figure ? { figure: e.figure } : {}), parts: e.parts, total: e.total },
     e.role === 'gm' ? { role: 'gm' } : { role: 'player', name: e.by, key: nameKey(e.by) },
@@ -530,7 +535,7 @@ async function openTable(o: TableOptions, unlock: () => void): Promise<OpenTable
     problemsChanged: emitProblems,
     helpChanged: () => helper.tell(),
   });
-  const gate = createGate(clock);
+  const gate = createGate(clock, (socket, event, raw) => requests.known(socket, event, raw));
 
   io.use(admit);
 

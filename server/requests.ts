@@ -70,6 +70,8 @@ export interface TableRequests {
    * `answered` lives in this process only, and a page that got no answer sends the request again to the next one.
    */
   readonly replying: ReadonlySet<Promise<void>>;
+  /** The request is a repeat of one this page's sender sent before: it gets that one's answer and is not run (gate.ts). */
+  known(socket: TableSocket, event: string, raw: unknown): boolean;
 }
 
 export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder & {
@@ -159,6 +161,17 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     }
   }
 
+  /** Whose answers a page asks for, and under what its request is remembered. */
+  function named(socket: TableSocket, event: string, raw: unknown): { sender: string; key: string; rid: string | null } {
+    const a = socket.data.actor;
+    const rid = isPlainObject(raw) ? shortId(raw.rid) : null;
+    return { sender: a.role === 'player' ? `p:${a.key}` : a.role, key: `${event}|${rid}`, rid };
+  }
+  function known(socket: TableSocket, event: string, raw: unknown): boolean {
+    const { sender, key, rid } = named(socket, event, raw);
+    return rid !== null && (answered.get(sender, key) !== undefined || answered.wasDone(sender, key));
+  }
+
   function attach(socket: TableSocket, letGo: () => void): void {
     const s = socket as unknown as {
       on(event: string, fn: (...args: unknown[]) => void): void;
@@ -182,10 +195,7 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
       // a closing table writes what it took and answers it; one taken now would be written with its answer lost
       if (o.closing()) return;
       let ack = rawAck;
-      const rid = isPlainObject(raw) ? shortId(raw.rid) : null;
-      const a = socket.data.actor;
-      const sender = a.role === 'player' ? `p:${a.key}` : a.role;
-      const key = `${event}|${rid}`;
+      const { sender, key, rid } = named(socket, event, raw);
       if (rid !== null && typeof rawAck === 'function') {
         const known = answered.get(sender, key);
         if (known) {
@@ -239,5 +249,5 @@ export function createRequests(o: Pick<TableOptions, 'log' | 'probe'> & Recorder
     }
   }
 
-  return { attach, replying };
+  return { attach, replying, known };
 }

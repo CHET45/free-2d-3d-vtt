@@ -62,8 +62,9 @@ file**, see [a level from a GLB file](game-master.md#a-level-from-a-glb-file).
 
 For somebody to fight, open **Figures** → **Ready opponents**, press **Place** beside one and click the map. Its sheet has hit
 points, Defense and attacks already, and the attacks lie on the bottom panel. A press on one rolls to hit; if it hits, press
-**Damage** on the label of the roll or in the log. After a natural 20 the dice of the damage are rolled twice. The hit points of the target are yours to change. To go by initiative, **Party** →
-**Turn on the turn order**: the players' figures join it by themselves, **Add the visible and roll initiative** adds the opponents (never the hidden ones), and
+**Damage** on the label of the roll or in the log. After a natural 20 the dice of the damage are rolled twice. Then choose the target and
+press **Deal damage** on the same label: hit points never change by themselves. To go by initiative, **Party** →
+**Turn on the turn order**: the players' figures join it by themselves, **Add all not hidden and roll initiative** adds the opponents (never the hidden ones), and
 **End the fight** ends it.
 
 The abilities and things of a new table are the starter set, tied to no system. For D&D there is a ready kit beside it, “5e (SRD 5.1)”:

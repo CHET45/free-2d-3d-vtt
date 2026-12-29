@@ -190,7 +190,7 @@ test('the levels of the field tables are the views: a card holds the card fields
   // and the numbers of the sheet, which no file holds
   assert.deepEqual(keys(viewChar(pc, 1, 'sheet')), [...fields(['card', 'sheet']), 'calc'].sort());
   assert.deepEqual(keys(viewChar(pc, 1, 'gm')), [...fields(['card', 'sheet', 'gm']), 'calc'].sort());
-  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves', height: 30, openHp: true });
+  const t = token('t1', 'rin', { vitals: pc.vitals, hidden: true, label: 'Метка', conditions: [{ id: 'prone', n: null, rounds: null }], deathSaves: { ok: 1, fail: 0 }, summon: { by: 't0', since: 5 }, encounter: 'wolves', height: 30, openHp: true, toldDown: true });
   for (const level of ['public', 'owner'] as const) assert.ok(!('encounter' in viewToken(t, 1, level)), 'only the GM knows of prepared encounters');
   assert.deepEqual(Object.keys(viewToken(t, 1, 'gm')).filter((k) => k !== 'rev').sort(), Object.keys(TOKEN_FIELDS).sort());
   // the optional public members of a card, each present, so that every public field shows
@@ -507,6 +507,15 @@ test('the numbers of one figurine, opened by the GM: whatever the switch, and on
   }
   // a view made without the table, as the fog keeps what was last seen, tells nothing of it
   assert.equal(/wounds|hp/i.test(JSON.stringify(viewToken({ ...open, vitals: null }, 1, 'public'))), false);
+});
+
+test('the fall of one figurine, told by the GM while the table keeps the wounds back: that alone, and only while it lies', () => {
+  const chars = [character('rin', 'pc', 'Катя'), character('curse', 'npc', null, { unique: false })];
+  const seen = (hp: number, campaign = defaultSettings()) => viewOf(world(chars, [token('t', 'curse', { vitals: hpOf(hp, 40), toldDown: true })], [], campaign), YUKI).tokens[0];
+  const lies = seen(0);
+  assert.deepEqual([lies.down, lies.wounds, lies.hp, 'toldDown' in lies], [true, undefined, undefined, false]);
+  assert.equal('down' in seen(3), false);
+  assert.deepEqual([seen(0, telling()).wounds, seen(0, telling()).down], ['low', true]);
 });
 
 test('an inventory open to the party says so to the party while it is empty; what else its owner chose is told to nobody', () => {

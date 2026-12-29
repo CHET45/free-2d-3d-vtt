@@ -228,6 +228,11 @@ export interface TableStore {
 
   // ── events ──
   on(topics: Topic | Topic[], fn: (c: Change) => void): () => void;
+  /**
+   * Every move the server tells, once the mirror has it, but those this page made by putting a figurine down: the server
+   * tells them back (`sent`), and whoever counts ways or arrivals has them from the hand already.
+   */
+  onMove(fn: (m: TokenMove) => void): void;
   /** For other subsystems: `cast`, `cast:stop`, the `ability:*` requests, `snapshot`. */
   readonly wire: Wire;
   /** Forget everything local; a new snapshot follows. Also runs by itself when the snapshot names another viewer. */
@@ -240,6 +245,12 @@ export const EDITS_FIRST_MS = 3_000;
 const EDITS_LOOK_MS = 30;
 /** A spot of a drag that the server tells back differs from it by its rounding alone, metres. */
 const SAME_SPOT = 0.02;
+/** A turn the server tells back differs from the one asked by its rounding, and may be counted the other way round; radians. */
+const SAME_TURN = 0.01;
+const sameTurn = (a: number, b: number): boolean => {
+  const d = Math.abs(a - b) % (2 * Math.PI);
+  return Math.min(d, 2 * Math.PI - d) < SAME_TURN;
+};
 
 const PLAYER_NAME_KEY = 'dnd3d-player-name';
 const WATCH_KEY = 'dnd3d-watching';
@@ -322,6 +333,13 @@ export function createStore(deps: StoreDeps): TableStore {
   const stepped = <T extends object>(req: T, mark: string | undefined): T => (mark === undefined ? req : { ...req, step: mark });
   /** The final move whose answer still counts, per figurine; an older one's answer is ignored. */
   const dropFlights = new Map<Id, Flight>();
+  /**
+   * The spots this page put a figurine down at that the server has neither told back nor answered, the oldest first.
+   * The server tells a final move to the page that made it as to every other, in the order it kept them: this page's
+   * own spot told back is no move of another hand, and one older than its newest is not shown again.
+   */
+  const sent = new Map<Id, Place[]>();
+  const moveHeard: Array<(m: TokenMove) => void> = [];
 
   const waiting = new Map<Id, Waiting>();
   const castsSeen = new Set<Id>();
@@ -579,6 +597,26 @@ export function createStore(deps: StoreDeps): TableStore {
     return pendingDrops.delete(id) ? [{ topic: 'pending', ids: [id] }] : [];
   }
 
+  /** A final move the server tells: this page's own, its newest ('last') or one it has put the figurine on from since ('older'). */
+  function ownMove(m: TokenMove): 'last' | 'older' | null {
+    const list = sent.get(m.id);
+    if (!list || !m.final || m.path !== undefined) return null;
+    const at = list.findIndex((x) => among([x.p], m.p) && sameTurn(x.ry, m.ry));
+    if (at < 0) return null;
+    // the ones before it were kept before it, and their word is on its way or lost
+    list.splice(0, at + 1);
+    if (list.length > 0) return 'older';
+    sent.delete(m.id);
+    return 'last';
+  }
+  function answered(id: Id, place: Place): void {
+    const list = sent.get(id);
+    const at = list?.indexOf(place) ?? -1;
+    if (!list || at < 0) return;
+    list.splice(at, 1);
+    if (list.length === 0) sent.delete(id);
+  }
+
   function heard(id: Id, place: { p: Vec3; ry: number; up?: Vec3 }): Change[] {
     newerPlace(id);
     if (held.has(id)) miss(id, told(place));
@@ -653,7 +691,10 @@ export function createStore(deps: StoreDeps): TableStore {
   function onServer(e: Exclude<MirrorEvent, { type: 'snapshot' }>): void {
     if (phase === 'stale') return;
     const settled: Change[] = [];
-    if (e.type === 'token:move') settled.push(...heard(e.move.id, e.move));
+    const own = e.type === 'token:move' ? ownMove(e.move) : null;
+    // shown already, and a newer spot of this page's is on its way
+    if (own === 'older') return;
+    if (e.type === 'token:move' && own === null) settled.push(...heard(e.move.id, e.move));
     if (e.type === 'delta') {
       for (const t of e.delta.tokens ?? []) settled.push(...heard(t.id, t));
     }
@@ -662,6 +703,7 @@ export function createStore(deps: StoreDeps): TableStore {
     const reduced = taken(() => reduce(mirror, e, held));
     const changes = before ? flipped(before, reduced) : reduced;
     emit([...changes, ...settled, ...followUps(false, mainBefore)]);
+    if (e.type === 'token:move' && own === null) for (const fn of moveHeard) fn(e.move);
   }
 
   function forget(): Id[] {
@@ -671,6 +713,7 @@ export function createStore(deps: StoreDeps): TableStore {
     for (const id of hand) endHold(id);
     pendingDrops.clear();
     dropFlights.clear();
+    sent.clear();
     for (const w of waiting.values()) w.cancel();
     waiting.clear();
     conflicts.clear();
@@ -771,7 +814,10 @@ export function createStore(deps: StoreDeps): TableStore {
   function sendFinal(id: Id, place: Place, went?: readonly Vec3[], rid = `${ridBase}-m${++rids}`): void {
     const flight: Flight = { keep: true };
     dropFlights.set(id, flight);
+    sent.set(id, [...(sent.get(id) ?? []), place]);
     void ask('token:move', stepped({ ...moveReq(id, place, true), rid }, step)).then((res) => {
+      // an answer after which nothing is told back: of a server that tells the mover nothing, or of a move not made
+      answered(id, place);
       if (dropFlights.get(id) !== flight) return;
       dropFlights.delete(id);
       if (res.ok) return;
@@ -1258,6 +1304,7 @@ export function createStore(deps: StoreDeps): TableStore {
         for (const topic of list) listeners.get(topic)?.delete(fn);
       };
     },
+    onMove: (fn) => void moveHeard.push(fn),
     wire,
     reset() {
       const hand = forget();

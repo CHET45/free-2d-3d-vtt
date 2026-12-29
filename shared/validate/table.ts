@@ -152,6 +152,7 @@ const TOKEN_FILE: Shape<Omit<Token, 'path'>> = {
   aura: { read: (v, path, out) => spared(tokenAura('file'), 'аура убрана')(v, path, out) ?? null, optional: true },
   height: { read: (v, path, out) => spared(int(LIMITS.heightFeet), 'высота убрана')(v, path, out) ?? null, optional: true },
   openHp: { read: (v, path, out) => spared(exactly(true), 'показ хитов убран')(v, path, out) ?? null, optional: true },
+  toldDown: { read: (v, path, out) => spared(exactly(true), 'отметка о павшем убрана')(v, path, out) ?? null, optional: true },
 };
 /** A token as the file holds it; an up of +Y is a floor, which a token keeps as no up at all and never writes back. */
 const tokenFile: Read<Token> = (v, path, out) => {
@@ -171,6 +172,7 @@ const tokenFile: Read<Token> = (v, path, out) => {
   // on the floor: kept as no height at all
   if (t && ((t as { height?: number | null }).height === null || t.height === 0)) delete t.height;
   if (t && (t as { openHp?: true | null }).openHp === null) delete t.openHp;
+  if (t && (t as { toldDown?: true | null }).toldDown === null) delete t.toldDown;
   return t;
 };
 

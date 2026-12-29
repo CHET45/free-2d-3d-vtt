@@ -17,13 +17,28 @@
 .roll-toast { padding: 6px 14px; border-radius: 99px; background: rgba(10, 11, 14, .92); border: 1px solid var(--line); color: var(--tx); white-space: nowrap; animation: roll-fade 4.5s forwards; }
 /* Another's ability: what happened, quieter than a number */
 .roll-toast-cast { padding: 4px 12px; font-size: 13px; color: var(--mut); max-width: min(calc(90vw / var(--ui, 1)), 420px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
-/* One's own hit: its damage is a press away, and the label waits for it */
-.roll-toast-next:not(.roll-toast-critical) { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
-.hud .roll-toast.roll-toast-next { animation-duration: 9s; }
-.roll-toast-next > .sh-btn { pointer-events: auto; border-radius: 99px; }
-.roll-toast-critical.roll-toast-next { grid-template-columns: auto 1fr auto; }
-.hud.sh-clean .roll-toast-next > .sh-btn { display: none; }
-@media (pointer: coarse) { .roll-toast-next > .sh-btn { min-height: 40px; min-width: 56px; } }
+/* One's own hit, and before the GM the damage of an attack: the label waits for a hand and does not fade */
+.roll-toast-next { max-width: 100%; box-sizing: border-box; }
+.roll-toast-next:not(.roll-toast-critical) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding-right: 6px; border-radius: 20px; white-space: normal; }
+.hud .roll-toast.roll-toast-next { animation: roll-in .3s both; }
+.roll-toast-next .sh-btn, .roll-toast-next .inp, .roll-toast-close { pointer-events: auto; }
+.roll-toast-next .sh-btn { border-radius: 99px; }
+.hit-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hit-row .hpop-in { width: 56px; appearance: textfield; }
+.hit-whom { color: var(--warn); }
+/* a long name goes on in the next line: whom it hits is read whole, by a finger too, and what the press does comes first */
+.sh-btn.hit-deal { display: grid; align-content: center; justify-content: start; max-width: 260px; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.25; }
+.roll-toast-next .sh-btn.hit-deal { border-radius: 16px; }
+.roll-toast-critical.roll-toast-next { grid-template-columns: auto 1fr auto auto; }
+/* in the clean scene nothing is pressed: the label tells and goes */
+.hud.sh-clean .roll-toast.roll-toast-next { animation: roll-fade 4.5s forwards; }
+.hud.sh-clean .roll-toast-next > :is(.sh-btn, .hit-row, .roll-toast-close) { display: none; }
+@media (pointer: coarse) {
+  .roll-toast-next .sh-btn, .roll-toast-next .inp, .roll-toast-close { min-height: 40px; }
+  .roll-toast-next > .sh-btn { min-width: 56px; }
+  .roll-toast-close { min-width: 40px; }
+}
+@keyframes roll-in { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
 @keyframes roll-fade { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* One strong gold impact at the revealed natural twenty, followed by a readable result. No hidden roll is drawn. */
@@ -49,6 +64,8 @@
   .roll-toast-critical { animation: roll-quiet 6s both; }
   .roll-toast-critical::before { display: none; }
   .roll-toast:not(.roll-toast-critical) { animation-name: roll-quiet; }
+  .hud .roll-toast.roll-toast-next { animation: none; }
+  .hud.sh-clean .roll-toast.roll-toast-next { animation: roll-quiet 4.5s forwards; }
 }
 
 /* The rolling rows of «Персонаж»: the stat cards, the «Бой» tiles and the attack table */

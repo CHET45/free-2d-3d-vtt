@@ -33,7 +33,7 @@ export async function sendTurn(table: Table, op: TurnOp): Promise<void> {
   if (!r.ok) table.toast(t`Не получилось: ${errorText(r)}`);
 }
 
-/** The figurines in sight that are not in the order, and how many hidden ones there are: those come in by the GM's hand alone. */
+/** The figurines the GM has not hidden that are not in the order, and how many hidden ones there are: those come in by the GM's hand alone. */
 function outside(table: Table): { shown: Id[]; hidden: number } {
   const { store } = table;
   const inside = new Set((store.turn()?.queue?.list ?? []).map((s) => s.token));
@@ -41,20 +41,40 @@ function outside(table: Table): { shown: Id[]; hidden: number } {
   return { shown: others.filter((x) => !x.hidden).map((x) => x.id), hidden: others.filter((x) => x.hidden).length };
 }
 
-/** Before the first turn: one button for everyone standing in sight, with the initiative of those without a player. The fallen stay out. */
+/** Whom the one button before the first turn brings in: neither the hidden nor the fallen. Nobody once the fight goes. */
+function joiners(table: Table): Id[] {
+  const queue = table.store.turn()?.queue;
+  return !queue || queue.at !== null || queue.spent ? [] : outside(table).shown.filter((id) => !fallenHere(table.store, id));
+}
+
+/** Before the first turn: one button for everyone the GM has not hidden, seen by the players now or not, with the initiative of those without a player. The fallen stay out. */
 export function joinOffer(table: Table, cls: string): Tpl {
+  const { store } = table;
+  const tokens = joiners(table);
+  if (tokens.length === 0) return nothing;
+  const { hidden } = outside(table);
+  const title = t`В порядок ходов встанут все фигурки сцены, кроме скрытых и павших, их ${tokens.length}: и те, кого игроки сейчас не видят в темноте или за стеной. На полоске игроков таких не будет. Инициативу стол бросит всем, у кого нет игрока`;
+  return html`<button type="button" class=${`${cls} turn-join`} ?disabled=${store.phase() !== 'ready'} title=${hidden > 0 ? `${title}. ${hiddenNote(hidden)}` : title}
+    @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}>${t('Добавить нескрытых и бросить инициативу')}</button>`;
+}
+
+/**
+ * Before the first turn, beside «Начать»: the initiative of those who have none. It waits for the button above, which rolls
+ * for the opponents, unless the GM fills the list by hand. «Начать» works without it.
+ */
+export function rollOffer(table: Table, cls: string): Tpl {
   const { store } = table;
   const queue = store.turn()?.queue;
   if (!queue || queue.at !== null || queue.spent) return nothing;
-  const { shown, hidden } = outside(table);
-  const tokens = shown.filter((id) => !fallenHere(store, id));
-  if (tokens.length === 0) return nothing;
-  const title = t`В порядок ходов встанут фигурки на виду, их ${tokens.length}, а инициативу стол бросит всем, у кого нет игрока. Игроки бросают себе сами`;
-  return html`<button type="button" class=${`${cls} turn-join`} ?disabled=${store.phase() !== 'ready'} title=${hidden > 0 ? `${title}. ${hiddenNote(hidden)}` : title}
-    @click=${() => void sendTurn(table, { kind: 'join', tokens, roll: true })}>${t('Добавить видимых и бросить инициативу')}</button>`;
+  const without = queue.list.filter((s) => s.init === undefined);
+  if (without.length === 0) return nothing;
+  if (joiners(table).length > 0 && queue.list.every((s) => (store.charOf(s.token)?.owner ?? null) !== null)) return nothing;
+  return html`<button type="button" class=${`${cls} turn-rest`} ?disabled=${store.phase() !== 'ready'}
+    title=${t`1к20 и инициатива из листа: ${without.map((s) => store.nameOf(s.token)).join(', ')}. Без числа они пойдут последними, начать можно и так`}
+    @click=${() => void sendTurn(table, { kind: 'roll' })}>${t`Бросить за остальных (${without.length})`}</button>`;
 }
 
-/** The fight goes on, and these figurines of players stand in sight out of the order: they came later. */
+/** The fight goes on, and these figurines of players stand on the scene out of the order: they came later. */
 function latecomers(table: Table): Id[] {
   const { store } = table;
   const queue = store.turn()?.queue;
@@ -107,7 +127,7 @@ function queueBox(table: Table): Tpl {
       ${joinOffer(table, 'sh-btn pri')}${lateOffer(table, 'sh-btn pri')}
       ${queue.list.some((s) => s.init === undefined) ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${t('1к20 и инициатива из листа — каждому, у кого ещё нет числа')} @click=${send({ kind: 'roll' })}>${t('Бросить за остальных')}</button>` : nothing}
       ${selected !== null && !inList(selected) && !late.includes(selected) ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: [selected] })}>${t`Добавить: ${store.nameOf(selected)}`}</button>` : nothing}
-      ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех видимых (${shown.length})`}</button>` : nothing}
+      ${shown.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} @click=${send({ kind: 'join', tokens: shown })}>${t`Добавить всех нескрытых (${shown.length})`}</button>` : nothing}
       ${fallen.length > 0 ? html`<button type="button" class="sh-btn" ?disabled=${off} title=${fallenTitle()} @click=${() => void clearFallen(table, fallen)}>${fallenLabel(fallen.length)}</button>` : nothing}
       <button type="button" class="sh-btn" ?disabled=${off} title=${t('Не дожидаясь конца списка')} @click=${send({ kind: 'next', round: store.turn()?.round ?? 1 })}>${t('Следующий раунд')}</button>
     </div></div>`;

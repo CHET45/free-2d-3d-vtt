@@ -241,6 +241,33 @@ describe('item:give', () => {
     assert.ok(again.snapshot.journal.some((e) => e.kind === 'say' && e.text === 'только ведущему'));
   });
 
+  test('a gift sent again under its number while the page is over its rate gets the first answer; a made-up number and a loop of repeats do not', async () => {
+    const { anya, stored } = await room('gift-again-rate');
+    const first = { ...give('rope'), rid: 'one-number' };
+    assert.deepEqual(await anya.request('item:give', first), { ok: true });
+    const code = (r: { ok: boolean; code?: string }) => (r.ok ? 'ok' : r.code);
+    const burst = (await Promise.all(Array.from({ length: 8 }, (_, i) => anya.request('item:give', { ...give('rope'), rid: `n-${i}` })))).map(code);
+    assert.equal(burst.at(-1), 'rate', burst.join());
+    // the answer was lost on its way: the page asks again, as it does after a timeout
+    assert.deepEqual(await anya.request('item:give', first), { ok: true });
+    const had = short(stored('rin'))[0];
+    const made = (await Promise.all(Array.from({ length: 10 }, (_, i) => anya.request('item:give', { ...give('rope'), rid: `never-sent-${i}` })))).map(code);
+    assert.ok(made.filter((c) => c === 'rate').length >= 8, `a number nobody answered is a new request: ${made.join()}`);
+    const repeats = (await Promise.all(Array.from({ length: 40 }, () => anya.request('item:give', first)))).map(code);
+    assert.ok(repeats[0] === 'ok' && repeats.filter((c) => c === 'rate').length >= 15, `repeats have a limit of their own: ${repeats.join()}`);
+    assert.equal(short(stored('rin'))[0], had, 'no repeat gave anything');
+  });
+
+  test('more repeats at once than their own bucket holds go by the ordinary ones: what was done is not answered «too often»', async () => {
+    const { anya } = await room('gift-again-many');
+    const patch = (i: number) => ({ id: 'rin', set: { vitals: { hp: 1 + (i % 8) } }, rid: `p-${i}` });
+    for (let i = 0; i < 24; i++) assert.equal((await anya.request('char:patch', patch(i))).ok, true);
+    // the link was lost with every answer on its way; a second later the page sends all of them again
+    await sleep(1000);
+    const again = await Promise.all(Array.from({ length: 24 }, (_, i) => anya.request('char:patch', patch(i))));
+    assert.deepEqual(again.filter((r) => !r.ok), []);
+  });
+
   test('the file of the receiver takes nothing and the server stops: the thing is still the giver’s, and the same request again is no «done»', async () => {
     const { t, dir, start, gm, anya, stored } = await room('gift-disk', [], { pollMs: 20 });
     const file = path.join(dir, 'characters/grom.json');

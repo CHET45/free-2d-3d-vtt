@@ -8,7 +8,7 @@ it. On a new device the game master may have to let you in first; the page opens
 character is not in the list? The name is probably not written as last time: “Correct it” stands there too. If the page is in Russian,
 press “English” in the first window, or later “⋯” at the bottom right and “English”. Names, notes and the descriptions of
 abilities stay as the people at the table wrote them. Two of you play from one computer? After “Change name” the fields hold what was begun
-under that name, and the text of the other one waits in this tab for his.
+under that name, and the text of the other one waits in this tab for theirs.
 
 If the game master changes your personal link while you play, the page asks for the new one. Do not close it: paste the new link there or
 open it beside, and what you typed is saved. A text the table could not take stays on the page under “This text was not saved”: copy it
@@ -84,8 +84,8 @@ than the one who goes by that name. A line that begins with `/` and is no such c
 (`//w Anna text`, `/w: Anna text`): the text stays in the field.
 
 **Giving a thing to another player.** Open the thing in “Notes”, “Inventory” and press **Give**: choose the character of another player, for a
-pile type how many, and press the button with the name. It lies in his bag at once, with its note, bonuses and attack; the
-same thing joins his pile of it. Only you, he and the game master read of it in the log. When the receiver's inventory is open to the
+pile type how many, and press the button with the name. It lies in the receiver's bag at once, with its note, bonuses and attack; the
+same thing joins the receiver's pile of it. Only you, the receiver and the game master read of it in the log. When the receiver's inventory is open to the
 party, the window says so before you press: everybody will see the thing. A game master who saw it at yours sees it at the new owner's
 too. It works with locked sheets and at any distance: how far the characters are is for the table to decide. A thing with an ability or
 a counter is given by the game master. To take a gift back, ask the game master to return it.

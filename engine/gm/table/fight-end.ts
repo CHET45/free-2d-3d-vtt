@@ -58,11 +58,11 @@ export function endButton(table: Table): () => Tpl {
     const hint = !open ? (left.conditions.length + left.zones.length > 0 ? t('Бой уже окончен, но кое-что ещё длится.') : t('Со сроком ничего не осталось.'))
       : store.turn()?.queue ? t('Счётчик вернётся к первому раунду, порядок ходов сотрётся. Вернуть можно кнопкой «↶» или Ctrl+Z.')
         : t('Счётчик вернётся к первому раунду. Вернуть можно кнопкой «↶» или Ctrl+Z.');
-    return html`<div class="gm-end"><h6>${t('ЗАКОНЧИТЬ БОЙ')}</h6>
+    return html`<div class="gm-end"><h6>${open ? t('ЗАКОНЧИТЬ БОЙ') : t('ЕЩЁ ДЛИТСЯ')}</h6>
       <p class="sh-pop-hint">${hint}</p>
       ${tick(left.conditions, t`Снять состояния и эффекты со сроком (${left.conditions.length})`, conditions, (v) => (conditions = v))}
       ${tick(left.zones, t`Убрать зоны со сроком (${left.zones.length})`, zones, (v) => (zones = v))}
-      <button type="button" class="sh-btn pri gm-end-do" ?disabled=${store.phase() !== 'ready' || (!open && !conditions && !zones)} @click=${end}>${t('Закончить бой')}</button></div>`;
+      <button type="button" class="sh-btn pri gm-end-do" ?disabled=${store.phase() !== 'ready' || (!open && !conditions && !zones)} @click=${end}>${open ? t('Закончить бой') : t('Убрать отмеченное')}</button></div>`;
   };
   // what the box counts changes while it stands open
   store.on(['turn', 'tokens', 'chars', 'objects', 'phase'], () => {
@@ -70,14 +70,17 @@ export function endButton(table: Table): () => Tpl {
   });
   return () => {
     const left = lastingWithTerm(table);
-    if (!begun() && left.conditions.length + left.zones.length === 0) return nothing;
-    return html`<button type="button" class="sh-btn turn-end" title=${t('Закончить бой: счётчик раундов начнётся сначала, порядок ходов сотрётся. Сначала спросит')} ?disabled=${store.phase() !== 'ready'}
+    const open = begun();
+    const n = left.conditions.length + left.zones.length;
+    if (!open && n === 0) return nothing;
+    const title = open ? t('Закончить бой: счётчик раундов начнётся сначала, порядок ходов сотрётся. Сначала спросит') : t('Состояния, эффекты и зоны со сроком: посмотреть и убрать');
+    return html`<button type="button" class="sh-btn turn-end" title=${title} ?disabled=${store.phase() !== 'ready'}
       @click=${(e: Event) => {
         const at = e.currentTarget as Element;
         if (pop.isOpen(at)) return pop.close();
         anchor = at;
         conditions = zones = false;
-        pop.open(at, box, { label: t('Закончить бой'), width: 340 });
-      }}>${t('Закончить бой')}</button>`;
+        pop.open(at, box, { label: open ? t('Закончить бой') : t('Ещё длится'), width: 340 });
+      }}>${open ? t('Закончить бой') : t`Ещё длится (${n})`}</button>`;
   };
 }

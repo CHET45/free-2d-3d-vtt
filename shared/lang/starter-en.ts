@@ -202,7 +202,7 @@ export const STARTER_EN: Readonly<Record<string, string>> = {
   'Купель': 'Font',
   'Круглая каменная чаша, полная тёмной воды. По воде идёт рябь, хотя ветра здесь нет.': 'A round stone basin full of dark water. Ripples cross it, though there is no wind here.',
   'Гробница рыцаря': 'Knight’s tomb',
-  'Красная дорожка ведёт к саркофагу. На крышке вырезан рыцарь с мечом на груди.': 'A red carpet leads to the sarcophagus. A knight with a sword on his chest is carved on the lid.',
+  'Красная дорожка ведёт к саркофагу. На крышке вырезан рыцарь с мечом на груди.': 'A red carpet leads to the sarcophagus. A knight with a sword on the chest is carved on the lid.',
   // scenes/example in the list of scenes
   'Таверна «Сонный барсук»': 'The Sleepy Badger Tavern',
   'Пример сцены': 'An example scene',

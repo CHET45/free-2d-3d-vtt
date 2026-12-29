@@ -105,7 +105,7 @@ export function attachTokenHud2d(table: Table<App2d>, tokens: TokenLayer2d): Tok
   store.wire.on('snapshot', () => {
     if (!dead) placeAll();
   });
-  store.wire.on('token:move', (m: TokenMove) => {
+  store.onMove((m: TokenMove) => {
     if (!dead && m.final) settle(m.id, m.p);
   });
   const offDrop = tokens.onDrop((id, p) => settle(id, p));

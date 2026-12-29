@@ -434,7 +434,7 @@ describe('the gate', () => {
 });
 
 describe('screens and names', () => {
-  test('two screens of one name: an edit reaches the other screen; a move reaches it and not the sender', async () => {
+  test('two screens of one name: an edit reaches the other screen; a figurine put down is told to both, a frame of a drag not to the hand', async () => {
     const r = await room();
     try {
       const phone = await r.player('Мио');
@@ -443,11 +443,15 @@ describe('screens and names', () => {
       await laptop.sync();
       const sheet = deltas(laptop).flatMap((d) => d.chars ?? []).find((c) => c.id === 'rin') as CharView & { vitals: { hp: number } };
       assert.equal(sheet.vitals.hp, 5);
+      phone.emit('token:move', { id: 't-rin', p: [3, 0, 3], final: false });
+      await phone.sync();
+      await laptop.sync();
+      assert.deepEqual([laptop.all('token:move').map(([m]) => (m as TokenMove).p), phone.all('token:move').length], [[[3, 0, 3]], 0]);
       await ask(phone, 'token:move', { id: 't-rin', p: [4, 0, 4], final: true });
       await laptop.sync();
       await phone.sync();
-      assert.deepEqual(laptop.all('token:move').map(([m]) => (m as TokenMove).p), [[4, 0, 4]]);
-      assert.equal(phone.all('token:move').length, 0);
+      assert.deepEqual(laptop.all('token:move').map(([m]) => (m as TokenMove).p), [[3, 0, 3], [4, 0, 4]]);
+      assert.deepEqual(phone.all('token:move').map(([m]) => [(m as TokenMove).p, (m as TokenMove).final]), [[[4, 0, 4], true]]);
     } finally {
       await r.done();
     }

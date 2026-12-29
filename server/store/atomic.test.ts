@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { holdRoot, keepPrivate, makeFolder, makeFolderSync, modeOf, privateFiles, readCapped, removeGuarded, replaceGuarded, replaceGuardedSync, sha256 } from './atomic.ts';
 import type { ReplaceOptions } from './atomic.ts';
 
@@ -645,4 +647,87 @@ test('a file written and removed at once: whichever comes second finds it change
     assert.deepEqual([w.state, gone.state].sort(), w.state === 'written' ? ['changed', 'written'] : ['changed', 'removed']);
     assert.equal(fs.existsSync(file), w.state === 'written');
   }
+});
+
+/** One function of node:fs/promises gives way to `make(real)` until the test ends. */
+function instead<K extends 'readFile' | 'rename'>(t: TestContext, name: K, make: (real: (typeof fs.promises)[K]) => unknown): void {
+  const real = fs.promises[name];
+  const put = (value: unknown) => {
+    Object.defineProperty(fs.promises, name, { value, configurable: true, writable: true });
+    syncBuiltinESMExports();
+  };
+  t.after(() => put(real));
+  put(make(real));
+}
+
+/** `then` runs when a read of the file is done and nobody has looked at the bytes yet. */
+const betweenReadAndLook = (t: TestContext, file: string, then: () => void): void => instead(t, 'readFile', (real) => async (at: string, ...rest: []) => {
+  const got = await real(at, ...rest);
+  if (at === file) then();
+  return got;
+});
+
+test('one file under two spellings of its path is one file', async () => {
+  const { dir, tmpDir, file } = room();
+  const other = process.platform === 'win32' ? file.toUpperCase().replaceAll('\\', '/') : `${dir}/tmp/../rin.json`;
+  for (let i = 0; i < 100; i++) {
+    fs.writeFileSync(file, 'before');
+    const r = await Promise.all([file, other].map((x, n) => replaceGuarded(x, bytesOf(`${n}-${i}`), tagOf('before'), { tmpDir })));
+    assert.deepEqual(r.map((x) => x.state).sort(), ['changed', 'written'], `try ${i}`);
+    assert.equal(textOf(file), `${r.findIndex((x) => x.state === 'written')}-${i}`);
+  }
+});
+
+test('the last write of a table, right after another one read the file: the other one finds the file changed', async (t) => {
+  const { tmpDir, file } = room();
+  fs.writeFileSync(file, 'before');
+  let reads = 0;
+  // the first read is the one before the temp file, the second the last look before the rename
+  betweenReadAndLook(t, file, () => {
+    if (++reads === 2) assert.equal(replaceGuardedSync(file, bytesOf('of the table'), tagOf('before'), tmpDir), 'written');
+  });
+  const r = await replaceGuarded(file, bytesOf('of the archive'), tagOf('before'), { tmpDir });
+  assert.equal(reads, 2);
+  assert.deepEqual([r.state, textOf(file)], ['changed', 'of the table']);
+  assert.deepEqual(fs.readdirSync(tmpDir), []);
+});
+
+test('the same with a file being removed: what the table wrote last stays', async (t) => {
+  const { tmpDir, file } = room();
+  fs.writeFileSync(file, 'before');
+  betweenReadAndLook(t, file, () => {
+    assert.equal(replaceGuardedSync(file, bytesOf('of the table'), tagOf('before'), tmpDir), 'written');
+  });
+  const r = await removeGuarded(file, tagOf('before'));
+  assert.deepEqual([r.state, fs.existsSync(file) && textOf(file)], ['changed', 'of the table']);
+});
+
+test('the last write of a table, while the rename of another one is with the system: it never says «written» of bytes that are gone', async (t) => {
+  const { tmpDir, file } = room();
+  let state = '';
+  instead(t, 'rename', (real) => (from: string, to: string) => {
+    const going = real(from, to);
+    state = replaceGuardedSync(file, bytesOf('of the table'), tagOf('before'), tmpDir);
+    return going;
+  });
+  for (let i = 0; i < 40; i++) {
+    fs.writeFileSync(file, 'before');
+    const r = await replaceGuarded(file, bytesOf('of the archive'), tagOf('before'), { tmpDir });
+    // 'busy': the disk took longer than the last write waits
+    assert.ok(state === 'changed' || state === 'busy', `try ${i}: ${state}`);
+    assert.deepEqual([r.state, textOf(file)], ['written', 'of the archive'], `try ${i}`);
+  }
+});
+
+test('a rename that hangs: the last write of a table does not go under it, and says so', async (t) => {
+  const { tmpDir, file } = room();
+  fs.writeFileSync(file, 'before');
+  let state = '';
+  instead(t, 'rename', (real) => async (from: string, to: string) => {
+    await null;
+    state = replaceGuardedSync(file, bytesOf('of the table'), tagOf('before'), tmpDir);
+    return real(from, to);
+  });
+  const r = await replaceGuarded(file, bytesOf('of the archive'), tagOf('before'), { tmpDir });
+  assert.deepEqual([state, r.state, textOf(file)], ['busy', 'written', 'of the archive']);
 });

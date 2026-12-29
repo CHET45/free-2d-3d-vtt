@@ -182,6 +182,7 @@ export function createReaders(hooks: SchemaHooks): Readers {
       aura: { read: nullable(tokenAura('request')), optional: true },
       height: { read: int(LIMITS.heightFeet), optional: true },
       openHp: { read: flag, optional: true },
+      toldDown: { read: flag, optional: true },
     }),
     'token:remove': request<Req<'token:remove'>>({ ids: { read: listOf(entityId, { min: 1, max: LIMITS.removeIds, unique: true }) } }),
     'encounter:save': request<Req<'encounter:save'>>({

@@ -265,6 +265,28 @@ test('a hit whose damage is in the journal offers no second one: after a reload,
   assert.equal(damageOn(b).length, 0, 'the label lets go of its button when the damage comes from another page');
 });
 
+test('the label of a hit waits for its «Урон» past any number of seconds and goes with ×, the next attack of the same figurine, the next turn and its figurine', () => {
+  const b = player();
+  const labels = () => b.hud.querySelectorAll('.roll-toast').map((x) => x.dataset.roll);
+  const turn = (at, extra = {}) => b.socket.fire('delta', { turn: { round: 1, queue: { at, list: [{ token: 't-yuli' }, { token: 'x' }] }, ...extra } });
+  turn('t-yuli');
+  b.socket.fire('roll', hit());
+  b.hud.querySelector('.roll-toast').dispatchEvent(Object.assign(new FakeEvent('animationend'), { animationName: 'roll-in' }));
+  assert.deepEqual(labels(), ['h1'], 'the animation it comes with is not its end');
+  click(byLabel(b.hud.querySelector('.roll-toast'), 'Закрыть'));
+  assert.deepEqual(labels(), []);
+  b.socket.fire('roll', hit({ id: 'h2' }));
+  b.socket.fire('roll', hit({ id: 'h3' }));
+  assert.deepEqual(labels(), ['h3'], 'a missed one is over with the next attack');
+  turn('t-yuli', { queue: { at: 't-yuli', list: [{ token: 't-yuli', init: 4 }] } });
+  assert.deepEqual(labels(), ['h3'], 'the same turn');
+  turn('x');
+  assert.deepEqual(labels(), []);
+  b.socket.fire('roll', hit({ id: 'h4' }));
+  b.socket.fire('delta', { gone: { tokens: ['t-yuli'] } });
+  assert.deepEqual(labels(), []);
+});
+
 test('at most three labels at once, the newest at the bottom', () => {
   const b = player();
   for (let i = 1; i <= 5; i++) b.socket.fire('roll', shownRoll({ id: `r${i}`, total: i }));

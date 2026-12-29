@@ -1,5 +1,6 @@
 // `step`, which the requests of one press of the GM carry (protocol/undo.ts): the server takes it for an opaque word, except
-// that one of a press of «Урон целям» names the line of its cast too, and the line wears the mark while the step stands.
+// that one of a press of «Урон целям» names the line of its cast too, one of «Нанести урон» on an attack's damage the line of
+// that roll, and the line wears the mark while the step stands.
 
 import type { Id } from './model.ts';
 

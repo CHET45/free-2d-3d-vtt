@@ -89,7 +89,7 @@ function playing(cells = ALL, settings = {}) {
 test('each kind of cell shows its glyph: the technique\'s, the first letters of a roll, an attack, a feature, a formula', () => {
   const { b } = playing();
   const glyphs = [0, 1, 2, 3, 4, 5].map((i) => text(cellAt(b, i).querySelector('.sl-glyph')));
-  assert.deepEqual(glyphs, ['火', 'Скры', 'Созд', 'Пист', 'Сози', 'Огон']);
+  assert.deepEqual(glyphs, ['火', 'Скрыт', 'Созда клино', 'Писто', 'Созид', 'Огонь']);
   assert.ok(cellAt(b, 1).querySelector('.sl-glyph').classList.contains('t'), 'a glyph of letters is drawn smaller');
   assert.equal(cellAt(b, 1).title, 'Скрытность · правый клик: подробно');
 });
@@ -183,7 +183,7 @@ test('«+» opens the picker of everything not on the panel, in groups; a row is
   click(byText(pick, 'button', 'Скрытность'));
   dom.flush();
   assert.equal(popBox(b), null);
-  assert.equal(text(cellAt(b, 3).querySelector('.sl-glyph')), 'Скры');
+  assert.equal(text(cellAt(b, 3).querySelector('.sl-glyph')), 'Скрыт');
   t.mock.timers.tick(150);
   await settle();
   assert.deepEqual(sentCells(b), [{ op: 'cell', at: 3, cell: { kind: 'roll', roll: 'skill.stealth' }, was: null }]);
@@ -214,7 +214,7 @@ test('a drag of a cell onto another swaps them; the click that ends it uses noth
   click(grid(b));
   dom.flush();
   assert.deepEqual(aim.calls, []);
-  assert.equal(text(cellAt(b, 0).querySelector('.sl-glyph')), 'Созд');
+  assert.equal(text(cellAt(b, 0).querySelector('.sl-glyph')), 'Созда клино');
   assert.equal(text(cellAt(b, 2).querySelector('.sl-glyph')), '火');
   t.mock.timers.tick(150);
   await settle();
@@ -246,7 +246,7 @@ test('a touch drag swaps too: the pointer stays captured by the first cell, the 
     click(from);
     dom.flush();
     assert.deepEqual(aim.calls, [], 'the click that ends the drag uses nothing');
-    assert.equal(text(cellAt(b, 0).querySelector('.sl-glyph')), 'Созд');
+    assert.equal(text(cellAt(b, 0).querySelector('.sl-glyph')), 'Созда клино');
     assert.equal(text(cellAt(b, 2).querySelector('.sl-glyph')), '火');
     t.mock.timers.tick(150);
     await settle();
@@ -302,10 +302,10 @@ test('the layout comes back with the snapshot after a reload: the server\'s bar 
   const cells = [null, { kind: 'roll', roll: 'skill.stealth' }, { kind: 'attack', id: 'gun' }, null, { kind: 'feature', id: 'make' }];
   const { b } = playing(cells);
   assert.ok(cellAt(b, 0).classList.contains('e'));
-  assert.equal(text(cellAt(b, 1).querySelector('.sl-glyph')), 'Скры');
-  assert.equal(text(cellAt(b, 2).querySelector('.sl-glyph')), 'Пист');
+  assert.equal(text(cellAt(b, 1).querySelector('.sl-glyph')), 'Скрыт');
+  assert.equal(text(cellAt(b, 2).querySelector('.sl-glyph')), 'Писто');
   assert.ok(cellAt(b, 3).classList.contains('e'));
-  assert.equal(text(cellAt(b, 4).querySelector('.sl-glyph')), 'Сози');
+  assert.equal(text(cellAt(b, 4).querySelector('.sl-glyph')), 'Созид');
 });
 
 // ── from the sheet: ⊕ on a row, «на панель» on an attack and a technique (no drag from the sheet) ──

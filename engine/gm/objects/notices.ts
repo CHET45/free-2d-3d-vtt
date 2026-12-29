@@ -188,7 +188,7 @@ export function startNotices(table: Table, layer: ObjectsLayer): { dispose(): vo
     sprung(id, m, to);
   };
 
-  store.wire.on('token:move', (move: TokenMove) => {
+  store.onMove((move: TokenMove) => {
     if (dead) return;
     const t = store.token(move.id);
     // a figurine this page holds in hand does not take the server's place

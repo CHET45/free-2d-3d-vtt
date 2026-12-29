@@ -5,7 +5,7 @@ import { isPlainObject } from '../shared/checkers.ts';
 import type { Requests } from '../shared/protocol.ts';
 import { isTv } from '../shared/view.ts';
 import { LEGACY, RATES, REQUEST_SPEC } from './request-spec.ts';
-import type { RateClass } from './request-spec.ts';
+import type { Bucket } from './request-spec.ts';
 import type { TableSocket } from './table-types.ts';
 
 /** A page of an older build that keeps sending what nobody listens to any more is cut off, and reloads. */
@@ -17,8 +17,13 @@ const HELD_MOST = 32;
 
 export type Gate = (socket: TableSocket, packet: unknown[], next: () => void) => void;
 
-export function createGate(clock: () => number): Gate {
-  function take(socket: TableSocket, cls: RateClass | 'any'): boolean {
+/**
+ * `repeat` knows a request sent again under the id of one already taken (requests.ts): its answer is in memory and it is
+ * never run twice, so it is not counted with the new ones, or a page over its bucket would be told 'rate' of what was done.
+ * Repeats have a bucket of their own, and past it are counted with the new ones; an id nobody took is a new request.
+ */
+export function createGate(clock: () => number, repeat: (socket: TableSocket, event: string, raw: unknown) => boolean = () => false): Gate {
+  function take(socket: TableSocket, cls: Bucket): boolean {
     const b = socket.data.buckets[cls];
     const now = clock();
     b.tokens = Math.min(RATES[cls].burst, b.tokens + (Math.max(0, now - b.at) / 1000) * RATES[cls].perSec);
@@ -94,6 +99,9 @@ export function createGate(clock: () => number): Gate {
     const spec = Object.hasOwn(REQUEST_SPEC, event) ? REQUEST_SPEC[event as keyof Requests] : Object.hasOwn(LEGACY, event) ? LEGACY[event] : null;
     // a television asks for the clock and for nothing else
     if (!spec || !spec.roles.includes(a.role) || (isTv(a) && event !== 'time')) return drop(socket, ack, 'forbidden');
+    // over their bucket the repeats are counted as new requests are: a page that had more on its way than the bucket
+    // holds is still answered of what was done, and a loop of repeats still runs into a limit
+    if (ack && repeat(socket, event, packet[1]) && take(socket, 'again')) return next();
     if (!take(socket, 'any')) return drop(socket, ack, 'rate');
     if (a.role === 'gm' || spec.rate === null) return next();
     const raw = packet[1];

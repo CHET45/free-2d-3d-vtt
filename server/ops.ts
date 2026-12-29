@@ -16,7 +16,7 @@ import { LIMITS } from '../shared/limits.ts';
 import { setCounterTo, setPoints } from '../shared/vitals.ts';
 import { deepEqual } from '../shared/merge.ts';
 import { migrate } from '../shared/migrate.ts';
-import { blankAbility, defaultCharacter } from '../shared/model.ts';
+import { blankAbility, defaultCharacter, ofPlayers } from '../shared/model.ts';
 import type {
   Ability, AssetId, Bar, CampaignSettings, Character, Counter, Id, Look, Remark, Token, TokenAct, TokenState, TurnState, Vec3, Vitals,
 } from '../shared/model.ts';
@@ -199,6 +199,19 @@ function fixVitals(w: World, c: Character): Id[] {
     fixed.push(t.id);
   }
   return fixed;
+}
+
+/** Up again: that it had fallen was told of that fall alone (`Token.toldDown`). After `fixVitals`, which says whose hit points count. */
+function clearTold(w: World, tokens: Iterable<Token>): Id[] {
+  const cleared: Id[] = [];
+  for (const t of [...tokens]) {
+    const hp = (t.vitals ?? w.char(t.char)?.vitals)?.hp ?? 0;
+    if (!t.toldDown || hp <= 0) continue;
+    const { toldDown: _told, ...rest } = t;
+    w.putToken(rest);
+    cleared.push(t.id);
+  }
+  return cleared;
 }
 
 /** A hook that throws, or answers null without saying why, has failed with an issue of its own. */
@@ -479,6 +492,7 @@ export function charPatch(w: World, a: Actor, req: CharPatchReq, env: OpEnv): Op
     // handed to somebody else: no longer the maker's leftover
     if (keyOf(r.next.owner) !== keyOf(c.owner) && r.next.owner !== null) madeIn(w).delete(c.id);
     if (r.next.unique !== c.unique) for (const t of fixVitals(w, r.next)) touched.tokens.add(t);
+    for (const t of clearTold(w, w.tokensOf(c.id))) touched.tokens.add(t);
   }
   // an owner given or taken changes who counts as a player in the fight
   return done({ rev: w.rev('char', c.id, a.role === 'gm' ? 'gm' : 'sheet') }, touched);
@@ -733,6 +747,8 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   else if (req.height !== undefined) next.height = req.height;
   if (req.openHp === false) delete next.openHp;
   else if (req.openHp !== undefined) next.openHp = req.openHp;
+  if (req.toldDown === false) delete next.toldDown;
+  else if (req.toldDown !== undefined) next.toldDown = req.toldDown;
   if (req.states !== undefined) {
     if (req.states.length > 0) next.states = copyStates(req.states);
     else delete next.states;
@@ -783,6 +799,7 @@ export function tokenPatch(w: World, a: Actor, req: TokenPatchReq, env: OpEnv): 
   }
   // a template's figurine: death saves exist at its 0 hit points and below (spec «Лист»), and what holds nothing is not kept
   if (next.vitals !== null) settleTokenSheet(next);
+  if ((next.vitals ?? c.vitals).hp > 0) delete next.toldDown;
   if (!deepEqual(next, t)) w.putToken(next);
   // the numbers of a shared sheet are open while one of its figurines says so (`hpOpened`): closing takes it off them all
   if (req.openHp === false && t.vitals === null) {
@@ -1282,9 +1299,12 @@ function tickTurn(w: World, before: TurnState | null, after: TurnState | null, e
   return touched;
 }
 
-/** The order switched on, with the visible figurines of the players' characters in it. */
+/** The order switched on, with the visible figurines of the players' characters in it, a ready one given to a player too. */
 const queueBegun = (w: World): TurnState | null =>
-  queueOn(w.turn, true, [...w.tokens()].filter((x) => !x.hidden && w.char(x.char)?.kind === 'pc').map((x) => x.id));
+  queueOn(w.turn, true, [...w.tokens()].filter((x) => {
+    const c = w.char(x.char);
+    return !x.hidden && c !== undefined && ofPlayers(c);
+  }).map((x) => x.id));
 
 /** Whose turn a player may have seen (`TurnJump`). */
 export const shownIn = (w: World): Open => (id) => {
@@ -1428,7 +1448,9 @@ export function normalize(w: World, changed: Touched, env: OpEnv): Touched {
   const extra = emptyTouched();
   for (const id of changed.chars) {
     const c = w.char(id);
-    if (c) for (const t of fixVitals(w, c)) extra.tokens.add(t);
+    if (!c) continue;
+    for (const t of fixVitals(w, c)) extra.tokens.add(t);
+    for (const t of clearTold(w, w.tokensOf(id))) extra.tokens.add(t);
   }
   // a file edited by hand may move a carrier, remove one or name one that is not there
   mergeTouched(extra, settleCarried(w, env));

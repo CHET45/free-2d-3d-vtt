@@ -29,7 +29,8 @@ export function goOn(trail: Vec3[], p: Vec3, max = TRAIL): void {
 
 /**
  * A figurine in a hand: where it was taken, the screen that drags it, the spots it has been at on the way round the walls
- * or under the fog of war (one each metre or more), and where the last frame of the hand left it.
+ * or under the fog of war (one each metre or more), and where the last frame of the hand left it: to the last digit, since
+ * `live` asks whether it still stands there.
  */
 export interface Drag { from: Vec3; by: TableSocket; trail: Vec3[]; at: Vec3 }
 
@@ -57,8 +58,14 @@ export function createDrags(o: {
   crossings: Pick<Crossings, 'note'>;
   /** The fog of war hides the scene from the players. */
   fogHides(): boolean;
+  /**
+   * A drag ended without its final move: every page is told where the figurine was left as of one put down. The frames
+   * of a drag are sent so that one may be lost on its way, and a page that missed the last would show another place
+   * than the table keeps until it loads anew.
+   */
+  left(t: Token): void;
 } & Pick<Recorder, 'record' | 'safely' | 'placeOf'>): Drags {
-  const { world: w, crossings, fogHides, record, safely, placeOf } = o;
+  const { world: w, crossings, fogHides, record, safely, placeOf, left } = o;
   const held = new Map<Id, Drag>();
   const live = (id: Id): Drag | undefined => {
     const drag = held.get(id);
@@ -99,6 +106,7 @@ export function createDrags(o: {
     // the hand let go behind a wall: the eyes follow with the next change of the figurine
     if (t && actor.role === 'player' && fogHides()) crossings.note(t, drag.from, drag.trail, actor);
     if (t && far(drag.from, point(t.p))) safely(() => record(moveLine(t, drag.from, point(t.p)), actor), undefined);
+    if (t) safely(() => left(t), undefined);
   };
 
   return { dragFrom, went, endDrag, moveLine };

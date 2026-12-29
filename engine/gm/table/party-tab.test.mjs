@@ -77,14 +77,14 @@ test('the order of turns is begun from here, and the words follow it', async () 
   assert.match(text(block()), /Бой идёт по порядку ходов/);
   assert.equal(b.t.body.querySelector('.pt-note'), null, '«Следующий раунд» of the note is not on the bar now');
   const offer = block().querySelector('.turn-join');
-  assert.match(text(offer), /Добавить видимых и бросить инициативу/);
+  assert.match(text(offer), /Добавить нескрытых и бросить инициативу/);
   click(offer);
   await settle();
   const { op } = b.socket.requests('turn:set').at(-1);
   assert.equal(op.kind, 'join');
   assert.equal(op.roll, true);
   assert.equal(op.tokens.some((id) => b.store.token(id).hidden), false);
-  b.delta({ turn: { round: 1, queue: { list: op.tokens.map((token) => ({ token })), at: null } } });
+  b.delta({ turn: { round: 1, queue: { list: op.tokens.map((token) => ({ token, init: 9 })), at: null } } });
   dom.flush();
   assert.equal(block().querySelector('button'), null);
 });
@@ -97,7 +97,7 @@ test('a GM who tries a fight alone, with no player\'s character, finds the order
   assert.deepEqual(b.socket.requests('turn:set').at(-1).op, { kind: 'queue', on: true });
   b.delta({ turn: { round: 1, queue: { list: [], at: null } } });
   dom.flush();
-  assert.equal(text(b.t.body.querySelector('.pt-turns .turn-join')), 'Добавить видимых и бросить инициативу');
+  assert.equal(text(b.t.body.querySelector('.pt-turns .turn-join')), 'Добавить нескрытых и бросить инициативу');
 });
 
 test('every player character has a row with its numbers: the player and whether online, hit points, Защита, Восприятие, ПЭ', () => {

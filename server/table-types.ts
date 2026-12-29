@@ -18,7 +18,7 @@ import type { Print } from './name-binds.ts';
 import type { Want } from './name-door.ts';
 import type { PlaySessions } from './play-session.ts';
 import type { Pass } from './player-keys.ts';
-import type { RateClass } from './request-spec.ts';
+import type { Bucket } from './request-spec.ts';
 import type { RollListener, Timers } from './rolls.ts';
 import type { SightStore } from './sight.ts';
 import type { LockProbe } from './store/lock.ts';
@@ -50,7 +50,7 @@ export interface SocketData {
   since: number;
   /** Server clock when the last packet of any kind (a pong included) came in. */
   heard: number;
-  buckets: Record<RateClass | 'any', { tokens: number; at: number }>;
+  buckets: Record<Bucket, { tokens: number; at: number }>;
   /** Times of dropped packets within the last 10 s. */
   drops: number[];
   /** Ends of drags over the bucket, oldest first, one per figurine: let through one by one. */

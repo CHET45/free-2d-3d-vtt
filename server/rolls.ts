@@ -76,6 +76,8 @@ export function createRolls(o: {
   knows?(a: Actor, char: Id): boolean;
   /** A figurine as an actor gets it: its character and the name it goes by; null when he does not get it. */
   figure?(a: Actor, token: Id): { char: Id; name: string } | null;
+  /** The name an actor knows a character by (shared/view.ts `nameFor`); null when he does not know it at all. */
+  named?(a: Actor, char: Id): string | null;
   log?(line: string): void;
 }): Rolls {
   const timers = o.timers ?? REAL_TIMERS;
@@ -106,7 +108,7 @@ export function createRolls(o: {
     const line = rollRecord(r.event, originOf(r), o.clock());
     for (const socket of o.sockets()) {
       const actor = socket.data.actor;
-      const seen = journalView(line, { actor, service: false, knows: (char) => o.knows?.(actor, char) ?? false, figure: (token) => o.figure?.(actor, token)?.name ?? null });
+      const seen = journalView(line, { actor, service: false, knows: (char) => o.knows?.(actor, char) ?? false, figure: (token) => o.figure?.(actor, token)?.name ?? null, named: (char) => o.named?.(actor, char) ?? null });
       // each screen gets the roll as its journal line has it: a character it may not know is left out
       if (seen?.kind === 'roll') socket.emit('roll', seen.roll);
     }

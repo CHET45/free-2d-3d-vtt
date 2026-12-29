@@ -68,6 +68,8 @@ export interface TokenPatchReq {
   height?: number;
   /** GM only: whether the players see the hit points of this figurine, whatever `Policy.showWounds` says. */
   openHp?: boolean;
+  /** GM only: the players are told that this figurine has fallen, or no more; without effect while it has hit points left. */
+  toldDown?: boolean;
 }
 /** A figurine that comes along when the table goes to another scene; its character has a player. `label`: the GM's word for it. */
 export interface Traveller { char: Id; hidden?: true; label?: string }

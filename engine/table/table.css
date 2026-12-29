@@ -256,7 +256,7 @@
 .sl:hover { border-color: var(--acc); }
 .sl:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 .sl b { font-size: 1.25em; line-height: 1; }
-.sl b.t { font-size: .8em; }
+.sl b.t { font-size: .8em; white-space: pre; text-align: center; }
 .sl small { position: absolute; right: 3px; bottom: 1px; font-size: .7em; line-height: 1.2; color: var(--mut); font-variant-numeric: tabular-nums; }
 .sl.e { border-style: dashed; color: var(--mut); cursor: default; }
 button.sl.e { cursor: pointer; }
@@ -297,7 +297,7 @@ button.sl.e { cursor: pointer; }
 /* The picker behind «+» (#picker): 250 px wide, 360 px at most with the popover's 6 px padding and 1 px border (border-box) */
 .picker { max-height: 346px; overflow: auto; }
 .pick-glyph { width: 34px; flex: none; text-align: center; }
-.pick-glyph.t { font-size: .8em; }
+.pick-glyph.t, .more-glyph.t { font-size: .8em; line-height: 1.05; white-space: pre; }
 .pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── the sheet: the dock tab «Лист»; the dock places, sizes and scrolls it ── */

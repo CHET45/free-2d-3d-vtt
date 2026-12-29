@@ -1827,7 +1827,7 @@ export const EN: Readonly<Record<string, string>> = {
   'Уйдут и заметка, бонусы, атака, способность. Владельцы обоих прочтут об этом в журнале.': 'The note, the bonuses, the attack and the ability go too. The owners of both read of it in the log.',
   'Уйдут и заметка, бонусы, атака. Ведущий видит эту вещь у вас, всю её он увидит и у нового владельца.': 'The note, the bonuses and the attack go too. The GM sees this item at yours and will see all of it at its new owner’s too.',
   'Уйдут и заметка, бонусы, атака. Название и число увидит и ведущий.': 'The note, the bonuses and the attack go too. The GM sees the name and the number as well.',
-  'Эту вещь видит и ведущий: он видел её до передачи.': 'The game master sees this item too: he saw it before it was given to you.',
+  'Эту вещь видит и ведущий: он видел её до передачи.': 'The game master sees this item too, having seen it before it was given to you.',
   'Инвентарь персонажа {0} открыт партии: вещь и всё, что о ней написано, увидят все игроки.': 'The inventory of {0} is open to the party: every player will see the item and all that is written on it.',
   'Счётчик вещи останется на прежнем листе.': 'The counter of the item stays on the sheet it was on.',
   'Передать': 'Give',

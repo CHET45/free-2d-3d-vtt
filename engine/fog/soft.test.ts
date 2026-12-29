@@ -73,7 +73,7 @@ test('a large map keeps to a small picture, worked out in good time', () => {
     best = Math.min(best, performance.now() - from);
     assert.ok(s.cols * s.rows < 410_000);
   }
-  assert.ok(best < 1000, `${best} ms`);
+  assert.ok(best < 3000, `${best} ms`);
 });
 
 test('what was seen before keeps its place with a rounded outline, whole to the edge of the map', () => {

@@ -81,7 +81,7 @@ The players' personal links are keys and are not in the archive: give new ones i
 nor the 3D scenes written as code: they are a part of the program. Copy the folder of such a scene yourself, from scenes/
 into scenes/ of the other table.
 
-The archive has the whole journal, with what is private: messages of the players to the game master and to each other, his to them, hidden rolls. On
+The archive has the whole journal, with what is private: messages of the players to the game master and to each other, the game master's to them, hidden rolls. On
 another table the command leaves these out: it says how many lines before it changes anything, and asks. Anybody may join there under a player's name. But
 whoever has the archive itself can read them in it.
 `;

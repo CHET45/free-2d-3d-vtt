@@ -50,7 +50,7 @@ import { createBar, type TableBar } from './bar.ts';
 import { mountDiceTray } from './ui/dice-tray.ts';
 import { mountRollAsk } from './ui/roll-ask.ts';
 import { attachGiven } from './ui/given.ts';
-import { mountRollToasts, othersCast } from './ui/roll-toast.ts';
+import { mountRollToasts, othersCast, type LabelAct } from './ui/roll-toast.ts';
 import { mountSound, type SoundPlayer } from './sound.ts';
 import { openVolumes } from '../settings/volume-view.ts';
 import { mountShownPicture, type PictureView } from './ui/shown-picture.ts';
@@ -141,6 +141,14 @@ export interface TableSlots {
   figurineOwn?: (tokenId: Id, menu: { at: Element; close(): void; redraw(): void }) => TemplateResult;
   /** GM layer: what stands under a cast's line of the journal; `id`: the line (`JournalEntry.id`). */
   castLine?: (id: string) => TemplateResult;
+  /** GM layer: what stands under a roll's line of the journal: the damage of an attack is dealt from there; `id`: the line. */
+  rollLine?: (id: string) => TemplateResult | typeof nothing;
+  /** GM layer: what waits on the label of a roll over the bottom panel till it is used or closed (`close`); null: the label only tells. */
+  rollAct?: (e: RollEvent, close: () => void) => LabelAct | null;
+  /** GM layer: the same for the cast at a line of the journal, on the label that tells of it; null: nothing to deal, or it is dealt. */
+  castAct?: (id: string, close: () => void) => LabelAct | null;
+  /** GM layer: the line of the cast whose damage or healing a roll is; null: of none. */
+  castOfRoll?: (e: RollEvent) => string | null;
   /** GM layer: what stands under the line of a thing a player handed over. */
   giftLine?: (id: string) => TemplateResult | typeof nothing;
   /** GM layer: a block of a sheet tab in «Правка»: «Персонаж» under «Техники», «О себе» at its end. */
@@ -501,7 +509,10 @@ export function createTable<C extends TableHost>(ctx: C, transport: SessionSocke
   buttons.addDockButton({ tab: JOURNAL_TAB, label: JOURNAL_LABEL, key: 'L', icon: 'chat', order: 30, badge: () => news });
   // «Кубики» stands first; the label of a landed roll over the bottom panel
   mountDiceTray(table);
-  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store), o.lobby === false ? null : table.rolls);
+  mountRollToasts(shell.hud.above, wire, o.stage.richRolls ?? (() => true), (ev) => othersCast(ev, store), o.lobby === false ? null : {
+    rolls: table.rolls, store, journal, act: (e, close) => table.slots.rollAct?.(e, close) ?? null,
+    castAct: (id, close) => table.slots.castAct?.(id, close) ?? null, castOf: (e) => table.slots.castOfRoll?.(e) ?? null,
+  });
   if (o.role === 'player') {
     mountRollAsk(table);
     attachGiven(table);

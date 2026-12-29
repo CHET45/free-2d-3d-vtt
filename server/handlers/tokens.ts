@@ -73,18 +73,21 @@ export function tokenHandlers({
         return refusal(r);
       }
       // still in the hand, wherever this frame has left it
-      if (held) held.at = point(r.data.token.p);
+      if (held) held.at = [...r.data.token.p];
       if (from && fogHides() && s.data.actor.role === 'player' && (req.final || req.path)) {
         const way = req.path ? req.path.segs.flatMap((x) => x.points) : held?.trail ?? [];
         crossings.note(r.data.token, from, way, s.data.actor);
       }
       // the fog first: a final move (or a path) moves the figurine's eyes, a drag frame only the figurine
       const judged = fog.move(req.id, req.final || req.path !== undefined, clock(), req.path ? [] : held?.trail);
-      // a path starts at the server's moment, which the mover learns as everyone does: its own screen plays it too
-      fan.moved(r.data.token, req.final, req.path ? null : s);
+      // a path starts at the server's moment, which the mover learns as everyone does: its own screen plays it too. A
+      // figurine put down is told to the mover too: his page heard the moves of others made before this one, which
+      // wrote over the spot it showed, and learns by its own coming after them that this one is the last
+      // (engine/table/state/store.ts `ownMove`). Only the frames of a drag go to the others alone.
+      fan.moved(r.data.token, req.final, req.final || req.path ? null : s);
       followFog(judged);
       if (from && !req.final) {
-        const drag = held ?? { from, by: s, trail: [], at: point(r.data.token.p) };
+        const drag = held ?? { from, by: s, trail: [], at: [...r.data.token.p] };
         dragFrom.set(req.id, drag);
         if (walls.holds(s.data.actor)) goOn(drag.trail, r.data.token.p);
         else if (fogHides()) goOn(drag.trail, r.data.token.p, FOG_TRAIL);

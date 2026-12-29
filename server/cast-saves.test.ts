@@ -447,6 +447,56 @@ describe('the mark of damage dealt at a cast\'s line', () => {
     assert.equal(await fresh(r, line), undefined);
   }));
 
+  test('the damage of an attack wears it too: for the pages of the GM alone, past a restart, off with Ctrl+Z', inRoom(async (r) => {
+    const [gm, other, mio] = [await r.join(null), await r.join(null), await r.join('Мио')];
+    const ack = await gm.request('roll', { formula: '1d6+2', label: 'Лук, урон', vis: 'all', from: { kind: 'damage', ref: 'a1' }, said: { kind: 'damage', of: 'Лук' }, char: 'boss' });
+    assert.ok(ack.ok, JSON.stringify(ack));
+    await gm.request('roll:landed', { id: ack.id });
+    const line = `r-${ack.id}`;
+    const markFor = async (name: string | null): Promise<unknown> => {
+      const c = await r.join(name);
+      await c.sync();
+      const e = c.snapshot.journal.find((x) => x.id === line);
+      assert.ok(e?.kind === 'roll', 'the line is there');
+      return e.dealt;
+    };
+    assert.equal(await markFor(null), undefined);
+    await hurt(gm, line, 'p1', 3);
+    await r.sync();
+    const told = lines(other, 'journal:line').at(-1);
+    assert.deepEqual([told?.id, told?.kind === 'roll' && told.dealt], [line, 1]);
+    assert.equal(lines(mio, 'journal:line').length, 0);
+    assert.deepEqual([await markFor(null), await markFor('Мио')], [1, undefined]);
+    await undo(gm);
+    assert.equal(await markFor(null), undefined);
+    await undo(gm, true);
+    await r.restart();
+    assert.deepEqual([await markFor(null), await markFor('Мио')], [1, undefined]);
+  }));
+
+  test('a step of a player or of the helper that names the line of a roll leaves no mark there', async () => {
+    const r = await room({ helper: true });
+    try {
+      const [gm, mio, anya] = [await r.join(null), await r.join('Мио'), await r.join('Аня')];
+      const ack = await gm.request('roll', { formula: '1d6+2', label: 'Лук, урон', vis: 'all', from: { kind: 'damage', ref: 'a1' }, said: { kind: 'damage', of: 'Лук' }, char: 'boss' });
+      assert.ok(ack.ok, JSON.stringify(ack));
+      await gm.request('roll:landed', { id: ack.id });
+      const line = `r-${ack.id}`;
+      assert.ok((await mio.request('char:patch', { id: 'rin', set: { vitals: { hp: 1 } }, step: castStep('p1', line) } as never)).ok);
+      assert.ok((await gm.request('turn:set', { op: { kind: 'queue', on: true } })).ok);
+      for (const press of ['p2', 'p3']) assert.ok((await anya.request('turn:set', { op: { kind: 'pass' }, step: castStep(press, line) } as never)).ok);
+      await r.sync();
+      const page = await r.join(null);
+      await page.sync();
+      const e = page.snapshot.journal.find((x) => x.id === line);
+      assert.ok(e?.kind === 'roll', 'the line is there');
+      assert.equal(e.dealt, undefined);
+      assert.equal(lines(gm, 'journal:line').some((x) => x.kind === 'roll' && x.dealt !== undefined), false);
+    } finally {
+      await r.done();
+    }
+  });
+
   test('a press that changed nobody leaves no mark; a mark for a line that is not there is no trouble', inRoom(async (r) => {
     const gm = await r.join(null);
     const line = await r.cast(gm);

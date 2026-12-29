@@ -90,7 +90,8 @@ export type JournalServiceWhat = 'mark' | 'ruler' | 'move' | 'vitals' | 'appear'
  */
 export type JournalEntry =
   /** A roll at the moment it was shown, to the same audience as the event `roll` (in the history only; live it is that event). */
-  | { id: string; at: number; kind: 'roll'; roll: RollEvent }
+  /** `dealt`, GM sockets only: how many presses of «Нанести урон» at this damage of an attack stand (shared/step.ts); absent for none. */
+  | { id: string; at: number; kind: 'roll'; roll: RollEvent; dealt?: number }
   | { id: string; at: number; kind: 'cast'; cast: JournalCast }
   /** The round of the table changed ('round'; 'start' and 'stop' only in lines of the old fight by turns). */
   | { id: string; at: number; kind: 'round'; phase: 'start' | 'round' | 'stop'; round: number }
