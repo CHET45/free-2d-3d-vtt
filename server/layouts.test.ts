@@ -149,8 +149,10 @@ test('a return while the table is played: every request is answered, and no page
     const both = await Promise.all([t.table.layouts.restore(two.at), t.table.layouts.restore(one.at)]);
     assert.equal(both[1], true);
     assert.deepEqual(await everywhere(), { x: [3], things: ['Первый'] });
-    // and it goes on
-    assert.ok((await mio.request('token:move', { id: 't-rin', p: [4, 0, 0], final: true })).ok);
+    // and it goes on, once the page has the table that came back: a move from the one before it is refused
+    await mio.sync();
+    const on = await mio.request('token:move', { id: 't-rin', p: [4, 0, 0], final: true });
+    assert.ok(on.ok, JSON.stringify(on));
     assert.deepEqual((await everywhere()).x, [4]);
     assert.ok((await t.table.layouts.list()).length > 0);
   } finally {

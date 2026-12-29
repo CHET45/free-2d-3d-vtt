@@ -133,6 +133,8 @@ test('the folder gone while nobody changes a thing: the GM hears of it by itself
     fs.mkdirSync(path.join(e.dir, 'assets'), { recursive: true });
     fs.writeFileSync(path.join(e.dir, 'assets', picture), 'a portrait');
     assert.equal(await fetched(), 200);
+    // the table adds the hit points of the figurine to its file by itself: with that still to be written, it is the file that is told of
+    await until(() => fs.readFileSync(path.join(e.dir, 'tables', 'example.json'), 'utf8').includes('"hpMax"'), 'the first write of the table');
     const listed = path.join(e.dir, 'assets', 'index.json');
     await until(() => fs.existsSync(listed) && fs.readFileSync(listed, 'utf8').includes(picture), 'the picture in the list');
     await moveAway(e.dir);
